@@ -12,3 +12,5 @@ Lokaal starten (Node 24, geen installatie nodig):
   (alleen op een vertrouwd netwerk; zonder https gaan wachtwoorden onversleuteld over de lijn).
 
 Data: `data/intivo.db` (SQLite). Back-up = dit bestand kopiëren.
+
+Openbare website voor GitHub Pages bijwerken na een wijziging: `node bouw-statisch.js`, daarna committen en pushen (map `docs/`).
