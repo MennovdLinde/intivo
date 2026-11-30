@@ -1,0 +1,248 @@
+'use strict';
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { db, init, controleerWachtwoord, zetWachtwoord } = require('./db');
+const v = require('./views');
+
+// Wachtwoord wijzigen: node server.js zet-wachtwoord <naam> <nieuw wachtwoord>
+if (process.argv[2] === 'zet-wachtwoord') {
+  zetWachtwoord(process.argv[3], process.argv[4]);
+  console.log('Wachtwoord gewijzigd voor ' + process.argv[3]);
+  process.exit(0);
+}
+init();
+
+const PORT = Number(process.env.PORT) || 3100;
+const HOST = process.env.HOST || '127.0.0.1';
+const PUBLIC = path.join(__dirname, 'public');
+const TYPES = { '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const BEDRIJVEN = ['Intivo', 'Wijntje'];
+const FASEN = ['Nieuw', 'Uitwerken', 'Valideren', 'Gestart', 'Geparkeerd'];
+const STATUSSEN = ['Verkennen', 'Lopend', 'Wacht op klant', 'Gepauzeerd', 'Afgerond'];
+
+const q = (sql, ...a) => db.prepare(sql).all(...a);
+const q1 = (sql, ...a) => db.prepare(sql).get(...a);
+const run = (sql, ...a) => db.prepare(sql).run(...a);
+
+function cookies(req) {
+  const uit = {};
+  for (const stuk of (req.headers.cookie || '').split(';')) {
+    const i = stuk.indexOf('=');
+    if (i > 0) uit[stuk.slice(0, i).trim()] = decodeURIComponent(stuk.slice(i + 1).trim());
+  }
+  return uit;
+}
+function leesBody(req) {
+  return new Promise((ok, fout) => {
+    let s = '';
+    req.on('data', (d) => { s += d; if (s.length > 200000) { fout(new Error('te groot')); req.destroy(); } });
+    req.on('end', () => ok(Object.fromEntries(new URLSearchParams(s))));
+    req.on('error', fout);
+  });
+}
+function stuur(res, status, body, headers = {}) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...headers });
+  res.end(body);
+}
+const naar = (res, url, headers = {}) => { res.writeHead(303, { Location: url, ...headers }); res.end(); };
+const sessieCookie = (token, secs) => `sessie=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${secs}`;
+
+const pogingen = new Map(); // eenvoudige rem tegen gokken op wachtwoorden
+function teVeelPogingen(ip) {
+  const nu = Date.now();
+  const lijst = (pogingen.get(ip) || []).filter((t) => nu - t < 10 * 60 * 1000);
+  pogingen.set(ip, lijst);
+  return lijst.length >= 8;
+}
+
+function gebruiker(req) {
+  const token = cookies(req).sessie;
+  if (!token) return null;
+  return q1('SELECT u.id, u.naam FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.verloopt > ?', token, Date.now()) || null;
+}
+
+const schoon = (s, max = 4000) => String(s ?? '').trim().slice(0, max);
+const kies = (waarde, opties, standaard) => (opties.includes(waarde) ? waarde : standaard);
+
+async function intern(req, res, url, user) {
+  const methode = req.method;
+  const pad = url.pathname;
+  const ck = cookies(req);
+  const bedrijf = BEDRIJVEN.includes(ck.bedrijf) ? ck.bedrijf : 'Alles';
+  const gebruikers = q('SELECT id, naam FROM users ORDER BY id');
+  const ctx = { user, bedrijf, gebruikers, pad, BEDRIJVEN, FASEN, STATUSSEN };
+  const filter = bedrijf === 'Alles' ? ['1=1', []] : ['bedrijf = ?', [bedrijf]];
+  const pagina = (titel, inhoud) => stuur(res, 200, v.app(ctx, titel, inhoud));
+  let m;
+
+  if (pad === '/intern/bedrijf' && methode === 'GET') {
+    const b = url.searchParams.get('b');
+    const terug = (req.headers.referer && new URL(req.headers.referer).pathname.startsWith('/intern')) ? new URL(req.headers.referer).pathname : '/intern';
+    return naar(res, terug, { 'Set-Cookie': `bedrijf=${encodeURIComponent(BEDRIJVEN.includes(b) ? b : 'Alles')}; SameSite=Strict; Path=/; Max-Age=31536000` });
+  }
+
+  if (pad === '/intern' && methode === 'GET') {
+    const projecten = q(`SELECT p.*, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.klaar = 0) AS open FROM projects p WHERE ${filter[0]} AND status != 'Afgerond' ORDER BY gewijzigd DESC`, ...filter[1]);
+    const ideeen = q(`SELECT * FROM ideas WHERE ${filter[0]} AND fase NOT IN ('Gestart','Geparkeerd') ORDER BY gewijzigd DESC LIMIT 8`, ...filter[1]);
+    const taken = q(`SELECT t.*, p.naam AS project FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.klaar = 0 AND t.eigenaar_id = ? AND ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY t.id`, user.id, ...filter[1]);
+    const notes = q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id ORDER BY n.aangemaakt DESC LIMIT 6');
+    return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes }));
+  }
+
+  // Ideeën
+  if (pad === '/intern/ideeen' && methode === 'GET') {
+    const ideeen = q(`SELECT i.*, u.naam AS eigenaar FROM ideas i LEFT JOIN users u ON u.id = i.eigenaar_id WHERE ${filter[0].replace('bedrijf', 'i.bedrijf')} ORDER BY i.gewijzigd DESC`, ...filter[1]);
+    return pagina('Ideeën', v.ideeenLijst(ctx, ideeen));
+  }
+  if (pad === '/intern/ideeen/nieuw' && methode === 'GET') return pagina('Nieuw idee', v.ideeForm(ctx, null));
+  if (pad === '/intern/ideeen' && methode === 'POST') {
+    const f = await leesBody(req);
+    if (!schoon(f.titel)) return naar(res, '/intern/ideeen/nieuw');
+    const nu = Date.now();
+    const id = run('INSERT INTO ideas (bedrijf,titel,samenvatting,fase,probleem,doelgroep,verdienmodel,volgende_stap,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      kies(f.bedrijf, BEDRIJVEN, 'Intivo'), schoon(f.titel, 200), schoon(f.samenvatting), 'Nieuw', schoon(f.probleem), schoon(f.doelgroep), schoon(f.verdienmodel), schoon(f.volgende_stap), user.id, nu, nu).lastInsertRowid;
+    return naar(res, '/intern/ideeen/' + id);
+  }
+  if ((m = pad.match(/^\/intern\/ideeen\/(\d+)(?:\/(bewerken|notitie|project|verwijder))?$/))) {
+    const id = Number(m[1]);
+    const idee = q1('SELECT i.*, u.naam AS eigenaar FROM ideas i LEFT JOIN users u ON u.id = i.eigenaar_id WHERE i.id = ?', id);
+    if (!idee) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit idee bestaat niet (meer).</p>'));
+    if (methode === 'GET' && !m[2]) {
+      const notes = q("SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id WHERE soort = 'idea' AND ref_id = ? ORDER BY n.aangemaakt DESC", id);
+      return pagina(idee.titel, v.ideeDetail(ctx, idee, notes));
+    }
+    if (methode === 'GET' && m[2] === 'bewerken') return pagina('Idee bewerken', v.ideeForm(ctx, idee));
+    if (methode === 'POST') {
+      const f = await leesBody(req);
+      const nu = Date.now();
+      if (m[2] === 'bewerken') {
+        run('UPDATE ideas SET bedrijf=?, titel=?, samenvatting=?, fase=?, probleem=?, doelgroep=?, verdienmodel=?, volgende_stap=?, eigenaar_id=?, gewijzigd=? WHERE id=?',
+          kies(f.bedrijf, BEDRIJVEN, idee.bedrijf), schoon(f.titel, 200) || idee.titel, schoon(f.samenvatting), kies(f.fase, FASEN, idee.fase), schoon(f.probleem), schoon(f.doelgroep), schoon(f.verdienmodel), schoon(f.volgende_stap), Number(f.eigenaar_id) || null, nu, id);
+      } else if (m[2] === 'notitie') {
+        if (schoon(f.tekst)) { run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('idea',?,?,?,?)", id, user.id, schoon(f.tekst), nu); run('UPDATE ideas SET gewijzigd=? WHERE id=?', nu, id); }
+      } else if (m[2] === 'project') {
+        const pid = run('INSERT INTO projects (bedrijf,naam,klant,status,omschrijving,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?)',
+          idee.bedrijf, idee.titel, '', 'Verkennen', idee.samenvatting, idee.eigenaar_id || user.id, nu, nu).lastInsertRowid;
+        if (idee.volgende_stap) run('INSERT INTO tasks (project_id,titel,eigenaar_id) VALUES (?,?,?)', pid, idee.volgende_stap, idee.eigenaar_id || user.id);
+        run("UPDATE ideas SET fase='Gestart', gewijzigd=? WHERE id=?", nu, id);
+        return naar(res, '/intern/projecten/' + pid);
+      } else if (m[2] === 'verwijder') {
+        run('DELETE FROM notes WHERE soort = ? AND ref_id = ?', 'idea', id);
+        run('DELETE FROM ideas WHERE id = ?', id);
+        return naar(res, '/intern/ideeen');
+      }
+      return naar(res, '/intern/ideeen/' + id);
+    }
+  }
+
+  // Projecten
+  if (pad === '/intern/projecten' && methode === 'GET') {
+    const projecten = q(`SELECT p.*, u.naam AS eigenaar, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.klaar = 0) AS open FROM projects p LEFT JOIN users u ON u.id = p.eigenaar_id WHERE ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY p.gewijzigd DESC`, ...filter[1]);
+    return pagina('Projecten', v.projectenLijst(ctx, projecten));
+  }
+  if (pad === '/intern/projecten/nieuw' && methode === 'GET') return pagina('Nieuw project', v.projectForm(ctx, null));
+  if (pad === '/intern/projecten' && methode === 'POST') {
+    const f = await leesBody(req);
+    if (!schoon(f.naam)) return naar(res, '/intern/projecten/nieuw');
+    const nu = Date.now();
+    const id = run('INSERT INTO projects (bedrijf,naam,klant,status,omschrijving,deadline,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?)',
+      kies(f.bedrijf, BEDRIJVEN, 'Intivo'), schoon(f.naam, 200), schoon(f.klant, 200), kies(f.status, STATUSSEN, 'Verkennen'), schoon(f.omschrijving), schoon(f.deadline, 10), Number(f.eigenaar_id) || user.id, nu, nu).lastInsertRowid;
+    return naar(res, '/intern/projecten/' + id);
+  }
+  if ((m = pad.match(/^\/intern\/projecten\/(\d+)(?:\/(bewerken|notitie|taak|verwijder))?$/))) {
+    const id = Number(m[1]);
+    const pr = q1('SELECT p.*, u.naam AS eigenaar FROM projects p LEFT JOIN users u ON u.id = p.eigenaar_id WHERE p.id = ?', id);
+    if (!pr) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit project bestaat niet (meer).</p>'));
+    if (methode === 'GET' && !m[2]) {
+      const taken = q('SELECT t.*, u.naam AS eigenaar FROM tasks t LEFT JOIN users u ON u.id = t.eigenaar_id WHERE project_id = ? ORDER BY klaar, t.id', id);
+      const notes = q("SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id WHERE soort = 'project' AND ref_id = ? ORDER BY n.aangemaakt DESC", id);
+      return pagina(pr.naam, v.projectDetail(ctx, pr, taken, notes));
+    }
+    if (methode === 'GET' && m[2] === 'bewerken') return pagina('Project bewerken', v.projectForm(ctx, pr));
+    if (methode === 'POST') {
+      const f = await leesBody(req);
+      const nu = Date.now();
+      if (m[2] === 'bewerken') {
+        run('UPDATE projects SET bedrijf=?, naam=?, klant=?, status=?, omschrijving=?, deadline=?, eigenaar_id=?, gewijzigd=? WHERE id=?',
+          kies(f.bedrijf, BEDRIJVEN, pr.bedrijf), schoon(f.naam, 200) || pr.naam, schoon(f.klant, 200), kies(f.status, STATUSSEN, pr.status), schoon(f.omschrijving), schoon(f.deadline, 10), Number(f.eigenaar_id) || null, nu, id);
+      } else if (m[2] === 'notitie') {
+        if (schoon(f.tekst)) { run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('project',?,?,?,?)", id, user.id, schoon(f.tekst), nu); run('UPDATE projects SET gewijzigd=? WHERE id=?', nu, id); }
+      } else if (m[2] === 'taak') {
+        if (schoon(f.titel)) { run('INSERT INTO tasks (project_id,titel,eigenaar_id) VALUES (?,?,?)', id, schoon(f.titel, 300), Number(f.eigenaar_id) || null); run('UPDATE projects SET gewijzigd=? WHERE id=?', nu, id); }
+      } else if (m[2] === 'verwijder') {
+        run('DELETE FROM notes WHERE soort = ? AND ref_id = ?', 'project', id);
+        run('DELETE FROM projects WHERE id = ?', id);
+        return naar(res, '/intern/projecten');
+      }
+      return naar(res, '/intern/projecten/' + id);
+    }
+  }
+  if ((m = pad.match(/^\/intern\/taken\/(\d+)\/(vink|verwijder)$/)) && methode === 'POST') {
+    const taak = q1('SELECT * FROM tasks WHERE id = ?', Number(m[1]));
+    if (taak) {
+      if (m[2] === 'vink') run('UPDATE tasks SET klaar = 1 - klaar WHERE id = ?', taak.id);
+      else run('DELETE FROM tasks WHERE id = ?', taak.id);
+      run('UPDATE projects SET gewijzigd = ? WHERE id = ?', Date.now(), taak.project_id);
+      return naar(res, '/intern/projecten/' + taak.project_id);
+    }
+  }
+  return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://x');
+    const pad = url.pathname;
+
+    if (req.method === 'POST') { // alleen verzoeken vanaf onze eigen pagina's
+      const o = req.headers.origin;
+      if (o && new URL(o).host !== req.headers.host) return stuur(res, 403, 'Niet toegestaan');
+    }
+
+    if (pad.startsWith('/public/')) {
+      const bestand = path.join(PUBLIC, path.normalize(pad.slice(8)).replace(/^(\.\.[/\\])+/, ''));
+      if (!bestand.startsWith(PUBLIC) || !fs.existsSync(bestand) || !fs.statSync(bestand).isFile()) return stuur(res, 404, 'Niet gevonden');
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(bestand)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      return res.end(fs.readFileSync(bestand));
+    }
+    if (pad === '/') return stuur(res, 200, v.website());
+
+    if (pad === '/intern/inloggen') {
+      if (req.method === 'POST') {
+        const ip = req.socket.remoteAddress || '';
+        if (teVeelPogingen(ip)) return stuur(res, 429, v.inlog('Te veel pogingen. Probeer het over tien minuten opnieuw.'));
+        const f = await leesBody(req);
+        const u = q1('SELECT * FROM users WHERE naam = ? COLLATE NOCASE', schoon(f.naam, 50));
+        if (u && controleerWachtwoord(String(f.wachtwoord || ''), u.hash)) {
+          const token = crypto.randomBytes(32).toString('hex');
+          run('DELETE FROM sessions WHERE verloopt < ?', Date.now());
+          run('INSERT INTO sessions (token, user_id, verloopt) VALUES (?,?,?)', token, u.id, Date.now() + 30 * 864e5);
+          return naar(res, '/intern', { 'Set-Cookie': sessieCookie(token, 30 * 86400) });
+        }
+        pogingen.get(ip).push(Date.now());
+        return stuur(res, 401, v.inlog('Naam of wachtwoord klopt niet.'));
+      }
+      return stuur(res, 200, v.inlog());
+    }
+    if (pad === '/intern/uitloggen' && req.method === 'POST') {
+      const token = cookies(req).sessie;
+      if (token) run('DELETE FROM sessions WHERE token = ?', token);
+      return naar(res, '/', { 'Set-Cookie': sessieCookie('', 0) });
+    }
+    if (pad === '/intern' || pad.startsWith('/intern/')) {
+      const user = gebruiker(req);
+      if (!user) return naar(res, '/intern/inloggen');
+      return await intern(req, res, url, user);
+    }
+    stuur(res, 404, v.website404());
+  } catch (e) {
+    console.error(e);
+    if (!res.headersSent) stuur(res, 500, 'Er ging iets mis.');
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Intivo draait op http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  (intern: /intern)`);
+});

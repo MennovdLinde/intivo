@@ -1,0 +1,98 @@
+'use strict';
+const { DatabaseSync } = require('node:sqlite');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DATA = path.join(__dirname, 'data');
+fs.mkdirSync(DATA, { recursive: true });
+const db = new DatabaseSync(path.join(DATA, 'intivo.db'));
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, naam TEXT UNIQUE NOT NULL, hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, verloopt INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ideas (
+  id INTEGER PRIMARY KEY, bedrijf TEXT NOT NULL, titel TEXT NOT NULL, samenvatting TEXT DEFAULT '',
+  fase TEXT NOT NULL DEFAULT 'Nieuw', probleem TEXT DEFAULT '', doelgroep TEXT DEFAULT '',
+  verdienmodel TEXT DEFAULT '', volgende_stap TEXT DEFAULT '', eigenaar_id INTEGER REFERENCES users(id),
+  aangemaakt INTEGER NOT NULL, gewijzigd INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS projects (
+  id INTEGER PRIMARY KEY, bedrijf TEXT NOT NULL, naam TEXT NOT NULL, klant TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Verkennen', omschrijving TEXT DEFAULT '', deadline TEXT DEFAULT '',
+  eigenaar_id INTEGER REFERENCES users(id), aangemaakt INTEGER NOT NULL, gewijzigd INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  titel TEXT NOT NULL, eigenaar_id INTEGER REFERENCES users(id), klaar INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS notes (
+  id INTEGER PRIMARY KEY, soort TEXT NOT NULL, ref_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id), tekst TEXT NOT NULL, aangemaakt INTEGER NOT NULL
+);
+`);
+
+function hashWachtwoord(ww) {
+  const salt = crypto.randomBytes(16);
+  const h = crypto.scryptSync(ww, salt, 64);
+  return salt.toString('hex') + ':' + h.toString('hex');
+}
+function controleerWachtwoord(ww, opgeslagen) {
+  const [salt, h] = opgeslagen.split(':');
+  const nieuw = crypto.scryptSync(ww, Buffer.from(salt, 'hex'), 64);
+  return crypto.timingSafeEqual(nieuw, Buffer.from(h, 'hex'));
+}
+function nieuwWachtwoord() {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let s = '';
+  for (const b of crypto.randomBytes(14)) s += letters[b % letters.length];
+  return s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8, 12) + '-' + s.slice(12);
+}
+
+function zetWachtwoord(naam, ww) {
+  const bestaat = db.prepare('SELECT id FROM users WHERE naam = ? COLLATE NOCASE').get(naam);
+  if (!bestaat) throw new Error('Onbekende gebruiker: ' + naam);
+  db.prepare('UPDATE users SET hash = ? WHERE id = ?').run(hashWachtwoord(ww), bestaat.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(bestaat.id);
+}
+
+// Eerste start: twee gebruikers met een willekeurig wachtwoord, bewaard in data/
+function init() {
+  if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0) {
+    const regels = [];
+    for (const naam of ['Menno', 'C.J.']) {
+      const ww = nieuwWachtwoord();
+      db.prepare('INSERT INTO users (naam, hash) VALUES (?, ?)').run(naam, hashWachtwoord(ww));
+      regels.push(`${naam}: ${ww}`);
+    }
+    const bestand = path.join(DATA, 'wachtwoorden.txt');
+    fs.writeFileSync(bestand, regels.join('\n') + '\n\nWijzigen: node server.js zet-wachtwoord <naam> <nieuw wachtwoord>\n', { mode: 0o600 });
+    console.log('Eerste start: wachtwoorden staan in ' + bestand);
+    seed();
+  }
+}
+
+function seed() {
+  const nu = Date.now();
+  const menno = db.prepare("SELECT id FROM users WHERE naam = 'Menno'").get().id;
+  const cj = db.prepare("SELECT id FROM users WHERE naam = 'C.J.'").get().id;
+  const p = db.prepare('INSERT INTO projects (bedrijf,naam,klant,status,omschrijving,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?)');
+  const t = db.prepare('INSERT INTO tasks (project_id,titel,eigenaar_id) VALUES (?,?,?)');
+  const r1 = p.run('Intivo', 'R. Cassa platform', 'R. Cassa', 'Lopend', 'Platform voor schoonmaakbedrijf R. Cassa. Eerste klant. Voorstel in de maak, akkoord van Ralph volgt.', menno, nu, nu).lastInsertRowid;
+  t.run(r1, 'Open punten voorstel na feedback C.J. verwerken', menno);
+  t.run(r1, 'Akkoord van Ralph afwachten', cj);
+  const r2 = p.run('Intivo', 'Skill matrix Intersnack', 'Intersnack', 'Verkennen', 'Mogelijke klus via Erik. Afspraak in Lelystad na 3 december.', menno, nu, nu).lastInsertRowid;
+  t.run(r2, 'Afspraak Lelystad plannen', cj);
+  const r3 = p.run('Intivo', 'Vakantieverhuur buren/vrienden (Prism)', 'Naam volgt', 'Verkennen', 'Via C.J.: buren/vrienden hebben een eigen bedrijf met 250 overgenomen Belvilla/Airbnb-accounts, partner van de Indiase groep Prism (volgens C.J. dezelfde groep die Van der Valk kocht).', cj, nu, nu).lastInsertRowid;
+  t.run(r3, 'Vragen welk systeem zij gebruiken voor hun eigen accounts', cj);
+  t.run(r3, 'Vragen hoe de communicatie met huiseigenaren verloopt', cj);
+  const i = db.prepare('INSERT INTO ideas (bedrijf,titel,samenvatting,fase,probleem,doelgroep,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?)');
+  i.run('Wijntje', 'Overzicht voor wijnhandelaren rond Haarlem', 'Bij meerdere klanten tegelijk overzicht houden, in dezelfde tool als ons eigen overzicht.', 'Nieuw', 'Wijnhandelaren houden hun klanten en bestellingen nu los bij elkaar.', 'Wijnhandelaren in de regio Haarlem', cj, nu, nu);
+}
+
+module.exports = { db, init, controleerWachtwoord, zetWachtwoord, hashWachtwoord };

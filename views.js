@@ -1,0 +1,214 @@
+'use strict';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const datum = (ms) => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const dag = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+const bedrijfLabel = (b) => `<span class="label ${b === 'Wijntje' ? 'wijntje' : ''}">${esc(b)}</span>`;
+const statusKleur = { Lopend: 'groen', 'Wacht op klant': 'oranje', Gepauzeerd: 'grijs', Afgerond: 'grijs', Verkennen: '' };
+const statusLabel = (s) => `<span class="label ${statusKleur[s] || ''}">${esc(s)}</span>`;
+
+function kop(titel, beschrijving) {
+  return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(titel)}</title>${beschrijving ? `<meta name="description" content="${esc(beschrijving)}">` : ''}
+<link rel="icon" href="/public/ring.png"><link rel="stylesheet" href="/public/stijl.css"></head>`;
+}
+
+function website() {
+  const ico = {
+    auto: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+    man: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
+    opt: '<svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
+  };
+  return kop('Intivo – Automatisering · Innovatie', 'Intivo bouwt software die planning, personeel en administratie van uw organisatie overzichtelijk en efficiënt maakt.') + `<body class="site">
+<header class="nav"><div class="wrap"><a href="/"><img src="/public/woordmerk-wit.png" alt="Intivo"></a>
+  <div class="links"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a><a class="knop klein" href="#contact">Contact</a></div></div></header>
+
+<section class="hero"><div class="wrap">
+  <div>
+    <span class="pil">Automatisering · Innovatie</span>
+    <h1>Uw operatie, <em>overzichtelijk</em> op één plek.</h1>
+    <p class="lead">Intivo ontwerpt en bouwt software voor organisaties die planning, personeel en administratie samen willen brengen, zonder losse systemen en handwerk.</p>
+    <div class="acties"><a class="knop groot" href="#contact">Plan een kennismaking</a><a class="knop glas groot" href="#werkwijze">Onze werkwijze</a></div>
+  </div>
+  <div class="glaskaart mock" aria-hidden="true">
+    <div class="rij3"><i></i><i></i><i></i></div>
+    <div class="kpi"><div><small>Planning</small><b>98%</b></div><div><small>Werkorders</small><b>24</b></div><div><small>Uren</small><b>312</b></div></div>
+    <div class="grafiek"><i style="height:38%"></i><i style="height:55%"></i><i style="height:46%"></i><i style="height:72%"></i><i style="height:62%"></i><i style="height:88%"></i><i style="height:78%"></i></div>
+    <div class="regel"><span></span>Rooster volgende week gepland<em>nu</em></div>
+    <div class="regel"><span></span>Nieuwe werkorder toegewezen<em>2 min</em></div>
+  </div>
+</div></section>
+
+<div class="balk-modules"><div class="wrap"><span>Planning</span><span>Personeel</span><span>Werkorders</span><span>CRM</span><span>Financiën</span><span>Dashboards</span></div></div>
+
+<section class="sectie licht-sectie" id="aanpak"><div class="wrap">
+  <div class="kopje"><span class="pil">Wat wij doen</span><h2>Minder handwerk, meer overzicht.</h2><p>Wij maken van verspreide werkwijzen één samenhangend systeem dat past bij hoe uw organisatie werkt.</p></div>
+  <div class="kolommen">
+    <div class="kaart hoog"><div class="icoon">${ico.auto}</div><h3>Automatiseren</h3><p>Terugkerend werk laat u het systeem doen. Dat scheelt tijd en voorkomt fouten.</p></div>
+    <div class="kaart hoog"><div class="icoon">${ico.man}</div><h3>Managen</h3><p>Planning, personeel, werkorders en financiën samen in één overzicht, zodat u altijd weet waar u staat.</p></div>
+    <div class="kaart hoog"><div class="icoon">${ico.opt}</div><h3>Optimaliseren</h3><p>Dashboards laten zien waar het beter kan, zodat u stap voor stap kunt verbeteren.</p></div>
+  </div>
+</div></section>
+
+<section class="sectie licht-sectie wit" id="modules"><div class="wrap">
+  <div class="kopje"><span class="pil">Oplossingen</span><h2>Eén platform, op maat samengesteld.</h2><p>Wij bouwen alleen wat uw organisatie nodig heeft. Modules kunnen later worden uitgebreid.</p></div>
+  <div class="modules">
+    <div class="module"><i></i>Planning</div><div class="module"><i></i>Personeel</div><div class="module"><i></i>Werkorders</div>
+    <div class="module"><i></i>CRM</div><div class="module"><i></i>Financiën</div><div class="module"><i></i>Dashboards</div>
+  </div>
+</div></section>
+
+<section class="sectie licht-sectie" id="werkwijze"><div class="wrap">
+  <div class="kopje"><span class="pil">Werkwijze</span><h2>Helder van begin tot eind.</h2><p>U weet vooraf wat u krijgt, wat het kost en wanneer het klaar is.</p></div>
+  <div class="stappen">
+    <div class="stap"><h3>Kennismaken</h3><p>We kijken hoe uw werk nu verloopt en waar de meeste tijd naartoe gaat.</p></div>
+    <div class="stap"><h3>Voorstel</h3><p>U ontvangt een duidelijk voorstel met een vaste prijs en een realistische planning.</p></div>
+    <div class="stap"><h3>Bouwen</h3><p>We bouwen in stappen. U ziet tussentijds resultaat en stuurt bij waar nodig.</p></div>
+    <div class="stap"><h3>Ondersteuning</h3><p>Na oplevering blijven wij beschikbaar voor vragen, onderhoud en doorontwikkeling.</p></div>
+  </div>
+</div></section>
+
+<section class="sectie cta" id="contact"><div class="wrap">
+  <h2>Benieuwd wat wij voor u kunnen betekenen?</h2>
+  <p>Vertel kort hoe uw organisatie werkt. Wij nemen binnen enkele werkdagen contact met u op.</p>
+  <a class="knop groot" href="mailto:info@intivo.nl">info@intivo.nl</a>
+</div></section>
+
+<footer class="voet"><div class="wrap"><img src="/public/logo-wit.png" alt="Intivo"><span>© ${new Date().getFullYear()} Intivo · <a href="mailto:info@intivo.nl">info@intivo.nl</a></span></div></footer>
+</body></html>`;
+}
+
+function website404() {
+  return kop('Niet gevonden – Intivo') + `<body><div class="wrap sectie"><h1>Deze pagina bestaat niet</h1><p><a href="/">Naar de voorpagina</a></p></div></body></html>`;
+}
+
+function inlog(fout) {
+  return kop('Inloggen – Intivo') + `<body class="app"><div class="inlog">
+<p style="text-align:center"><img src="/public/woordmerk-donker.png" alt="Intivo" style="height:34px"></p>
+<div class="paneel"><h2>Intern overzicht</h2>${fout ? `<div class="fout">${esc(fout)}</div>` : ''}
+<form class="rij" method="post" action="/intern/inloggen">
+  <div><label for="naam">Naam</label><input type="text" id="naam" name="naam" autocomplete="username" autofocus required></div>
+  <div><label for="ww">Wachtwoord</label><input type="password" id="ww" name="wachtwoord" autocomplete="current-password" required></div>
+  <button class="knop" type="submit">Inloggen</button>
+</form></div></div></body></html>`;
+}
+
+function app(ctx, titel, inhoud) {
+  const nav = [['/intern', 'Overzicht'], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten']]
+    .map(([h, t]) => `<a href="${h}" class="${ctx.pad === h || (h !== '/intern' && ctx.pad.startsWith(h)) ? 'actief' : ''}">${t}</a>`).join('');
+  const schakel = ['Alles', ...ctx.BEDRIJVEN].map((b) => `<a href="/intern/bedrijf?b=${b}" class="${ctx.bedrijf === b ? 'actief' : ''}">${b}</a>`).join('');
+  return kop(titel + ' – Intivo intern') + `<body class="app">
+<div class="balk"><div class="wrap"><img src="/public/woordmerk-donker.png" alt="Intivo"><nav>${nav}</nav>
+<div class="schakel">${schakel}</div>
+<div class="wie">${esc(ctx.user.naam)}<form method="post" action="/intern/uitloggen" style="display:inline"><button type="submit">uitloggen</button></form></div></div></div>
+<main class="wrap">${inhoud}</main></body></html>`;
+}
+
+const notitieLijst = (notes) => notes.length
+  ? notes.map((n) => `<div class="notitie"><div class="wie2"><b>${esc(n.naam)}</b> · ${datum(n.aangemaakt)}</div><p>${esc(n.tekst)}</p></div>`).join('')
+  : '<p class="leeg">Nog geen notities.</p>';
+
+const notitieForm = (actie) => `<form class="rij" method="post" action="${actie}"><textarea name="tekst" placeholder="Schrijf een notitie of reactie…" required></textarea><div><button class="knop klein" type="submit">Plaatsen</button></div></form>`;
+
+function dashboard(ctx, { projecten, ideeen, taken, notes }) {
+  const nieuw = `<a class="knop klein" href="/intern/ideeen/nieuw">+ Idee</a> <a class="knop klein licht" href="/intern/projecten/nieuw">+ Project</a>`;
+  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1><div>${nieuw}</div></div>
+<div class="twee" style="align-items:start">
+  <div>
+    <div class="paneel"><h2>Lopende projecten</h2>${projecten.length ? projecten.map((p) => `<a class="item" href="/intern/projecten/${p.id}"><b>${esc(p.naam)}</b>${statusLabel(p.status)}${ctx.bedrijf === 'Alles' ? bedrijfLabel(p.bedrijf) : ''}<br><small>${p.klant ? esc(p.klant) + ' · ' : ''}${p.open} open ${p.open === 1 ? 'taak' : 'taken'}</small></a>`).join('') : '<p class="leeg">Geen lopende projecten.</p>'}</div>
+    <div class="paneel"><h2>Ideeën in de maak</h2>${ideeen.length ? ideeen.map((i) => `<a class="item" href="/intern/ideeen/${i.id}"><b>${esc(i.titel)}</b><span class="label grijs">${esc(i.fase)}</span>${ctx.bedrijf === 'Alles' ? bedrijfLabel(i.bedrijf) : ''}</a>`).join('') : '<p class="leeg">Nog geen ideeën.</p>'}</div>
+  </div>
+  <div>
+    <div class="paneel"><h2>Jouw open taken</h2>${taken.length ? taken.map((t) => `<a class="item" href="/intern/projecten/${t.project_id}"><b>${esc(t.titel)}</b><small>${esc(t.project)}</small></a>`).join('') : '<p class="leeg">Niets openstaand.</p>'}</div>
+    <div class="paneel"><h2>Laatste notities</h2>${notes.length ? notes.map((n) => `<div class="notitie"><div class="wie2"><b>${esc(n.naam)}</b> · ${datum(n.aangemaakt)}</div><p>${esc(n.tekst.slice(0, 160))}</p></div>`).join('') : '<p class="leeg">Nog geen notities.</p>'}</div>
+  </div>
+</div>`;
+}
+
+function ideeenLijst(ctx, ideeen) {
+  const kolommen = ctx.FASEN.map((f) => {
+    const lijst = ideeen.filter((i) => i.fase === f);
+    return `<div class="kolom"><h3>${f}<span>${lijst.length}</span></h3>${lijst.map((i) => `<a class="item" href="/intern/ideeen/${i.id}"><b>${esc(i.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(i.bedrijf) : ''}<small>${esc(i.eigenaar || '')}</small></a>`).join('')}</div>`;
+  }).join('');
+  return `<div class="kop"><h1>Ideeën</h1><a class="knop" href="/intern/ideeen/nieuw">+ Nieuw idee</a></div><div class="kanban">${kolommen}</div>`;
+}
+
+const optie = (lijst, gekozen) => lijst.map((x) => `<option ${x === gekozen ? 'selected' : ''}>${esc(x)}</option>`).join('');
+const eigenaarOpties = (ctx, gekozen) => `<option value="">–</option>` + ctx.gebruikers.map((u) => `<option value="${u.id}" ${u.id === gekozen ? 'selected' : ''}>${esc(u.naam)}</option>`).join('');
+const huidigBedrijf = (ctx, x) => (x ? x.bedrijf : ctx.bedrijf === 'Alles' ? 'Intivo' : ctx.bedrijf);
+
+function ideeForm(ctx, i) {
+  const veld = (naam, label, hulp, waarde) => `<div><label for="${naam}">${label}</label><textarea id="${naam}" name="${naam}">${esc(waarde)}</textarea>${hulp ? `<div class="hulp">${hulp}</div>` : ''}</div>`;
+  return `<div class="kop"><h1>${i ? 'Idee bewerken' : 'Nieuw idee'}</h1></div>
+<form class="paneel rij" method="post" action="${i ? `/intern/ideeen/${i.id}/bewerken` : '/intern/ideeen'}">
+  <div><label for="titel">Titel</label><input type="text" id="titel" name="titel" value="${esc(i?.titel)}" required autofocus></div>
+  <div class="twee">
+    <div><label for="bedrijf">Bedrijf</label><select id="bedrijf" name="bedrijf">${optie(ctx.BEDRIJVEN, huidigBedrijf(ctx, i))}</select></div>
+    ${i ? `<div><label for="fase">Fase</label><select id="fase" name="fase">${optie(ctx.FASEN, i.fase)}</select></div>` : ''}
+  </div>
+  ${veld('samenvatting', 'In één alinea', 'Wat is het idee?', i?.samenvatting)}
+  ${veld('probleem', 'Welk probleem lost het op?', '', i?.probleem)}
+  ${veld('doelgroep', 'Voor wie?', '', i?.doelgroep)}
+  ${veld('verdienmodel', 'Hoe verdienen we eraan?', 'Prijs, abonnement, eenmalig, marge…', i?.verdienmodel)}
+  <div class="twee">
+    <div><label for="volgende_stap">Volgende stap</label><input type="text" id="volgende_stap" name="volgende_stap" value="${esc(i?.volgende_stap)}"></div>
+    ${i ? `<div><label for="eigenaar_id">Eigenaar</label><select id="eigenaar_id" name="eigenaar_id">${eigenaarOpties(ctx, i.eigenaar_id)}</select></div>` : ''}
+  </div>
+  <div><button class="knop" type="submit">Opslaan</button> <a class="knop licht" href="${i ? '/intern/ideeen/' + i.id : '/intern/ideeen'}">Annuleren</a></div>
+</form>`;
+}
+
+function ideeDetail(ctx, i, notes) {
+  const blok = (t, w) => w ? `<h3 style="font-size:15px;margin-top:16px">${t}</h3><p style="margin:0;white-space:pre-wrap">${esc(w)}</p>` : '';
+  return `<div class="kop"><div><h1>${esc(i.titel)}</h1><span class="label grijs">${esc(i.fase)}</span>${bedrijfLabel(i.bedrijf)}<small style="color:var(--zacht)"> ${i.eigenaar ? 'Eigenaar: ' + esc(i.eigenaar) : ''}</small></div>
+<div><a class="knop klein licht" href="/intern/ideeen/${i.id}/bewerken">Bewerken</a></div></div>
+<div class="paneel">${i.samenvatting ? `<p style="margin-top:0;white-space:pre-wrap">${esc(i.samenvatting)}</p>` : ''}${blok('Probleem', i.probleem)}${blok('Voor wie', i.doelgroep)}${blok('Verdienmodel', i.verdienmodel)}${blok('Volgende stap', i.volgende_stap)}</div>
+<div class="paneel"><h2>Notities en reacties</h2>${notitieForm(`/intern/ideeen/${i.id}/notitie`)}${notitieLijst(notes)}</div>
+<div class="paneel" style="display:flex;gap:10px;flex-wrap:wrap">
+  ${i.fase !== 'Gestart' ? `<form method="post" action="/intern/ideeen/${i.id}/project"><button class="knop klein" type="submit">Omzetten naar project</button></form>` : ''}
+  <form method="post" action="/intern/ideeen/${i.id}/verwijder" onsubmit="return confirm('Dit idee en de notities definitief verwijderen?')"><button class="knop klein licht" type="submit">Verwijderen</button></form>
+</div>`;
+}
+
+function projectenLijst(ctx, projecten) {
+  const groepen = ctx.STATUSSEN.map((s) => {
+    const lijst = projecten.filter((p) => p.status === s);
+    return `<div class="kolom"><h3>${s}<span>${lijst.length}</span></h3>${lijst.map((p) => `<a class="item" href="/intern/projecten/${p.id}"><b>${esc(p.naam)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(p.bedrijf) : ''}<small>${p.klant ? esc(p.klant) + ' · ' : ''}${esc(p.eigenaar || '')} · ${p.open} open</small></a>`).join('')}</div>`;
+  }).join('');
+  return `<div class="kop"><h1>Projecten</h1><a class="knop" href="/intern/projecten/nieuw">+ Nieuw project</a></div><div class="kanban">${groepen}</div>`;
+}
+
+function projectForm(ctx, p) {
+  return `<div class="kop"><h1>${p ? 'Project bewerken' : 'Nieuw project'}</h1></div>
+<form class="paneel rij" method="post" action="${p ? `/intern/projecten/${p.id}/bewerken` : '/intern/projecten'}">
+  <div><label for="naam">Naam</label><input type="text" id="naam" name="naam" value="${esc(p?.naam)}" required autofocus></div>
+  <div class="twee">
+    <div><label for="klant">Klant</label><input type="text" id="klant" name="klant" value="${esc(p?.klant)}"></div>
+    <div><label for="bedrijf">Bedrijf</label><select id="bedrijf" name="bedrijf">${optie(ctx.BEDRIJVEN, huidigBedrijf(ctx, p))}</select></div>
+  </div>
+  <div class="twee">
+    <div><label for="status">Status</label><select id="status" name="status">${optie(ctx.STATUSSEN, p?.status || 'Verkennen')}</select></div>
+    <div><label for="eigenaar_id">Eigenaar</label><select id="eigenaar_id" name="eigenaar_id">${eigenaarOpties(ctx, p ? p.eigenaar_id : ctx.user.id)}</select></div>
+  </div>
+  <div><label for="deadline">Deadline</label><input type="date" id="deadline" name="deadline" value="${esc(p?.deadline)}"></div>
+  <div><label for="omschrijving">Omschrijving</label><textarea id="omschrijving" name="omschrijving">${esc(p?.omschrijving)}</textarea></div>
+  <div><button class="knop" type="submit">Opslaan</button> <a class="knop licht" href="${p ? '/intern/projecten/' + p.id : '/intern/projecten'}">Annuleren</a></div>
+</form>`;
+}
+
+function projectDetail(ctx, p, taken, notes) {
+  const takenHtml = taken.length ? taken.map((t) => `<div class="taak ${t.klaar ? 'klaar' : ''}">
+    <form method="post" action="/intern/taken/${t.id}/vink"><button class="vink" type="submit" aria-label="Afvinken">${t.klaar ? '✓' : ''}</button></form>
+    <span class="t">${esc(t.titel)}${t.eigenaar ? ` <small style="color:var(--zacht)">· ${esc(t.eigenaar)}</small>` : ''}</span>
+    <form method="post" action="/intern/taken/${t.id}/verwijder"><button class="weg" type="submit" aria-label="Verwijderen">×</button></form></div>`).join('') : '<p class="leeg">Nog geen taken.</p>';
+  return `<div class="kop"><div><h1>${esc(p.naam)}</h1>${statusLabel(p.status)}${bedrijfLabel(p.bedrijf)}<small style="color:var(--zacht)"> ${[p.klant, p.eigenaar ? 'Eigenaar: ' + p.eigenaar : '', p.deadline ? 'Deadline: ' + dag(p.deadline) : ''].filter(Boolean).map(esc).join(' · ')}</small></div>
+<div><a class="knop klein licht" href="/intern/projecten/${p.id}/bewerken">Bewerken</a></div></div>
+${p.omschrijving ? `<div class="paneel"><p style="margin:0;white-space:pre-wrap">${esc(p.omschrijving)}</p></div>` : ''}
+<div class="paneel"><h2>Taken</h2>${takenHtml}
+  <form class="twee" style="margin-top:12px;grid-template-columns:1fr 150px auto" method="post" action="/intern/projecten/${p.id}/taak">
+    <input type="text" name="titel" placeholder="Nieuwe taak…" required><select name="eigenaar_id" aria-label="Eigenaar">${eigenaarOpties(ctx, ctx.user.id)}</select><button class="knop klein" type="submit">Toevoegen</button></form></div>
+<div class="paneel"><h2>Notities</h2>${notitieForm(`/intern/projecten/${p.id}/notitie`)}${notitieLijst(notes)}</div>
+<div class="paneel"><form method="post" action="/intern/projecten/${p.id}/verwijder" onsubmit="return confirm('Dit project met taken en notities definitief verwijderen?')"><button class="knop klein licht" type="submit">Project verwijderen</button></form></div>`;
+}
+
+module.exports = { website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
