@@ -1,0 +1,18 @@
+'use strict';
+// Veilige kopie van de database. Gebruik: node backup.js [doelbestand]
+// Zonder doel komt de kopie in data/backups/ (de laatste 14 blijven bewaard).
+const fs = require('node:fs');
+const path = require('node:path');
+const { db } = require('./db');
+
+let doel = process.argv[2];
+if (!doel) {
+  const map = path.join(__dirname, 'data', 'backups');
+  fs.mkdirSync(map, { recursive: true });
+  doel = path.join(map, 'intivo-' + new Date().toISOString().slice(0, 10) + '.db');
+  const oud = fs.readdirSync(map).filter((f) => f.endsWith('.db')).sort().slice(0, -13);
+  for (const f of oud) fs.rmSync(path.join(map, f));
+}
+fs.rmSync(doel, { force: true });
+db.exec(`VACUUM INTO '${doel.replace(/'/g, "''")}'`);
+console.log('Back-up gemaakt: ' + doel);

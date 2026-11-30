@@ -14,3 +14,7 @@ Lokaal starten (Node 24, geen installatie nodig):
 Data: `data/intivo.db` (SQLite). Back-up = dit bestand kopiëren.
 
 Openbare website voor GitHub Pages bijwerken na een wijziging: `node bouw-statisch.js`, daarna committen en pushen (index.html in de hoofdmap).
+
+## Op een server zetten (Ubuntu 24.04)
+Zie `deploy/setup.sh` (installatie met Node, Caddy voor https, systemd en dagelijkse back-up) en `deploy/update.sh` (bijwerken).
+Zet in DNS een A-regel van het domein naar het IP van de server voordat je `setup.sh` draait.

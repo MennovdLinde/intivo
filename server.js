@@ -43,11 +43,14 @@ function leesBody(req) {
   });
 }
 function stuur(res, status, body, headers = {}) {
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...headers });
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', 'X-Robots-Tag': 'noindex', ...(SECURE ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}), ...headers });
   res.end(body);
 }
 const naar = (res, url, headers = {}) => { res.writeHead(303, { Location: url, ...headers }); res.end(); };
-const sessieCookie = (token, secs) => `sessie=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${secs}`;
+const SECURE = process.env.SECURE === '1'; // achter https (productie)
+const TRUST_PROXY = process.env.TRUST_PROXY === '1'; // achter Caddy: echt IP uit X-Forwarded-For
+const sessieCookie = (token, secs) => `sessie=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${secs}${SECURE ? '; Secure' : ''}`;
+const clientIp = (req) => (TRUST_PROXY && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress) || '';
 
 const pogingen = new Map(); // eenvoudige rem tegen gokken op wachtwoorden
 function teVeelPogingen(ip) {
@@ -80,7 +83,7 @@ async function intern(req, res, url, user) {
   if (pad === '/intern/bedrijf' && methode === 'GET') {
     const b = url.searchParams.get('b');
     const terug = (req.headers.referer && new URL(req.headers.referer).pathname.startsWith('/intern')) ? new URL(req.headers.referer).pathname : '/intern';
-    return naar(res, terug, { 'Set-Cookie': `bedrijf=${encodeURIComponent(BEDRIJVEN.includes(b) ? b : 'Alles')}; SameSite=Strict; Path=/; Max-Age=31536000` });
+    return naar(res, terug, { 'Set-Cookie': `bedrijf=${encodeURIComponent(BEDRIJVEN.includes(b) ? b : 'Alles')}; SameSite=Strict; Path=/; Max-Age=31536000${SECURE ? '; Secure' : ''}` });
   }
 
   if (pad === '/intern' && methode === 'GET') {
@@ -211,7 +214,7 @@ const server = http.createServer(async (req, res) => {
 
     if (pad === '/intern/inloggen') {
       if (req.method === 'POST') {
-        const ip = req.socket.remoteAddress || '';
+        const ip = clientIp(req);
         if (teVeelPogingen(ip)) return stuur(res, 429, v.inlog('Te veel pogingen. Probeer het over tien minuten opnieuw.'));
         const f = await leesBody(req);
         const u = q1('SELECT * FROM users WHERE naam = ? COLLATE NOCASE', schoon(f.naam, 50));
