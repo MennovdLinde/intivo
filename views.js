@@ -18,6 +18,12 @@ function website() {
     auto: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
     man: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
     opt: '<svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
+    ops: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M10 7h4a3 3 0 0 1 3 3v4"/></svg>',
+    hr: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5 5"/></svg>',
+    fin: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2"/></svg>',
+    crm: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+    cog: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>',
+    bi: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   };
   return kop('Intivo – Automatisering · Innovatie', 'Intivo bouwt software die planning, personeel en administratie van uw organisatie overzichtelijk en efficiënt maakt.') + `<body class="site">
 <header class="nav"><div class="wrap"><a href="/"><img src="/public/woordmerk-wit.png" alt="Intivo"></a>
@@ -41,7 +47,7 @@ function website() {
   </div>
 </div></section>
 
-<div class="balk-modules"><div class="wrap"><span>Planning</span><span>Personeel</span><span>Werkorders</span><span>CRM</span><span>Financiën</span><span>Dashboards</span></div></div>
+<div class="balk-modules"><div class="wrap"><span>Operatie</span><span>HR &amp; payroll</span><span>Financiën</span><span>CRM</span><span>Automatisering</span><span>Inzicht</span></div></div>
 
 <section class="sectie licht-sectie" id="aanpak"><div class="wrap">
   <div class="kopje"><span class="pil">Wat wij doen</span><h2>Minder handwerk, meer overzicht.</h2><p>Wij maken van verspreide werkwijzen één samenhangend systeem dat past bij hoe uw organisatie werkt.</p></div>
@@ -53,10 +59,14 @@ function website() {
 </div></section>
 
 <section class="sectie licht-sectie wit" id="modules"><div class="wrap">
-  <div class="kopje"><span class="pil">Oplossingen</span><h2>Eén platform, op maat samengesteld.</h2><p>Wij bouwen alleen wat uw organisatie nodig heeft. Modules kunnen later worden uitgebreid.</p></div>
-  <div class="modules">
-    <div class="module"><i></i>Planning</div><div class="module"><i></i>Personeel</div><div class="module"><i></i>Werkorders</div>
-    <div class="module"><i></i>CRM</div><div class="module"><i></i>Financiën</div><div class="module"><i></i>Dashboards</div>
+  <div class="kopje"><span class="pil">Oplossingen</span><h2>Eén platform. Alle bedrijfsprocessen.</h2><p>Geen losse modules, maar één samenhangend platform dat uw bedrijfsprocessen samenbrengt. U begint met wat u nodig heeft en breidt later uit.</p></div>
+  <div class="kolommen">
+    <div class="kaart hoog"><div class="icoon">${ico.ops}</div><h3>Operatie &amp; planning</h3><p>Planning, werkorders en procesbeheer, zodat het werk van dag tot dag soepel loopt.</p></div>
+    <div class="kaart hoog"><div class="icoon">${ico.hr}</div><h3>HR &amp; payroll</h3><p>Personeel, uren, verlof en contracten op één plek, met een directe koppeling naar de payroll.</p></div>
+    <div class="kaart hoog"><div class="icoon">${ico.fin}</div><h3>Financiën &amp; boekhouding</h3><p>Boekhouding, facturatie en financieel beheer, direct gekoppeld aan het werk dat is uitgevoerd.</p></div>
+    <div class="kaart hoog"><div class="icoon">${ico.crm}</div><h3>CRM &amp; klantbeheer</h3><p>Klanten, relaties en afspraken overzichtelijk bij elkaar, voor het hele team.</p></div>
+    <div class="kaart hoog"><div class="icoon">${ico.cog}</div><h3>Automatisering</h3><p>Koppelingen met bestaande systemen en terugkerende taken die vanzelf verlopen.</p></div>
+    <div class="kaart hoog"><div class="icoon">${ico.bi}</div><h3>Inzicht &amp; AI</h3><p>Dashboards, rapportages en slimme analyse, waar het helpt om betere beslissingen te nemen.</p></div>
   </div>
 </div></section>
 
