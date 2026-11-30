@@ -1,9 +1,9 @@
 :root {
-  --navy: #010e35;
-  --navy2: #07185a;
-  --blauw: #0034fd;
-  --blauw2: #2f5bff;
-  --cyaan: #02e9fe;
+  --navy: #061638;
+  --navy2: #0a1f52;
+  --blauw: #04138e;
+  --blauw2: #2238c4;
+  --cyaan: #06ddfc;
   --tekst: #101a38;
   --zacht: #5d6a8c;
   --groen: #12804a;
@@ -24,9 +24,9 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 .5em; color: var(--navy); letter-spa
 /* ---------- Knoppen (pil, glanzend) ---------- */
 .knop {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  background: linear-gradient(180deg, #3f69ff 0%, var(--blauw) 100%); color: #fff;
+  background: linear-gradient(180deg, #1b2fb0 0%, var(--blauw) 100%); color: #fff;
   padding: 12px 24px; border-radius: 999px; text-decoration: none; border: 0; font: inherit; font-weight: 700; cursor: pointer;
-  box-shadow: 0 1px 0 rgba(255,255,255,.45) inset, 0 -1px 0 rgba(0,0,0,.12) inset, 0 8px 20px -6px rgba(0, 52, 253, .55);
+  box-shadow: 0 1px 0 rgba(255,255,255,.3) inset, 0 -1px 0 rgba(0,0,0,.15) inset, 0 6px 16px -8px rgba(4, 19, 142, .6);
   transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
 }
 .knop:hover { transform: translateY(-1px); filter: brightness(1.06); }
@@ -46,7 +46,7 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 .5em; color: var(--navy); letter-spa
 .site { background: var(--navy); color: #fff; }
 .nav { position: fixed; top: 14px; left: 0; right: 0; z-index: 10; }
 .nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 58px;
-  background: rgba(10, 24, 80, .45); backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%);
+  background: rgba(6, 22, 56, .45); backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%);
   border: 1px solid rgba(255,255,255,.16); border-radius: 999px; box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 12px 40px -12px rgba(0,0,0,.5);
   max-width: 1072px; padding: 0 10px 0 24px; }
 .nav img { height: 28px; }
@@ -56,16 +56,17 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 .5em; color: var(--navy); letter-spa
 @media (max-width: 720px) { .nav .links > a:not(.knop) { display: none; } }
 
 .hero { position: relative; overflow: hidden; padding: 170px 0 120px; background:
-  radial-gradient(900px 500px at 85% -10%, rgba(0,52,253,.75), transparent 60%),
-  radial-gradient(700px 500px at 0% 100%, rgba(2,233,254,.28), transparent 60%), var(--navy); }
+  radial-gradient(900px 500px at 85% -10%, rgba(4,19,142,.85), transparent 62%),
+  radial-gradient(600px 400px at 0% 100%, rgba(6,221,252,.10), transparent 60%), var(--navy); }
+.hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,22,56,0) 60%, var(--navy)); pointer-events: none; z-index: 1; }
 .hero::after { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
   background-size: 56px 56px; mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%); pointer-events: none; }
 .hero .wrap { position: relative; z-index: 1; display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
 .pil { display: inline-block; padding: 6px 14px; border-radius: 999px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--cyaan);
-  background: rgba(2,233,254,.08); border: 1px solid rgba(2,233,254,.28); margin-bottom: 22px; }
-.hero h1 { color: #fff; font-size: clamp(38px, 5.4vw, 66px); font-weight: 900; margin-bottom: 22px; }
-.hero h1 em { font-style: normal; background: linear-gradient(90deg, #6f91ff, var(--cyaan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.hero p.lead { color: #c3cdf0; font-size: 20px; max-width: 34em; margin: 0 0 34px; }
+  background: rgba(6,221,252,.08); border: 1px solid rgba(6,221,252,.28); margin-bottom: 22px; }
+.hero h1 { color: #fff; font-size: clamp(32px, 4.3vw, 52px); font-weight: 800; margin-bottom: 22px; }
+.hero h1 em { font-style: normal; color: var(--cyaan); }
+.hero p.lead { color: #c3cdf0; font-size: 18px; max-width: 34em; margin: 0 0 34px; }
 .hero .acties { display: flex; gap: 12px; flex-wrap: wrap; }
 
 .glaskaart { background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.05)); backdrop-filter: blur(24px) saturate(150%); -webkit-backdrop-filter: blur(24px) saturate(150%);
@@ -78,9 +79,9 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 .5em; color: var(--navy); letter-spa
 .mock .kpi small { display: block; color: #9fb0e8; font-size: 12px; }
 .mock .kpi b { font-size: 22px; color: #fff; }
 .mock .grafiek { height: 120px; border-radius: 16px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); padding: 14px; display: flex; align-items: flex-end; gap: 8px; margin-bottom: 14px; }
-.mock .grafiek i { flex: 1; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--cyaan), rgba(0,52,253,.8)); opacity: .9; }
+.mock .grafiek i { flex: 1; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #5a74e8, rgba(4,19,142,.9)); }
 .mock .regel { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: rgba(255,255,255,.07); margin-top: 8px; color: #dbe3ff; font-size: 14px; }
-.mock .regel span { width: 8px; height: 8px; border-radius: 50%; background: var(--cyaan); box-shadow: 0 0 10px var(--cyaan); }
+.mock .regel span { width: 8px; height: 8px; border-radius: 50%; background: var(--cyaan); }
 .mock .regel em { margin-left: auto; font-style: normal; color: #8fa3e6; font-size: 12px; }
 @media (max-width: 900px) { .hero .wrap { grid-template-columns: 1fr; } .mock { transform: none; } .hero { padding-top: 130px; } }
 
@@ -91,9 +92,9 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 .5em; color: var(--navy); letter-spa
 .licht-sectie { background: #f2f5fc; color: var(--tekst); }
 .licht-sectie.wit { background: #fff; }
 .sectie .kopje { max-width: 640px; margin-bottom: 52px; }
-.sectie .kopje .pil { color: var(--blauw); background: rgba(0,52,253,.06); border-color: rgba(0,52,253,.18); }
-.sectie h2 { font-size: clamp(30px, 4vw, 46px); font-weight: 900; }
-.sectie .kopje p { color: var(--zacht); font-size: 19px; margin: 0; }
+.sectie .kopje .pil { color: var(--blauw); background: rgba(4,19,142,.06); border-color: rgba(4,19,142,.18); }
+.sectie h2 { font-size: clamp(26px, 3.2vw, 38px); font-weight: 800; }
+.sectie .kopje p { color: var(--zacht); font-size: 17px; margin: 0; }
 .kolommen { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px; }
 .kaart { background: var(--glas); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--glas-rand); border-radius: 24px; padding: 30px; box-shadow: var(--schaduw); }
 .kaart h3 { font-size: 21px; }
@@ -101,29 +102,30 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 .5em; color: var(--navy); letter-spa
 .kaart.hoog { transition: transform .2s ease; }
 .kaart.hoog:hover { transform: translateY(-4px); }
 .icoon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 22px;
-  background: linear-gradient(160deg, #4a72ff, var(--blauw)); box-shadow: 0 1px 0 rgba(255,255,255,.5) inset, 0 10px 20px -8px rgba(0,52,253,.6); }
+  background: linear-gradient(160deg, #1b2fb0, var(--blauw)); box-shadow: 0 1px 0 rgba(255,255,255,.5) inset, 0 10px 20px -8px rgba(4,19,142,.6); }
 .icoon svg { width: 26px; height: 26px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
 .module { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-radius: 20px; background: var(--glas); border: 1px solid var(--glas-rand); box-shadow: var(--schaduw); font-weight: 700; color: var(--navy); }
-.module i { width: 10px; height: 10px; border-radius: 50%; background: var(--blauw); box-shadow: 0 0 0 4px rgba(0,52,253,.12); }
+.module i { width: 10px; height: 10px; border-radius: 50%; background: var(--blauw); box-shadow: 0 0 0 4px rgba(4,19,142,.12); }
 .stappen { counter-reset: s; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 22px; }
 .stap { position: relative; padding: 30px; border-radius: 24px; background: #fff; border: 1px solid #e3e8f5; box-shadow: 0 10px 30px -14px rgba(10,30,90,.18); }
 .stap::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; margin-bottom: 18px; font-weight: 900; color: #fff;
-  background: linear-gradient(160deg, #4a72ff, var(--blauw)); box-shadow: 0 1px 0 rgba(255,255,255,.5) inset; }
+  background: linear-gradient(160deg, #1b2fb0, var(--blauw)); box-shadow: 0 1px 0 rgba(255,255,255,.5) inset; }
 .stap h3 { font-size: 20px; }
 .stap p { margin: 0; color: var(--zacht); }
-.cta { position: relative; overflow: hidden; background: radial-gradient(700px 400px at 80% 0%, rgba(0,52,253,.7), transparent 60%), radial-gradient(600px 400px at 0% 100%, rgba(2,233,254,.25), transparent 60%), var(--navy); text-align: center; }
+.cta { position: relative; overflow: hidden; background: radial-gradient(700px 400px at 80% 0%, rgba(4,19,142,.8), transparent 62%), var(--navy); text-align: center; }
 .cta h2 { color: #fff; }
+.cta p { font-size: 17px !important; }
 .cta p { color: #c3cdf0; font-size: 19px; max-width: 34em; margin: 0 auto 32px; }
-.voet { background: #00081f; color: #8ea0d6; padding: 34px 0; font-size: 15px; }
+.voet { background: #030c22; color: #8ea0d6; padding: 34px 0; font-size: 15px; }
 .voet .wrap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
 .voet img { height: 22px; opacity: .9; }
 .voet a { color: #cfd8f5; }
 
 /* ---------- Intern (liquid glass) ---------- */
 .app { min-height: 100vh; position: relative; background:
-  radial-gradient(800px 520px at 8% -8%, rgba(0,52,253,.22), transparent 62%),
-  radial-gradient(700px 500px at 100% 8%, rgba(2,233,254,.28), transparent 60%),
+  radial-gradient(800px 520px at 8% -8%, rgba(4,19,142,.22), transparent 62%),
+  radial-gradient(700px 500px at 100% 8%, rgba(6,221,252,.28), transparent 60%),
   radial-gradient(700px 600px at 60% 110%, rgba(111,145,255,.25), transparent 60%), #eef2fb; background-attachment: fixed; }
 .balk { position: sticky; top: 12px; z-index: 5; padding: 0 12px; }
 .balk .wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-height: 58px; padding: 8px 14px 8px 22px; max-width: 1120px;
@@ -141,7 +143,7 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 .5em; color: var(--navy); letter-spa
 .wie button { background: none; border: 0; color: var(--blauw); cursor: pointer; font: inherit; padding: 0 0 0 8px; }
 main.wrap { padding-top: 34px; padding-bottom: 70px; }
 .kop { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
-.kop h1 { margin: 0 0 4px; font-size: 34px; font-weight: 900; }
+.kop h1 { margin: 0 0 4px; font-size: 30px; font-weight: 800; }
 .paneel { background: var(--glas); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
   border: 1px solid var(--glas-rand); border-radius: 26px; padding: 22px 24px; margin-bottom: 20px; box-shadow: var(--schaduw); }
 .paneel h2 { font-size: 19px; }
@@ -151,10 +153,10 @@ main.wrap { padding-top: 34px; padding-bottom: 70px; }
 .kolom h3 span { background: rgba(255,255,255,.8); border-radius: 999px; padding: 1px 8px; margin-left: 4px; }
 .item { display: block; background: rgba(255,255,255,.78); border: 1px solid rgba(255,255,255,.9); border-radius: 18px; padding: 13px 15px; margin-bottom: 10px; text-decoration: none; color: var(--tekst);
   box-shadow: 0 1px 0 #fff inset, 0 6px 16px -8px rgba(10,30,90,.2); transition: transform .15s ease, box-shadow .15s ease; }
-.item:hover { transform: translateY(-2px); box-shadow: 0 1px 0 #fff inset, 0 12px 24px -10px rgba(0,52,253,.3); }
+.item:hover { transform: translateY(-2px); box-shadow: 0 1px 0 #fff inset, 0 12px 24px -10px rgba(4,19,142,.3); }
 .item b { display: block; color: var(--navy); margin-bottom: 4px; }
 .item small { color: var(--zacht); }
-.label { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: rgba(0,52,253,.1); color: #1a35b8; margin-right: 4px; }
+.label { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: rgba(4,19,142,.1); color: #1a2a9a; margin-right: 4px; }
 .label.wijntje { background: rgba(180,30,100,.12); color: #8a1d55; }
 .label.groen { background: rgba(18,128,74,.13); color: var(--groen); }
 .label.oranje { background: rgba(179,92,0,.14); color: var(--oranje); }
@@ -166,7 +168,7 @@ input[type=text], input[type=password], input[type=date], select, textarea {
   box-shadow: 0 1px 2px rgba(10,30,90,.06) inset; transition: box-shadow .15s, border-color .15s;
 }
 textarea { min-height: 96px; resize: vertical; }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blauw2); box-shadow: 0 0 0 4px rgba(0,52,253,.15); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blauw2); box-shadow: 0 0 0 4px rgba(4,19,142,.15); }
 .twee { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .hulp { font-size: 13px; color: var(--zacht); margin-top: 4px; }
 .notitie { border-left: 3px solid var(--cyaan); padding: 4px 0 4px 14px; margin: 16px 0; }
@@ -197,7 +199,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 .menu summary { list-style: none; cursor: pointer; padding: 8px 16px; border-radius: 999px; color: #fff; font-size: 15px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); }
 .menu summary::-webkit-details-marker { display: none; }
 .menu .uitklap { position: absolute; right: 0; top: calc(100% + 12px); min-width: 210px; padding: 8px; border-radius: 22px;
-  background: rgba(10, 24, 80, .8); backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
+  background: rgba(6, 22, 56, .8); backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
   border: 1px solid rgba(255,255,255,.18); box-shadow: 0 20px 50px -12px rgba(0,0,0,.6); }
 .menu .uitklap a { display: block; padding: 12px 16px; border-radius: 14px; color: #e4eaff; text-decoration: none; }
 .menu .uitklap a:hover { background: rgba(255,255,255,.1); }
@@ -215,3 +217,24 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
   .schakel a { flex: 1; text-align: center; }
   main.wrap { padding-top: 22px; }
 }
+
+/* ---------- Vervolg op feedback C.J. ---------- */
+.hero .acties .knop { min-width: 230px; }
+@media (max-width: 720px) {
+  .hero .acties { flex-direction: column; }
+  .hero .acties .knop { width: 100%; min-width: 0; }
+}
+.formulier { max-width: 640px; margin: 0 auto; padding: 28px; text-align: left; border-radius: 22px; }
+.formulier .velden { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.formulier .breed { grid-column: 1 / -1; }
+.formulier label { color: #cfd8f5; font-weight: 600; font-size: 14px; }
+.formulier input, .formulier textarea { width: 100%; font: inherit; color: #fff; padding: 12px 14px; border-radius: 12px;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); box-shadow: none; }
+.formulier input::placeholder, .formulier textarea::placeholder { color: #8ea0d6; }
+.formulier input:focus, .formulier textarea:focus { outline: none; border-color: var(--cyaan); box-shadow: 0 0 0 3px rgba(6,221,252,.2); }
+.formulier textarea { min-height: 96px; }
+.formulier .onder { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.formulier .onder small { color: #8ea0d6; }
+.cta .of { margin: 22px 0 0; font-size: 15px !important; }
+.cta .of a { color: #cfd8f5; }
+@media (max-width: 600px) { .formulier .velden { grid-template-columns: 1fr; } .formulier { padding: 20px; } .formulier .onder .knop { width: 100%; } }
