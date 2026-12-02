@@ -345,3 +345,26 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
   .dia .kpi small { font-size: 11px; }
   .dia .kpi b { font-size: 15.5px; }
 }
+
+/* ---------- Branches ---------- */
+.branches { background: radial-gradient(800px 420px at 15% 0%, rgba(4,19,142,.55), transparent 62%), var(--navy); color: #fff; }
+.branches h2 { color: #fff; }
+.branches .kopje p { color: #c3cdf0; }
+.branches .kopje .pil { color: var(--cyaan); background: rgba(6,221,252,.08); border-color: rgba(6,221,252,.28); }
+.branche-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 34px; }
+.branche-tabs button { font: inherit; font-weight: 700; font-size: 15px; padding: 10px 20px; border-radius: 999px; cursor: pointer; color: #cfd8f5;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.18); transition: background .15s, color .15s; }
+.branche-tabs button:hover { background: rgba(255,255,255,.14); }
+.branche-tabs button[aria-selected="true"] { background: #fff; color: var(--navy); border-color: #fff; }
+.branche-paneel { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; align-items: center; }
+.branche-paneel[hidden] { display: none; }
+.branche-paneel > * { min-width: 0; }
+.branche-tekst h3 { color: #fff; font-size: clamp(22px, 2.6vw, 30px); font-weight: 800; }
+.branche-tekst p { color: #c3cdf0; font-size: 17px; margin: 0 0 20px; }
+.termen { list-style: none; margin: 0 0 28px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.termen li { padding: 7px 14px; border-radius: 999px; font-size: 14px; color: #e4eaff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); }
+.branche-vraag { margin: 40px 0 0; color: #9fb0e8; font-size: 15px; max-width: 46em; }
+.branche-vraag a { color: var(--cyaan); }
+.branche-vraag span { display: block; margin-top: 6px; font-size: 13px; }
+@media (max-width: 900px) { .branche-paneel { grid-template-columns: 1fr; gap: 28px; } }
+@media (max-width: 560px) { .branche-tabs button { padding: 9px 16px; font-size: 14px; } }

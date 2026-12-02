@@ -30,6 +30,46 @@ function website(apiBase = '') {
     pa: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>',
     grow: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-5M12 20v-9M17 20V6"/></svg>',
   };
+
+  const branches = [
+    { id: 'schoonmaak', naam: 'Schoonmaak', titel: 'Schoonmaak: planning, uren en marge per locatie.',
+      tekst: 'Van rooster tot factuur op één plek, met zicht op wat elke locatie werkelijk oplevert.',
+      termen: ['Roosters per locatie', 'Checklists en rapportage', 'In- en uitklokken met tag', 'Uren en marge per object', 'Klantportaal'],
+      label: 'Schoonmaak · bedrijfsdashboard', sub: 'Goedemorgen',
+      kpi: [['Locaties', '18', 'op', '2 nieuw deze maand'], ['Uren deze week', '412', '', 'binnen planning'], ['Marge', '24%', 'neer', '1 object onder 15%']],
+      regels: [['Locatie Noord · controle 08:00', 'Afgerond'], ['Extra werk aangevraagd door klant', 'Wacht op akkoord'], ['Ziekmelding Sanne, vervanger voorgesteld', 'Nu']],
+      inzicht: 'Locatie Zuid kost gemiddeld 9% meer uren dan geoffreerd.', voorstel: 'Voorstel: tijd per bezoek aanpassen of tarief bijstellen.' },
+    { id: 'workforce', naam: 'Workforce', titel: 'Workforce: de juiste mensen op de juiste plek.',
+      tekst: 'Voor uitzend- en flexorganisaties: vraag, beschikbaarheid, uren en doorbelasting in één systeem.',
+      termen: ['Beschikbaarheid en inplannen', 'Urenregistratie en goedkeuring', 'Contracten en verlof', 'Doorbelasten aan opdrachtgevers', 'Skills en certificaten'],
+      label: 'Workforce · planning', sub: 'Week 49',
+      kpi: [['Flexkrachten actief', '126', 'op', '8 nieuw deze week'], ['Uren te factureren', '3.420', '', 'klaar voor factuur'], ['Bezetting', '94%', 'neer', '2 diensten open']],
+      regels: [['Opdrachtgever A vraagt 6 mensen maandag', '5 ingepland'], ['Certificaat verloopt binnen 14 dagen', '3 medewerkers'], ['Uren week 48 ter goedkeuring', '18 open']],
+      inzicht: 'Dinsdag mist u 2 mensen met een heftruckcertificaat. 4 beschikbare medewerkers hebben dat wel.', voorstel: 'Voorstel: stuur hen een aanbod met één klik.' },
+    { id: 'bouw', naam: 'Bouw en groen', titel: 'Bouw en groen: projecten, materieel en meerwerk onder controle.',
+      tekst: 'Wat u begroot heeft naast wat het echt kost, per project, terwijl het project nog loopt.',
+      termen: ['Projecten en werkbonnen', 'Uren per project', 'Materieel en materiaal', 'Meerwerk en nacalculatie', 'Veiligheid en certificaten'],
+      label: 'Bouw en groen · projecten', sub: 'Vandaag',
+      kpi: [['Lopende projecten', '9', '', '3 opleveren in december'], ['Uren t.o.v. begroting', '96%', 'op', 'binnen budget'], ['Meerwerk open', '€ 4.250', 'neer', '2 nog niet gefactureerd']],
+      regels: [['Tuinaanleg Rijnstraat · werkbon ondertekend', 'Klaar'], ['Minigraver vrij vanaf woensdag', 'Gepland'], ['Meerwerk schutting aangevraagd', 'Wacht op klant']],
+      inzicht: 'Project Haven zit op 112% van de begrote uren. 14 uur meerwerk is nog niet doorberekend.', voorstel: 'Voorstel: meerwerk nu factureren.' },
+    { id: 'verhuur', naam: 'Verhuur', titel: 'Verhuur: uw woningen zonder tussenpersoon.',
+      tekst: 'Voor wie zelf vakantiewoningen verhuurt en boekingen, schoonmaak en gasten niet meer met de hand wil regelen. Betaalbaar en klein te beginnen.',
+      termen: ['Boekingen in één kalender', 'Schoonmaak automatisch inplannen', 'Berichten aan gasten', 'Facturen en overzicht per woning', 'Prijzen en bezetting'],
+      label: 'Verhuur · woningen', sub: 'Deze maand',
+      kpi: [['Bezetting', '78%', 'op', '▲ 6 punten'], ['Boekingen', '14', '', '3 nieuw'], ['Omzet', '€ 6.840', 'op', 'na kosten € 5.910']],
+      regels: [['Zaterdag uitchecken 11:00 · Woning Strand', 'Schoonmaak gepland'], ['Nieuwe boeking via Airbnb · 4 nachten', 'Nu'], ['Gast vraagt naar parkeren', 'Beantwoord']],
+      inzicht: 'Eind februari staan 9 nachten leeg tussen twee boekingen.', voorstel: 'Voorstel: weekendprijs 8% verlagen om de gaten te vullen.' },
+  ];
+  const branchePaneel = (b, i) => `<div class="branche-paneel" id="b-${b.id}" role="tabpanel" aria-labelledby="t-${b.id}"${i ? ' hidden' : ''}>
+      <div class="branche-tekst"><h3>${b.titel}</h3><p>${b.tekst}</p>
+        <ul class="termen">${b.termen.map((t) => `<li>${t}</li>`).join('')}</ul>
+        <a class="knop" href="#contact" data-branche="${b.naam}">Praat met ons over ${b.naam.toLowerCase()}</a></div>
+      <div class="glaskaart dia"><div class="dia-kop"><span class="dia-label">${b.label}</span><small>${b.sub}</small></div>
+        <div class="kpi">${b.kpi.map((k) => `<div><small>${k[0]}</small><b>${k[1]}</b><em${k[2] ? ` class="${k[2]}"` : ''}>${k[3]}</em></div>`).join('')}</div>
+        ${b.regels.map((r) => `<div class="regel"><span></span>${r[0]}<em>${r[1]}</em></div>`).join('')}
+        <div class="inzicht"><span class="inzicht-kop">AI-inzicht</span><p>${b.inzicht}</p><p class="voorstel">${b.voorstel}</p></div>
+      </div></div>`;
   const proces = (i, t, d) => `<div class="proces"><div class="icoon klein">${ico[i]}</div><div><h3>${t}</h3><p>${d}</p></div></div>`;
   return kop('Intivo – Automatisering · Innovatie · AI', 'Intivo bouwt software die planning, personeel en administratie van uw organisatie samenbrengt in één platform.') + `<body class="site">
 <header class="nav"><div class="wrap"><a href="/"><img src="/public/woordmerk-wit.png" alt="Intivo"></a>
@@ -99,6 +139,13 @@ function website(apiBase = '') {
 </div></section>
 
 <div class="balk-modules voordelen"><div class="wrap"><span>Werk uit handen nemen</span><span>De volledige organisatie samenbrengen</span><span>Betere bedrijfsbeslissingen mogelijk maken</span></div></div>
+
+<section class="sectie branches" id="branches"><div class="wrap">
+  <div class="kopje"><span class="pil">Per branche</span><h2>Herkenbaar voor uw branche.</h2><p>Elke branche heeft eigen woorden en eigen knelpunten. Kies uw branche en zie hoe het platform er voor u uit kan zien.</p></div>
+  <div class="branche-tabs" role="tablist" aria-label="Kies uw branche">${branches.map((b, i) => `<button type="button" role="tab" id="t-${b.id}" aria-controls="b-${b.id}" aria-selected="${i ? 'false' : 'true'}" data-b="${b.id}">${b.naam}</button>`).join('')}</div>
+  ${branches.map(branchePaneel).join('\n  ')}
+  <p class="branche-vraag">Staat uw branche er niet bij? We beginnen met een intake, kijken hoe uw werk nu verloopt en bouwen daarna een voorbeeld op uw eigen situatie. <a href="#contact">Plan een kennismaking</a>. <span>Voorbeeldschermen ter illustratie.</span></p>
+</div></section>
 
 <section class="sectie licht-sectie" id="aanpak"><div class="wrap">
   <div class="kopje"><span class="pil">Wat u ermee kunt</span><h2>Automatiseren, centraliseren en optimaliseren.</h2></div>
@@ -182,6 +229,22 @@ function website(apiBase = '') {
         melding.className = 'melding fout';
         melding.textContent = (err && err.message ? err.message + ' ' : 'Het versturen is niet gelukt. ') + 'U kunt ook mailen naar info@intivo.nl.';
       });
+  });
+})();
+</script>
+<script>
+(function () {
+  var tabs = document.querySelectorAll('.branche-tabs button'), panelen = document.querySelectorAll('.branche-paneel');
+  function kies(id) {
+    tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.b === id ? 'true' : 'false'); });
+    panelen.forEach(function (p) { p.hidden = p.id !== 'b-' + id; });
+  }
+  tabs.forEach(function (t) { t.addEventListener('click', function () { kies(t.dataset.b); }); });
+  document.querySelectorAll('[data-branche]').forEach(function (a) {
+    a.addEventListener('click', function () {
+      var veld = document.getElementById('f-bericht');
+      if (veld && !veld.value) veld.value = 'Branche: ' + a.dataset.branche + '. ';
+    });
   });
 })();
 </script>
