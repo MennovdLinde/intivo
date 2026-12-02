@@ -1,20 +1,41 @@
-# Intivo website en intern overzicht
+# Intivo website en intern platform
 
-Lokaal starten (Node 24, geen installatie nodig):
+Eén klein Node-programma zonder externe pakketten (Node 24, ingebouwde SQLite). Het levert twee dingen:
+- de **openbare website** (wordt ook als losse bestanden gebouwd voor GitHub Pages: intivo.nl);
+- het **interne platform** voor Menno en C.J. (login, aanvragen, ideeën, projecten, taken, notities): intern.intivo.nl.
 
-    node server.js
+## Lokaal draaien
+```
+node server.js
+```
+- Website: http://localhost:3100, intern: http://localhost:3100/intern
+- Wachtwoorden bij de eerste start in `data/wachtwoorden.txt` (niet in git). Wijzigen: `node server.js zet-wachtwoord <naam> <nieuw wachtwoord>`.
+- Omgevingsvariabelen: `PORT`, `HOST`, `INTIVO_DATA` (andere datamap), `SECURE=1` en `TRUST_PROXY=1` (achter https), `SMTP_USER`, `SMTP_PASS`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_TO`, `EXTRA_ORIGINS` (extra toegestane websites voor het formulier).
 
-- Website: http://localhost:3100
-- Intern (alleen Menno en C.J.): http://localhost:3100/intern
-- Wachtwoorden staan in `data/wachtwoorden.txt` (alleen lokaal, niet in git).
-- Wachtwoord wijzigen: `node server.js zet-wachtwoord Menno nieuwwachtwoord`
-- Ook bereikbaar vanaf telefoon op hetzelfde wifi: `HOST=0.0.0.0 node server.js`
-  (alleen op een vertrouwd netwerk; zonder https gaan wachtwoorden onversleuteld over de lijn).
+## Bestanden
+- `server.js` routes, login, sessies, formulier-API (`POST /api/aanvraag`), intern platform
+- `db.js` SQLite-schema en eerste gegevens (data in `data/intivo.db`)
+- `views.js` alle pagina's (website en intern), `public/stijl.css` alle opmaak
+- `mail.js` eigen SMTP-client (TLS, poort 465), alleen tekstmail
+- `backup.js` veilige kopie van de database (`node backup.js [doel]`)
+- `bouw-statisch.js` maakt `index.html`, `404.html`, `CNAME` voor GitHub Pages
+- `deploy/` `setup.sh` (eerste installatie op de server), `update.sh` (bijwerken), `intivo.env.voorbeeld`
 
-Data: `data/intivo.db` (SQLite). Back-up = dit bestand kopiëren.
+## Website bijwerken (GitHub Pages)
+```
+node bouw-statisch.js
+git add -A && git commit -m "..." && git push origin main
+```
+Pages publiceert vanaf `main`, map `/`. Het formulier op de statische site post naar `https://intern.intivo.nl/api/aanvraag`.
 
-Openbare website voor GitHub Pages bijwerken na een wijziging: `node bouw-statisch.js`, daarna committen en pushen (index.html in de hoofdmap).
+## Server (TransIP VPS, Ubuntu 24.04)
+- Eerste keer: `ssh kamlinde@<ip> "sudo bash -s intern.intivo.nl" < deploy/setup.sh` (installeert Node, Caddy voor https, de service en een dagelijkse back-up om 03:00).
+- Bijwerken: pushen, dan `ssh kamlinde@<ip> "sudo bash /opt/intivo/deploy/update.sh"`.
+- Mail van het contactformulier: zet op de server in `/etc/intivo.env` (rechten 600) `SMTP_USER=info@intivo.nl` en `SMTP_PASS=…` en herstart `sudo systemctl restart intivo`. Dit bestand komt nooit in git.
+- Back-ups: `/opt/intivo/data/backups` (laatste 14).
 
-## Op een server zetten (Ubuntu 24.04)
-Zie `deploy/setup.sh` (installatie met Node, Caddy voor https, systemd en dagelijkse back-up) en `deploy/update.sh` (bijwerken).
-Zet in DNS een A-regel van het domein naar het IP van de server voordat je `setup.sh` draait.
+## Beveiliging
+Wachtwoorden met scrypt, sessiecookie HttpOnly/SameSite=Strict/Secure, HSTS, geen indexering van het interne deel, rem op inlogpogingen. Formulier: verborgen veld, minimale invultijd, 5 aanvragen per uur per adres en alleen eigen websites als herkomst. Aanvragen worden altijd eerst bewaard; de mail is een extra.
+
+## Notities
+Zie `../00 Start hier (voor de nieuwe sessie).md` voor de stand, de open punten en de afspraken.
