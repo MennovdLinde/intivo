@@ -287,11 +287,12 @@ function inlog(fout) {
 }
 
 function app(ctx, titel, inhoud) {
-  const nav = [['/intern', 'Overzicht'], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten'], ['/intern/agenda', 'Agenda']]
+  const sm = ctx.modus === 'skillmatrix'; // alleen de skill matrix tonen: geen menu met ideeën, projecten enzovoort
+  const nav = sm ? '' : [['/intern', 'Overzicht'], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten'], ['/intern/agenda', 'Agenda']]
     .map(([h, t]) => `<a href="${h}" class="${ctx.pad === h || (h !== '/intern' && ctx.pad.startsWith(h)) ? 'actief' : ''}">${t}</a>`).join('');
-  const schakel = ['Alles', ...ctx.BEDRIJVEN].map((b) => `<a href="/intern/bedrijf?b=${b}" class="${ctx.bedrijf === b ? 'actief' : ''}">${b}</a>`).join('');
-  return kop(titel + ' – Intivo intern') + `<body class="app">
-<div class="balk"><div class="wrap"><img src="/public/woordmerk-donker.png" alt="Intivo"><nav>${nav}</nav>
+  const schakel = ['Alles', ...ctx.BEDRIJVEN].map((b) => `<a href="/intern/bedrijf?b=${b}" class="${!sm && ctx.bedrijf === b ? 'actief' : ''}">${b}</a>`).join('') + `<a href="/intern/skillmatrix" class="${sm ? 'actief' : ''}">Skill matrix</a>`;
+  return kop(titel + ' – Intivo intern') + `<body class="app${sm ? ' sm' : ''}">
+<div class="balk"><div class="wrap"><img src="/public/woordmerk-donker.png" alt="Intivo">${nav ? `<nav>${nav}</nav>` : ''}
 <div class="schakel">${schakel}</div>
 <div class="wie">${esc(ctx.user.naam)}<form method="post" action="/intern/uitloggen" style="display:inline"><button type="submit">uitloggen</button></form></div></div></div>
 <main class="wrap">${inhoud}</main></body></html>`;
@@ -469,4 +470,11 @@ ${fout ? `<div class="paneel"><b>${esc(fout)}</b></div>` : ''}
 ${a ? `<div class="paneel"><form method="post" action="/intern/agenda/${a.id}/verwijder" onsubmit="return confirm('Deze afspraak verwijderen?')"><button class="knop klein licht" type="submit">Afspraak verwijderen</button></form></div>` : ''}`;
 }
 
-module.exports = { agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+
+function skillmatrix(ctx, bestaat) {
+  if (!bestaat) return '<div class="paneel"><h2>Skill matrix</h2><p>De demo staat nog niet op deze server. Zet <code>data/demo/skillmatrix.html</code> op de server.</p></div>';
+  return `<div class="demo-kop"><span>Skill matrix · voorbeeld met verzonnen gegevens</span><a href="/intern/skillmatrix/demo" target="_blank" rel="noopener">Op volledig scherm openen</a></div>
+<iframe class="demo-frame" src="/intern/skillmatrix/demo?ingebed=1" title="Skill matrix demo"></iframe>`;
+}
+
+module.exports = { skillmatrix, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };

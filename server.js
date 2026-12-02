@@ -19,6 +19,7 @@ init();
 const PORT = Number(process.env.PORT) || 3100;
 const HOST = process.env.HOST || '127.0.0.1';
 const PUBLIC = path.join(__dirname, 'public');
+const DEMO_SKILLMATRIX = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'demo', 'skillmatrix.html'); // niet in git: staat alleen in de datamap
 const TYPES = { '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const BEDRIJVEN = ['Intivo', 'Wijntje'];
 const FASEN = ['Nieuw', 'Uitwerken', 'Valideren', 'Gestart', 'Geparkeerd'];
@@ -139,7 +140,7 @@ async function intern(req, res, url, user) {
 
   if (pad === '/intern/bedrijf' && methode === 'GET') {
     const b = url.searchParams.get('b');
-    const terug = (req.headers.referer && new URL(req.headers.referer).pathname.startsWith('/intern')) ? new URL(req.headers.referer).pathname : '/intern';
+    const terug = (req.headers.referer && new URL(req.headers.referer).pathname.startsWith('/intern') && !new URL(req.headers.referer).pathname.startsWith('/intern/skillmatrix')) ? new URL(req.headers.referer).pathname : '/intern';
     return naar(res, terug, { 'Set-Cookie': `bedrijf=${encodeURIComponent(BEDRIJVEN.includes(b) ? b : 'Alles')}; SameSite=Strict; Path=/; Max-Age=31536000${SECURE ? '; Secure' : ''}` });
   }
 
@@ -192,6 +193,18 @@ async function intern(req, res, url, user) {
       }
       return naar(res, '/intern/agenda');
     }
+  }
+
+  // Skill matrix (demo): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
+  if (pad === '/intern/skillmatrix' && methode === 'GET') {
+    ctx.modus = 'skillmatrix';
+    return pagina('Skill matrix', v.skillmatrix(ctx, fs.existsSync(DEMO_SKILLMATRIX)));
+  }
+  if (pad === '/intern/skillmatrix/demo' && methode === 'GET') {
+    if (!fs.existsSync(DEMO_SKILLMATRIX)) return stuur(res, 404, 'De demo staat niet op deze server.');
+    let html = fs.readFileSync(DEMO_SKILLMATRIX, 'utf8');
+    if (url.searchParams.get('ingebed') === '1') html = html.replace('</head>', '<style>header,.banner,footer{display:none!important}.shell{padding-top:0}</style></head>');
+    return stuur(res, 200, html, { 'X-Frame-Options': 'SAMEORIGIN', 'Cache-Control': 'no-cache' });
   }
 
   // Aanvragen via de website

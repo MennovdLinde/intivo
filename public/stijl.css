@@ -368,3 +368,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 .branche-vraag span { display: block; margin-top: 6px; font-size: 13px; }
 @media (max-width: 900px) { .branche-paneel { grid-template-columns: 1fr; gap: 28px; } }
 @media (max-width: 560px) { .branche-tabs button { padding: 9px 16px; font-size: 14px; } }
+
+/* ---------- Skill matrix in het platform ---------- */
+body.sm main.wrap { max-width: 1180px; padding-top: 14px; padding-bottom: 20px; }
+.demo-kop { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13.5px; color: var(--zacht); margin: 0 4px 10px; }
+.demo-frame { display: block; width: 100%; height: calc(100vh - 150px); min-height: 560px; border: 1px solid rgba(10,30,90,.12); border-radius: 22px; background: #f4f6fb; box-shadow: var(--schaduw); }
+@media (max-width: 700px) { .schakel { justify-content: space-between; } .schakel a { padding: 5px 8px; font-size: 13px; white-space: nowrap; } .demo-frame { height: calc(100vh - 230px); border-radius: 16px; } }
