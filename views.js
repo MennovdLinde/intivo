@@ -31,65 +31,18 @@ function website(apiBase = '') {
     grow: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-5M12 20v-9M17 20V6"/></svg>',
   };
 
-  const branches = [
-    { id: 'schoonmaak', naam: 'Schoonmaak', titel: 'Schoonmaak: planning, uren en marge per locatie.',
-      tekst: 'Van rooster tot factuur op één plek, met zicht op wat elke locatie werkelijk oplevert.',
-      termen: ['Roosters per locatie', 'Checklists en rapportage', 'In- en uitklokken met tag', 'Uren en marge per object', 'Klantportaal'],
-      label: 'Schoonmaak · bedrijfsdashboard', sub: 'Goedemorgen',
-      kpi: [['Locaties', '18', 'op', '2 nieuw deze maand'], ['Uren deze week', '412', '', 'binnen planning'], ['Marge', '24%', 'neer', '1 object onder 15%']],
-      regels: [['Locatie Noord · controle 08:00', 'Afgerond'], ['Extra werk aangevraagd door klant', 'Wacht op akkoord'], ['Ziekmelding Sanne, vervanger voorgesteld', 'Nu']],
-      inzicht: 'Locatie Zuid kost gemiddeld 9% meer uren dan geoffreerd.', voorstel: 'Voorstel: tijd per bezoek aanpassen of tarief bijstellen.' },
-    { id: 'workforce', naam: 'Workforce', titel: 'Workforce: de juiste mensen op de juiste plek.',
-      tekst: 'Voor uitzend- en flexorganisaties: vraag, beschikbaarheid, uren en doorbelasting in één systeem.',
-      termen: ['Beschikbaarheid en inplannen', 'Urenregistratie en goedkeuring', 'Contracten en verlof', 'Doorbelasten aan opdrachtgevers', 'Skills en certificaten'],
-      label: 'Workforce · planning', sub: 'Week 49',
-      kpi: [['Flexkrachten actief', '126', 'op', '8 nieuw deze week'], ['Uren te factureren', '3.420', '', 'klaar voor factuur'], ['Bezetting', '94%', 'neer', '2 diensten open']],
-      regels: [['Opdrachtgever A vraagt 6 mensen maandag', '5 ingepland'], ['Certificaat verloopt binnen 14 dagen', '3 medewerkers'], ['Uren week 48 ter goedkeuring', '18 open']],
-      inzicht: 'Dinsdag mist u 2 mensen met een heftruckcertificaat. 4 beschikbare medewerkers hebben dat wel.', voorstel: 'Voorstel: stuur hen een aanbod met één klik.' },
-    { id: 'bouw', naam: 'Bouw en groen', titel: 'Bouw en groen: projecten, materieel en meerwerk onder controle.',
-      tekst: 'Wat u begroot heeft naast wat het echt kost, per project, terwijl het project nog loopt.',
-      termen: ['Projecten en werkbonnen', 'Uren per project', 'Materieel en materiaal', 'Meerwerk en nacalculatie', 'Veiligheid en certificaten'],
-      label: 'Bouw en groen · projecten', sub: 'Vandaag',
-      kpi: [['Lopende projecten', '9', '', '3 opleveren in december'], ['Uren t.o.v. begroting', '96%', 'op', 'binnen budget'], ['Meerwerk open', '€ 4.250', 'neer', '2 nog niet gefactureerd']],
-      regels: [['Tuinaanleg Rijnstraat · werkbon ondertekend', 'Klaar'], ['Minigraver vrij vanaf woensdag', 'Gepland'], ['Meerwerk schutting aangevraagd', 'Wacht op klant']],
-      inzicht: 'Project Haven zit op 112% van de begrote uren. 14 uur meerwerk is nog niet doorberekend.', voorstel: 'Voorstel: meerwerk nu factureren.' },
-    { id: 'verhuur', naam: 'Verhuur', titel: 'Verhuur: uw woningen zonder tussenpersoon.',
-      tekst: 'Voor wie zelf vakantiewoningen verhuurt en boekingen, schoonmaak en gasten niet meer met de hand wil regelen. Betaalbaar en klein te beginnen.',
-      termen: ['Boekingen in één kalender', 'Schoonmaak automatisch inplannen', 'Berichten aan gasten', 'Facturen en overzicht per woning', 'Prijzen en bezetting'],
-      label: 'Verhuur · woningen', sub: 'Deze maand',
-      kpi: [['Bezetting', '78%', 'op', '▲ 6 punten'], ['Boekingen', '14', '', '3 nieuw'], ['Omzet', '€ 6.840', 'op', 'na kosten € 5.910']],
-      regels: [['Zaterdag uitchecken 11:00 · Woning Strand', 'Schoonmaak gepland'], ['Nieuwe boeking via Airbnb · 4 nachten', 'Nu'], ['Gast vraagt naar parkeren', 'Beantwoord']],
-      inzicht: 'Eind februari staan 9 nachten leeg tussen twee boekingen.', voorstel: 'Voorstel: weekendprijs 8% verlagen om de gaten te vullen.' },
-  ];
-  const branchePaneel = (b, i) => `<div class="branche-paneel" id="b-${b.id}" role="tabpanel" aria-labelledby="t-${b.id}"${i ? ' hidden' : ''}>
-      <div class="branche-tekst"><h3>${b.titel}</h3><p>${b.tekst}</p>
-        <ul class="termen">${b.termen.map((t) => `<li>${t}</li>`).join('')}</ul>
-        <a class="knop" href="#contact" data-branche="${b.naam}">Praat met ons over ${b.naam.toLowerCase()}</a></div>
-      <div class="glaskaart dia"><div class="dia-kop"><span class="dia-label">${b.label}</span><small>${b.sub}</small></div>
-        <div class="kpi">${b.kpi.map((k) => `<div><small>${k[0]}</small><b>${k[1]}</b><em${k[2] ? ` class="${k[2]}"` : ''}>${k[3]}</em></div>`).join('')}</div>
-        ${b.regels.map((r) => `<div class="regel"><span></span>${r[0]}<em>${r[1]}</em></div>`).join('')}
-        <div class="inzicht"><span class="inzicht-kop">AI-inzicht</span><p>${b.inzicht}</p><p class="voorstel">${b.voorstel}</p></div>
-      </div></div>`;
-  const proces = (i, t, d) => `<div class="proces"><div class="icoon klein">${ico[i]}</div><div><h3>${t}</h3><p>${d}</p></div></div>`;
-  return kop('Intivo – Automatisering · Innovatie · AI', 'Intivo bouwt software die planning, personeel en administratie van uw organisatie samenbrengt in één platform.') + `<body class="site">
-<header class="nav"><div class="wrap"><a href="/"><img src="/public/woordmerk-wit.png" alt="Intivo"></a>
-  <div class="links"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a>
-    <details class="menu"><summary>Menu</summary><div class="uitklap" onclick="this.parentNode.removeAttribute('open')"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a></div></details>
-    <a class="knop klein" href="#contact">Contact</a></div></div></header>
-
-<section class="hero"><div class="wrap">
-  <div>
-    <span class="pil">Automatisering · Innovatie · AI</span>
-    <h1>Uw operatie, <em>overzichtelijk</em> op één plek.</h1>
-    <p class="lead">Intivo ontwerpt en bouwt software voor organisaties die planning, personeel en administratie samen willen brengen, zonder losse systemen en handwerk.</p>
-    <div class="acties"><a class="knop groot" href="#contact">Plan een kennismaking</a><a class="knop glas groot" href="#werkwijze">Onze werkwijze</a></div>
-  </div>
-  <div class="carrousel" aria-label="Voorbeeldschermen van het platform">
-    <div class="spoorbox">
-      <button class="pijl links" type="button" aria-label="Vorig voorbeeld" disabled><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <div class="spoor" id="spoor">
-
-        <div class="glaskaart dia"><div class="dia-kop"><span class="dia-label">Kantoor · bedrijfsdashboard</span><small>Goedemorgen</small></div>
+  // Voorbeeldschermen per branche: elke branche heeft eigen cijfers, eigen soort grafieken en eigen namen voor de drie schermen.
+  const dKop = (label, sub) => `<div class="dia-kop"><span class="dia-label">${label}</span><small>${sub}</small></div>`;
+  const dKpi = (items, twee) => `<div class="kpi${twee ? ' twee' : ''}">${items.map(([l, b, c, t]) => `<div><small>${l}</small><b>${b}</b><em${c ? ` class="${c}"` : ''}>${t}</em></div>`).join('')}</div>`;
+  const dRegel = (t, e) => `<div class="regel"><span></span>${t}<em>${e}</em></div>`;
+  const dInzicht = (t, v) => `<div class="inzicht"><span class="inzicht-kop">AI-inzicht</span><p>${t}</p><p class="voorstel">${v}</p></div>`;
+  const dVoortgang = (t, e, p) => `<div class="checklist"><div class="checklist-kop"><span>${t}</span><em>${e}</em></div><div class="voortgang"><i style="width:${p}%"></i></div></div>`;
+  const dBalken = (titel, rijen) => `<div class="grafiekkaart"><div class="grafiek-kop"><span>${titel}</span></div><div class="hbalken">${rijen.map(([l, p, t, c]) => `<div class="hb"><span class="hl">${l}</span><div class="hspoor"><i${c ? ` class="${c}"` : ''} style="width:${Math.min(p, 100)}%"></i></div><b${c ? ` class="${c}"` : ''}>${t}</b></div>`).join('')}</div></div>`;
+  const dStaven = (titel, waarden, dagen, laag) => `<div class="grafiekkaart"><div class="grafiek-kop"><span>${titel}</span></div><div class="grafiek2"><div class="staven">${waarden.map((w, n) => `<i${n === laag ? ' class="laag"' : ''} style="height:${Math.round((w - 60) * 2.5)}%"></i>`).join('')}</div></div><div class="maanden">${dagen.map((d, n) => `<span>${d}<br>${waarden[n]}%</span>`).join('')}</div></div>`;
+  const dTijd = (titel, dagen, rijen) => `<div class="grafiekkaart"><div class="grafiek-kop"><span>${titel}</span><span class="tl-legenda"><i class="airbnb"></i>Airbnb <i class="booking"></i>Booking <i class="eigen"></i>Eigen</span></div><div class="tijdlijn"><div class="tl-rij tl-kop"><span></span><div class="tl-vak">${dagen.map((d) => `<i>${d}</i>`).join('')}</div></div>${rijen.map(([n, bl]) => `<div class="tl-rij"><span>${n}</span><div class="tl-vak">${bl.map(([x, y, k, t]) => `<b class="${k}" style="grid-column:${x}/${y}">${t}</b>`).join('')}</div></div>`).join('')}</div></div>`;
+  const dia = (...delen) => `<div class="glaskaart dia">${delen.join('')}</div>`;
+  const SETS = [
+    { id: 'schoonmaak', naam: 'Schoonmaak', labels: ['Bedrijfsdashboard', 'Klantportaal', 'Medewerkersapp'], slides: `        <div class="glaskaart dia"><div class="dia-kop"><span class="dia-label">Kantoor · bedrijfsdashboard</span><small>Goedemorgen</small></div>
           <div class="kpi">
             <div><small>Omzet deze maand</small><b>€ 38.420</b><em class="op">▲ 6% t.o.v. vorige maand</em></div>
             <div><small>Gemiddelde marge</small><b>27%</b><em class="neer">▼ 2 opdrachten onder 15%</em></div>
@@ -128,9 +81,71 @@ function website(apiBase = '') {
           <div class="checklist"><div class="checklist-kop"><span>Checklist Locatie Noord</span><em>3 van 5</em></div><div class="voortgang"><i style="width:60%"></i></div></div>
           <div class="regel"><span></span>Mijn uren deze week<em>31:30 ›</em></div>
           <div class="regel"><span></span>Verlof aanvragen<em>›</em></div>
-        </div>
+        </div>` },
+    { id: 'workforce', naam: 'Workforce', labels: ['Planning en marge', 'Portaal voor opdrachtgevers', 'App voor flexkrachten'], slides: [
+      dia(dKop('Workforce · planning en marge', 'Week 49'),
+        dKpi([['Bezetting', '94%', 'neer', '2 diensten open'], ['Uren te factureren', '3.420', 'op', 'klaar voor factuur'], ['Bruto marge', '21%', 'neer', '1 inlener onder 15%']]),
+        dStaven('Bezetting per dag · deze week', [96, 98, 92, 84, 94], ['Ma', 'Di', 'Wo', 'Do', 'Vr'], 3),
+        dInzicht('Donderdag mist u 2 mensen met een heftruckcertificaat. 4 beschikbare flexkrachten hebben dat wel.', 'Voorstel: stuur hen een aanbod met één klik. <b>Bekijk →</b>')),
+      dia(dKop('Portaal voor opdrachtgevers', 'Welkom terug, Voorbeeld Logistiek'),
+        dKpi([['Ingepland deze week', '12', 'op', 'flexkrachten bevestigd'], ['Uren ter goedkeuring', '86', 'neer', 'week 48']], true),
+        dRegel('Aanvraag: 4 orderpickers ma–vr', '3 van 4 ingevuld'), dRegel('Urenbriefjes week 48', '12 te beoordelen'), dRegel('Factuur week 47', 'Betaald'), dRegel('Contracten en inlenersbeloning', 'Op orde'),
+        '<div class="app-knop licht">+ Nieuwe aanvraag plaatsen</div>'),
+      dia(dKop('App voor flexkrachten', 'Hoi, Daan'),
+        '<div class="app-tijd"><small>Volgende dienst</small><b>Ma 06:00 – 14:30</b></div>', '<div class="app-knop">Dienst accepteren</div>',
+        dRegel('Nieuw aanbod: di 14:00 · heftruck', 'Bekijk'), dRegel('Beschikbaarheid volgende week', 'Doorgegeven'), dRegel('Mijn uren deze week', '28:30 ›'),
+        dVoortgang('Mijn documenten', '4 van 5', 80), dRegel('Certificaat VCA', 'Geldig tot mrt')),
+    ].join('') },
+    { id: 'bouw', naam: 'Bouw en groen', labels: ['Projectdashboard', 'Klantportaal opdrachtgever', 'Bouwplaats-app'], slides: [
+      dia(dKop('Bouw en groen · projecten', 'Vandaag'),
+        dKpi([['Lopende projecten', '9', '', '3 opleveren in december'], ['Uren t.o.v. begroting', '96%', 'op', 'binnen budget'], ['Meerwerk open', '€ 4.250', 'neer', '2 nog niet gefactureerd']]),
+        dBalken('Uren t.o.v. begroting per project', [['Rijnstraat', 78, '78%', 'op'], ['Haven', 100, '112%', 'neer'], ['Schutting Zuid', 64, '64%', 'op'], ['Dakrenovatie', 91, '91%', '']]),
+        dInzicht('Project Haven zit op 112% van de begrote uren. 14 uur meerwerk is nog niet doorberekend.', 'Voorstel: meerwerk nu factureren. <b>Bekijk →</b>')),
+      dia(dKop('Klantportaal voor opdrachtgevers', 'Welkom, Familie Voorbeeld'),
+        dVoortgang('Voortgang tuinaanleg Rijnstraat', '68%', 68),
+        dKpi([['Oplevering', '12 jan', 'op', 'op schema'], ['Opleverpunten', '3', 'neer', 'nog open']], true),
+        dRegel('Werkfoto’s deze week', 'Nieuw'), dRegel('Meerwerk schutting', 'Wacht op uw akkoord'), dRegel('Termijnfactuur 2', 'Betaald'),
+        '<div class="app-knop licht">Akkoord geven op meerwerk</div>'),
+      dia(dKop('Bouwplaats-app', 'Goedemorgen, Mark'),
+        '<div class="app-tijd"><small>Vandaag · Rijnstraat</small><b>07:00 – 16:00</b></div>', '<div class="app-knop">Werkbon openen</div>',
+        dRegel('Minigraver', 'Gereserveerd'), dRegel('Toolbox en VCA', 'In orde'), dRegel('Regen verwacht om 14:00', 'Taak verplaatsen?'),
+        dVoortgang('Dagrapport', '3 van 5', 60), dRegel('Meerwerk melden', '›')),
+    ].join('') },
+    { id: 'verhuur', naam: 'Verhuur', labels: ['Boekingen en bezetting', 'Eigenaarsportaal', 'App voor schoonmaak en beheer'], slides: [
+      dia(dKop('Verhuur · woningen', 'Deze week'),
+        dKpi([['Bezetting', '78%', 'op', '▲ 6 punten'], ['Boekingen', '14', '', '3 nieuw'], ['Omzet', '€ 6.840', 'op', 'na kosten € 5.910']]),
+        dTijd('Boekingen per woning · alle kanalen', ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'], [['Strand', [[1, 4, 'airbnb', '3 nachten'], [5, 8, 'booking', '3 nachten']]], ['Duin', [[1, 3, 'booking', '2 nachten'], [3, 6, 'airbnb', '3 nachten'], [6, 8, 'eigen', 'Eigen']]], ['Bos', [[2, 5, 'airbnb', '3 nachten'], [6, 8, 'booking', '2 nachten']]]]),
+        dInzicht('Eind februari staan 9 nachten leeg tussen twee boekingen.', 'Voorstel: weekendprijs 8% verlagen. <b>Bekijk →</b>')),
+      dia(dKop('Eigenaarsportaal', 'Woning Strand · februari'),
+        dKpi([['Netto uitkering', '€ 1.952', 'op', 'klaar voor uitbetaling'], ['Bezetting', '81%', 'op', '▲ 4 punten']], true),
+        dRegel('Bruto omzet', '€ 2.380'), dRegel('Commissie en kanaalkosten', '– € 238'), dRegel('Schoonmaak', '– € 190'), dRegel('Gastbeoordeling gemiddeld', '4,8 ★'),
+        '<div class="app-knop licht">Eigen verblijf blokkeren</div>'),
+      dia(dKop('App voor schoonmaak en beheer', 'Hoi, Sanne'),
+        '<div class="app-tijd"><small>Vandaag</small><b>3 wissels</b></div>', '<div class="app-knop">Start wissel Woning Strand</div>',
+        dRegel('11:00 · Strand · uitchecken', 'Schoonmaak'), dRegel('15:00 · Duin · gasten om 16:00', 'Daarna'),
+        dVoortgang('Checklist Woning Strand', '4 van 7', 57), dRegel('Schade of gebrek melden', '›'), dRegel('Linnen en voorraad', 'Bijna op')),
+    ].join('') },
+  ];
+  const proces = (i, t, d) => `<div class="proces"><div class="icoon klein">${ico[i]}</div><div><h3>${t}</h3><p>${d}</p></div></div>`;
+  return kop('Intivo – Automatisering · Innovatie · AI', 'Intivo bouwt software die planning, personeel en administratie van uw organisatie samenbrengt in één platform.') + `<body class="site">
+<header class="nav"><div class="wrap"><a href="/"><img src="/public/woordmerk-wit.png" alt="Intivo"></a>
+  <div class="links"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a>
+    <details class="menu"><summary>Menu</summary><div class="uitklap" onclick="this.parentNode.removeAttribute('open')"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a></div></details>
+    <a class="knop klein" href="#contact">Contact</a></div></div></header>
 
-      </div>
+<section class="hero"><div class="wrap">
+  <div>
+    <span class="pil">Automatisering · Innovatie · AI</span>
+    <h1>Uw operatie, <em>overzichtelijk</em> op één plek.</h1>
+    <p class="lead">Intivo ontwerpt en bouwt software voor organisaties die planning, personeel en administratie samen willen brengen, zonder losse systemen en handwerk.</p>
+    <div class="acties"><a class="knop groot" href="#contact">Plan een kennismaking</a><a class="knop glas groot" href="#werkwijze">Onze werkwijze</a></div>
+  </div>
+  <div class="carrousel" aria-label="Voorbeeldschermen van het platform">
+    <div class="branche-kies"><span>Kies uw branche</span>
+      <div class="branche-tabs" role="tablist" aria-label="Kies uw branche">${SETS.map((b, i) => `<button type="button" role="tab" aria-selected="${i ? 'false' : 'true'}" data-b="${b.id}" data-naam="${b.naam}">${b.naam}</button>`).join('')}</div></div>
+    <div class="spoorbox">
+      <button class="pijl links" type="button" aria-label="Vorig voorbeeld" disabled><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      ${SETS.map((b, i) => `<div class="spoor" data-b="${b.id}" data-l="${b.labels.join('|')}"${i ? ' hidden' : ''}>${b.slides}</div>`).join('\n      ')}
       <button class="pijl rechts" type="button" aria-label="Volgend voorbeeld"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
     <div class="stippen"><button class="aan" data-i="0" aria-label="Bedrijfsdashboard"></button><button data-i="1" aria-label="Klantenportaal"></button><button data-i="2" aria-label="Medewerkersapp"></button></div>
@@ -139,13 +154,6 @@ function website(apiBase = '') {
 </div></section>
 
 <div class="balk-modules voordelen"><div class="wrap"><span>Werk uit handen nemen</span><span>De volledige organisatie samenbrengen</span><span>Betere bedrijfsbeslissingen mogelijk maken</span></div></div>
-
-<section class="sectie branches" id="branches"><div class="wrap">
-  <div class="kopje"><span class="pil">Per branche</span><h2>Herkenbaar voor uw branche.</h2><p>Elke branche heeft eigen woorden en eigen knelpunten. Kies uw branche en zie hoe het platform er voor u uit kan zien.</p></div>
-  <div class="branche-tabs" role="tablist" aria-label="Kies uw branche">${branches.map((b, i) => `<button type="button" role="tab" id="t-${b.id}" aria-controls="b-${b.id}" aria-selected="${i ? 'false' : 'true'}" data-b="${b.id}">${b.naam}</button>`).join('')}</div>
-  ${branches.map(branchePaneel).join('\n  ')}
-  <p class="branche-vraag">Staat uw branche er niet bij? We beginnen met een intake, kijken hoe uw werk nu verloopt en bouwen daarna een voorbeeld op uw eigen situatie. <a href="#contact">Plan een kennismaking</a>. <span>Voorbeeldschermen ter illustratie.</span></p>
-</div></section>
 
 <section class="sectie licht-sectie" id="aanpak"><div class="wrap">
   <div class="kopje"><span class="pil">Wat u ermee kunt</span><h2>Automatiseren, centraliseren en optimaliseren.</h2></div>
@@ -218,7 +226,9 @@ function website(apiBase = '') {
     melding.className = 'melding'; melding.textContent = '';
     if (!form.checkValidity()) { melding.className = 'melding fout'; melding.textContent = 'Vul uw bedrijfsnaam, naam en een geldig e-mailadres in.'; form.reportValidity && form.reportValidity(); return; }
     var knop = form.querySelector('button[type=submit]'); knop.disabled = true; knop.textContent = 'Versturen…';
-    fetch(API + '/api/aanvraag', { method: 'POST', body: new URLSearchParams(new FormData(form)) })
+    var gegevens = new URLSearchParams(new FormData(form));
+    if (window.intivoBranche) gegevens.set('bericht', (gegevens.get('bericht') + '\\n\\n(Bekeken voorbeeld: ' + window.intivoBranche + ')').trim());
+    fetch(API + '/api/aanvraag', { method: 'POST', body: gegevens })
       .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
       .then(function (d) {
         if (d.ok) { form.innerHTML = '<div class="bedankt"><h3>Bedankt voor uw aanvraag.</h3><p>Wij nemen binnen enkele werkdagen contact met u op.</p></div>'; return; }
@@ -234,24 +244,9 @@ function website(apiBase = '') {
 </script>
 <script>
 (function () {
-  var tabs = document.querySelectorAll('.branche-tabs button'), panelen = document.querySelectorAll('.branche-paneel');
-  function kies(id) {
-    tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.b === id ? 'true' : 'false'); });
-    panelen.forEach(function (p) { p.hidden = p.id !== 'b-' + id; });
-  }
-  tabs.forEach(function (t) { t.addEventListener('click', function () { kies(t.dataset.b); }); });
-  document.querySelectorAll('[data-branche]').forEach(function (a) {
-    a.addEventListener('click', function () {
-      var veld = document.getElementById('f-bericht');
-      if (veld && !veld.value) veld.value = 'Branche: ' + a.dataset.branche + '. ';
-    });
-  });
-})();
-</script>
-<script>
-(function () {
-  var spoor = document.getElementById('spoor'), stippen = document.querySelectorAll('.stippen button');
+  var tabs = document.querySelectorAll('.branche-tabs button'), sporen = document.querySelectorAll('.spoor'), stippen = document.querySelectorAll('.stippen button');
   var links = document.querySelector('.pijl.links'), rechts = document.querySelector('.pijl.rechts');
+  var spoor = sporen[0];
   function huidig() { return Math.round(spoor.scrollLeft / spoor.clientWidth); }
   function toon(i) { spoor.scrollTo({ left: i * spoor.clientWidth, behavior: 'smooth' }); }
   function bijwerken() {
@@ -259,7 +254,16 @@ function website(apiBase = '') {
     stippen.forEach(function (s, n) { s.className = n === i ? 'aan' : ''; });
     links.disabled = i <= 0; rechts.disabled = i >= stippen.length - 1;
   }
-  spoor.addEventListener('scroll', bijwerken, { passive: true });
+  function kies(id) {
+    tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.b === id ? 'true' : 'false'); });
+    sporen.forEach(function (s) { s.hidden = s.dataset.b !== id; if (!s.hidden) spoor = s; });
+    spoor.scrollLeft = 0;
+    var namen = spoor.dataset.l.split('|');
+    stippen.forEach(function (s, n) { s.setAttribute('aria-label', namen[n]); });
+    bijwerken();
+  }
+  sporen.forEach(function (s) { s.addEventListener('scroll', function () { if (s === spoor) bijwerken(); }, { passive: true }); });
+  tabs.forEach(function (t) { t.addEventListener('click', function () { window.intivoBranche = t.dataset.naam; kies(t.dataset.b); }); });
   stippen.forEach(function (s) { s.addEventListener('click', function () { toon(+s.dataset.i); }); });
   links.addEventListener('click', function () { toon(Math.max(0, huidig() - 1)); });
   rechts.addEventListener('click', function () { toon(Math.min(stippen.length - 1, huidig() + 1)); });
