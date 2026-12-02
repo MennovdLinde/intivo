@@ -71,7 +71,7 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 .5em; color: var(--navy); letter-spa
 
 .glaskaart { background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.05)); backdrop-filter: blur(24px) saturate(150%); -webkit-backdrop-filter: blur(24px) saturate(150%);
   border: 1px solid rgba(255,255,255,.2); border-radius: 28px; box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 30px 80px -30px rgba(0,0,0,.7); }
-.mock { padding: 22px; transform: rotate(1.5deg); }
+.mock { padding: 22px; }
 .mock .rij3 { display: flex; gap: 6px; margin-bottom: 18px; }
 .mock .rij3 i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.3); }
 .mock .kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
@@ -238,3 +238,39 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 .cta .of { margin: 22px 0 0; font-size: 15px !important; }
 .cta .of a { color: #cfd8f5; }
 @media (max-width: 600px) { .formulier .velden { grid-template-columns: 1fr; } .formulier { padding: 20px; } .formulier .onder .knop { width: 100%; } }
+
+/* ---------- Feedback C.J. 30-11/2-12: carrousel, compacte processen, voordelen ---------- */
+.hero .wrap > * { min-width: 0; }
+.carrousel { position: relative; }
+.spoor { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 4px; margin: -4px; }
+.spoor::-webkit-scrollbar { display: none; }
+.dia { flex: 0 0 100%; scroll-snap-align: center; padding: 22px; min-height: 340px; }
+.dia-label { display: inline-block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--cyaan); margin-bottom: 16px; }
+.dia .kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.dia .kpi div { background: rgba(255,255,255,.09); border-radius: 14px; padding: 11px 12px; border: 1px solid rgba(255,255,255,.1); }
+.dia .kpi small { display: block; color: #9fb0e8; font-size: 12px; }
+.dia .kpi b { font-size: 21px; color: #fff; }
+.dia .grafiek { height: 110px; border-radius: 14px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); padding: 12px; display: flex; align-items: flex-end; gap: 8px; margin-bottom: 12px; }
+.dia .grafiek i { flex: 1; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #5a74e8, rgba(4,19,142,.9)); }
+.dia .regel { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; background: rgba(255,255,255,.07); margin-top: 8px; color: #dbe3ff; font-size: 15px; }
+.dia .regel span { width: 8px; height: 8px; border-radius: 50%; background: var(--cyaan); flex: none; }
+.dia .regel em { margin-left: auto; font-style: normal; color: #8fa3e6; font-size: 13px; text-align: right; }
+.app-tijd { padding: 4px 2px 14px; }
+.app-tijd small { display: block; color: #9fb0e8; font-size: 13px; }
+.app-tijd b { font-size: 26px; color: #fff; }
+.app-knop { text-align: center; padding: 13px; border-radius: 999px; font-weight: 700; color: var(--navy); background: var(--cyaan); margin-bottom: 8px; }
+.stippen { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
+.stippen button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 99px; background: rgba(255,255,255,.3); cursor: pointer; transition: width .2s, background .2s; }
+.stippen button.aan { width: 24px; background: var(--cyaan); }
+.onderschrift { margin: 10px 0 0; text-align: center; font-size: 13px; color: #8ea0d6; }
+.voordelen .wrap span { text-transform: none; letter-spacing: 0; font-size: 16px; color: #cfd8f5; }
+.voordelen .wrap span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--cyaan); margin-right: 10px; vertical-align: middle; }
+.sectie .kopje { margin-bottom: 40px; }
+.processen { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.proces { display: flex; gap: 16px; align-items: flex-start; padding: 18px 20px; border-radius: 18px; background: var(--glas); border: 1px solid var(--glas-rand); box-shadow: var(--schaduw); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.proces h3 { font-size: 17px; margin: 0 0 2px; }
+.proces p { margin: 0; color: var(--zacht); font-size: 15px; line-height: 1.45; }
+.icoon.klein { width: 40px; height: 40px; border-radius: 12px; margin: 0; flex: none; }
+.icoon.klein svg { width: 20px; height: 20px; }
+.sectie { padding: 88px 0; }
+@media (max-width: 560px) { .processen { grid-template-columns: 1fr; } .sectie { padding: 64px 0; } }

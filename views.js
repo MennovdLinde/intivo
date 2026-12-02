@@ -16,7 +16,7 @@ function kop(titel, beschrijving) {
 function website() {
   const ico = {
     auto: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
-    man: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
+    cent: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/></svg>',
     opt: '<svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
     ops: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M10 7h4a3 3 0 0 1 3 3v4"/></svg>',
     hr: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5 5"/></svg>',
@@ -24,8 +24,14 @@ function website() {
     crm: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
     cog: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>',
     bi: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+    code: '<svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>',
+    ai: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+    link: '<svg viewBox="0 0 24 24"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg>',
+    pa: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>',
+    grow: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-5M12 20v-9M17 20V6"/></svg>',
   };
-  return kop('Intivo – Automatisering · Innovatie', 'Intivo bouwt software die planning, personeel en administratie van uw organisatie overzichtelijk en efficiënt maakt.') + `<body class="site">
+  const proces = (i, t, d) => `<div class="proces"><div class="icoon klein">${ico[i]}</div><div><h3>${t}</h3><p>${d}</p></div></div>`;
+  return kop('Intivo – Automatisering · Innovatie · AI', 'Intivo bouwt software die planning, personeel en administratie van uw organisatie samenbrengt in één platform.') + `<body class="site">
 <header class="nav"><div class="wrap"><a href="/"><img src="/public/woordmerk-wit.png" alt="Intivo"></a>
   <div class="links"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a>
     <details class="menu"><summary>Menu</summary><div class="uitklap" onclick="this.parentNode.removeAttribute('open')"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a></div></details>
@@ -33,40 +39,70 @@ function website() {
 
 <section class="hero"><div class="wrap">
   <div>
-    <span class="pil">Automatisering · Innovatie</span>
+    <span class="pil">Automatisering · Innovatie · AI</span>
     <h1>Uw operatie, <em>overzichtelijk</em> op één plek.</h1>
     <p class="lead">Intivo ontwerpt en bouwt software voor organisaties die planning, personeel en administratie samen willen brengen, zonder losse systemen en handwerk.</p>
     <div class="acties"><a class="knop groot" href="#contact">Plan een kennismaking</a><a class="knop glas groot" href="#werkwijze">Onze werkwijze</a></div>
   </div>
-  <div class="glaskaart mock" aria-hidden="true">
-    <div class="rij3"><i></i><i></i><i></i></div>
-    <div class="kpi"><div><small>Planning</small><b>98%</b></div><div><small>Werkorders</small><b>24</b></div><div><small>Uren</small><b>312</b></div></div>
-    <div class="grafiek"><i style="height:38%"></i><i style="height:55%"></i><i style="height:46%"></i><i style="height:72%"></i><i style="height:62%"></i><i style="height:88%"></i><i style="height:78%"></i></div>
-    <div class="regel"><span></span>Rooster volgende week gepland<em>nu</em></div>
-    <div class="regel"><span></span>Nieuwe werkorder toegewezen<em>2 min</em></div>
+  <div class="carrousel" aria-label="Voorbeeldschermen van het platform">
+    <div class="spoor" id="spoor">
+      <div class="glaskaart dia"><span class="dia-label">Bedrijfsdashboard</span>
+        <div class="kpi"><div><small>Open orders</small><b>24</b></div><div><small>Uren deze week</small><b>312</b></div><div><small>Bezetting</small><b>92%</b></div></div>
+        <div class="grafiek"><i style="height:38%"></i><i style="height:55%"></i><i style="height:46%"></i><i style="height:72%"></i><i style="height:62%"></i><i style="height:88%"></i><i style="height:78%"></i></div>
+        <div class="regel"><span></span>Rooster volgende week gepland<em>nu</em></div>
+      </div>
+      <div class="glaskaart dia"><span class="dia-label">Klantenportaal</span>
+        <div class="regel"><span></span>Nieuwe aanvraag ingediend<em>In behandeling</em></div>
+        <div class="regel"><span></span>Planning komende week<em>Bevestigd</em></div>
+        <div class="regel"><span></span>Factuur november<em>Betaald</em></div>
+        <div class="regel"><span></span>Rapportage per locatie<em>Bekijken</em></div>
+        <div class="regel"><span></span>Bericht aan uw contactpersoon<em>Nieuw</em></div>
+      </div>
+      <div class="glaskaart dia"><span class="dia-label">Medewerkersapp</span>
+        <div class="app-tijd"><small>Vandaag</small><b>08:00 – 16:30</b></div>
+        <div class="app-knop">Inklokken met tag</div>
+        <div class="regel"><span></span>Checklist locatie A<em>3 van 5</em></div>
+        <div class="regel"><span></span>Verlof aanvragen<em>›</em></div>
+        <div class="regel"><span></span>Uren en rooster inzien<em>›</em></div>
+      </div>
+    </div>
+    <div class="stippen"><button class="aan" data-i="0" aria-label="Bedrijfsdashboard"></button><button data-i="1" aria-label="Klantenportaal"></button><button data-i="2" aria-label="Medewerkersapp"></button></div>
+    <p class="onderschrift">Voorbeeldschermen ter illustratie. Veeg om verder te kijken.</p>
   </div>
 </div></section>
 
-<div class="balk-modules"><div class="wrap"><span>Operatie</span><span>HR &amp; payroll</span><span>Financiën</span><span>CRM</span><span>Automatisering</span><span>Inzicht</span></div></div>
+<div class="balk-modules voordelen"><div class="wrap"><span>Werk uit handen nemen</span><span>De volledige organisatie samenbrengen</span><span>Betere bedrijfsbeslissingen mogelijk maken</span></div></div>
 
 <section class="sectie licht-sectie" id="aanpak"><div class="wrap">
-  <div class="kopje"><span class="pil">Wat wij doen</span><h2>Minder handwerk, meer overzicht.</h2><p>Wij maken van verspreide werkwijzen één samenhangend systeem dat past bij hoe uw organisatie werkt.</p></div>
+  <div class="kopje"><span class="pil">Wat u ermee kunt</span><h2>Automatiseren, centraliseren en optimaliseren.</h2></div>
   <div class="kolommen">
-    <div class="kaart hoog"><div class="icoon">${ico.auto}</div><h3>Automatiseren</h3><p>Terugkerend werk laat u het systeem doen. Dat scheelt tijd en voorkomt fouten.</p></div>
-    <div class="kaart hoog"><div class="icoon">${ico.man}</div><h3>Managen</h3><p>Planning, personeel, werkorders en financiën samen in één overzicht, zodat u altijd weet waar u staat.</p></div>
-    <div class="kaart hoog"><div class="icoon">${ico.opt}</div><h3>Optimaliseren</h3><p>Dashboards laten zien waar het beter kan, zodat u stap voor stap kunt verbeteren.</p></div>
+    <div class="kaart hoog"><div class="icoon">${ico.auto}</div><h3>Automatiseren</h3><p>Terugkerend werk laat u het systeem doen. Automatiseer bedrijfsprocessen, administratie en workflows. Dat bespaart tijd en voorkomt fouten.</p></div>
+    <div class="kaart hoog"><div class="icoon">${ico.cent}</div><h3>Centraliseren</h3><p>Breng uw volledige bedrijfsvoering samen in één platform. Van personeel, planning en CRM tot boekhouding, facturatie en salarisadministratie.</p></div>
+    <div class="kaart hoog"><div class="icoon">${ico.opt}</div><h3>Optimaliseren</h3><p>Maak betere beslissingen met slimme dashboards, AI-analyses en realtime inzichten. Ontdek kansen, herken knelpunten en verbeter uw bedrijfsresultaten.</p></div>
   </div>
 </div></section>
 
 <section class="sectie licht-sectie wit" id="modules"><div class="wrap">
-  <div class="kopje"><span class="pil">Oplossingen</span><h2>Eén platform. Alle bedrijfsprocessen.</h2><p>Geen losse modules, maar één samenhangend platform dat uw bedrijfsprocessen samenbrengt. U begint met wat u nodig heeft en breidt later uit.</p></div>
-  <div class="kolommen">
-    <div class="kaart hoog"><div class="icoon">${ico.ops}</div><h3>Operatie &amp; planning</h3><p>Planning, werkorders en procesbeheer, zodat het werk van dag tot dag soepel loopt.</p></div>
-    <div class="kaart hoog"><div class="icoon">${ico.hr}</div><h3>HR &amp; payroll</h3><p>Personeel, uren, verlof en contracten op één plek, met een directe koppeling naar de payroll.</p></div>
-    <div class="kaart hoog"><div class="icoon">${ico.fin}</div><h3>Financiën &amp; boekhouding</h3><p>Boekhouding, facturatie en financieel beheer, direct gekoppeld aan het werk dat is uitgevoerd.</p></div>
-    <div class="kaart hoog"><div class="icoon">${ico.crm}</div><h3>CRM &amp; klantbeheer</h3><p>Klanten, relaties en afspraken overzichtelijk bij elkaar, voor het hele team.</p></div>
-    <div class="kaart hoog"><div class="icoon">${ico.cog}</div><h3>Automatisering</h3><p>Koppelingen met bestaande systemen en terugkerende taken die vanzelf verlopen.</p></div>
-    <div class="kaart hoog"><div class="icoon">${ico.bi}</div><h3>Inzicht &amp; AI</h3><p>Dashboards, rapportages en slimme analyse, waar het helpt om betere beslissingen te nemen.</p></div>
+  <div class="kopje"><span class="pil">Bedrijfsprocessen</span><h2>Eén platform. Alle bedrijfsprocessen.</h2><p>Geen losse modules, maar één samenhangend platform. U begint met wat u nodig heeft en breidt later uit.</p></div>
+  <div class="processen">
+    ${proces('ops', 'Operations &amp; Planning', 'Planning, werkorders en procesbeheer.')}
+    ${proces('hr', 'HR &amp; Payroll', 'Personeel, uren, verlof en contracten, inclusief in- en uitklokken met een tag.')}
+    ${proces('fin', 'Finance &amp; Accounting', 'Boekhouding, facturatie en financieel beheer.')}
+    ${proces('crm', 'CRM &amp; Klantbeheer', 'Klanten, relaties en commerciële processen.')}
+    ${proces('cog', 'Business Automation', 'Koppelingen, workflows en terugkerende taken.')}
+    ${proces('bi', 'Business Intelligence', 'Dashboards, AI-analyses en realtime inzichten.')}
+  </div>
+</div></section>
+
+<section class="sectie licht-sectie" id="onderscheid"><div class="wrap">
+  <div class="kopje"><span class="pil">Wat ons onderscheidt</span><h2>Software die past bij uw organisatie.</h2></div>
+  <div class="processen">
+    ${proces('code', 'Maatwerksoftware', 'Gebouwd rond uw werkwijze, niet andersom.')}
+    ${proces('ai', 'AI-toepassingen', 'Slimme functies waar ze echt tijd of geld opleveren.')}
+    ${proces('link', 'Integraties', 'Koppelingen met de systemen die u al gebruikt.')}
+    ${proces('bi', 'Analyses', 'Inzicht in cijfers, marges en prestaties.')}
+    ${proces('pa', 'AI-assistent', 'Een persoonlijke assistent voor dagelijkse taken.')}
+    ${proces('grow', 'Schaalbaarheid', 'Het platform groeit mee met uw organisatie.')}
   </div>
 </div></section>
 
@@ -102,6 +138,16 @@ document.getElementById('aanvraag').addEventListener('submit', function (e) {
   var tekst = 'Bedrijfsnaam: ' + w('bedrijf') + '\nContactpersoon: ' + w('naam') + '\nE-mailadres: ' + w('mail') + '\nTelefoonnummer: ' + w('tel') + '\n\n' + w('bericht');
   location.href = 'mailto:info@intivo.nl?subject=' + encodeURIComponent('Aanvraag via website – ' + w('bedrijf')) + '&body=' + encodeURIComponent(tekst);
 });
+</script>
+<script>
+(function () {
+  var spoor = document.getElementById('spoor'), stippen = document.querySelectorAll('.stippen button');
+  spoor.addEventListener('scroll', function () {
+    var i = Math.round(spoor.scrollLeft / spoor.clientWidth);
+    stippen.forEach(function (s, n) { s.className = n === i ? 'aan' : ''; });
+  }, { passive: true });
+  stippen.forEach(function (s) { s.addEventListener('click', function () { spoor.scrollTo({ left: +s.dataset.i * spoor.clientWidth, behavior: 'smooth' }); }); });
+})();
 </script>
 
 <footer class="voet"><div class="wrap"><img src="/public/logo-wit.png" alt="Intivo"><span>© ${new Date().getFullYear()} Intivo · <a href="mailto:info@intivo.nl">info@intivo.nl</a></span></div></footer>
