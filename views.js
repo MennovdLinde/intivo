@@ -45,29 +45,56 @@ function website(apiBase = '') {
     <div class="acties"><a class="knop groot" href="#contact">Plan een kennismaking</a><a class="knop glas groot" href="#werkwijze">Onze werkwijze</a></div>
   </div>
   <div class="carrousel" aria-label="Voorbeeldschermen van het platform">
-    <div class="spoor" id="spoor">
-      <div class="glaskaart dia"><span class="dia-label">Bedrijfsdashboard</span>
-        <div class="kpi"><div><small>Open orders</small><b>24</b></div><div><small>Uren deze week</small><b>312</b></div><div><small>Bezetting</small><b>92%</b></div></div>
-        <div class="grafiek"><i style="height:38%"></i><i style="height:55%"></i><i style="height:46%"></i><i style="height:72%"></i><i style="height:62%"></i><i style="height:88%"></i><i style="height:78%"></i></div>
-        <div class="regel"><span></span>Rooster volgende week gepland<em>nu</em></div>
+    <div class="spoorbox">
+      <button class="pijl links" type="button" aria-label="Vorig voorbeeld" disabled><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div class="spoor" id="spoor">
+
+        <div class="glaskaart dia"><div class="dia-kop"><span class="dia-label">Kantoor · bedrijfsdashboard</span><small>Goedemorgen</small></div>
+          <div class="kpi">
+            <div><small>Omzet deze maand</small><b>€ 38.420</b><em class="op">▲ 6% t.o.v. vorige maand</em></div>
+            <div><small>Gemiddelde marge</small><b>27%</b><em class="neer">▼ 2 opdrachten onder 15%</em></div>
+            <div><small>Openstaand</small><b>€ 6.180</b><em class="neer">3 facturen te laat</em></div>
+          </div>
+          <div class="grafiekkaart">
+            <div class="grafiek-kop"><span>Omzet en marge · laatste 6 maanden</span><span class="legenda"><i class="l1"></i>Omzet <i class="l2"></i>Marge</span></div>
+            <div class="grafiek2">
+              <div class="staven"><i style="height:62%"></i><i style="height:56%"></i><i style="height:60%"></i><i style="height:68%"></i><i style="height:74%"></i><i style="height:80%"></i></div>
+              <svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="50,40 150,37.5 250,42.5 350,35 450,32.5 550,32.5" vector-effect="non-scaling-stroke"/></svg>
+            </div>
+            <div class="maanden"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Okt</span><span>Nov</span></div>
+          </div>
+          <div class="inzicht"><span class="inzicht-kop">AI-inzicht</span>
+            <p>Opdracht Noord heeft een marge van 11%: medewerkers klokken gemiddeld 24 minuten langer uit dan geoffreerd.</p>
+            <p class="voorstel">Voorstel: tijd per bezoek aanpassen of de prijs met 6% verhogen. <b>Bekijk details →</b></p></div>
+        </div>
+
+        <div class="glaskaart dia"><div class="dia-kop"><span class="dia-label">Klantportaal</span><small>Welkom terug, Voorbeeld BV</small></div>
+          <div class="kpi twee">
+            <div><small>Volgende dienst</small><b>Ma 08:00</b><em class="op">Bevestigd</em></div>
+            <div><small>Openstaand</small><b>€ 1.240</b><em>Direct betalen met iDEAL</em></div>
+          </div>
+          <div class="regel"><span></span>Rapportage locatie Noord<em>Nieuw</em></div>
+          <div class="regel"><span></span>Planning komende week<em>Bevestigd</em></div>
+          <div class="regel"><span></span>Factuur november<em>Betaald</em></div>
+          <div class="regel"><span></span>Extra werkzaamheden aangevraagd<em>In behandeling</em></div>
+          <div class="app-knop licht">+ Nieuwe aanvraag indienen</div>
+        </div>
+
+        <div class="glaskaart dia"><div class="dia-kop"><span class="dia-label">Medewerkersapp</span><small>Goedemorgen, Sanne</small></div>
+          <div class="app-tijd"><small>Vandaag</small><b>08:00 – 16:30</b></div>
+          <div class="app-knop">Inklokken met tag</div>
+          <div class="regel"><span></span>08:00 · Locatie Noord<em>Volgende</em></div>
+          <div class="regel"><span></span>13:00 · Locatie Zuid<em>Daarna</em></div>
+          <div class="checklist"><div class="checklist-kop"><span>Checklist Locatie Noord</span><em>3 van 5</em></div><div class="voortgang"><i style="width:60%"></i></div></div>
+          <div class="regel"><span></span>Mijn uren deze week<em>31:30 ›</em></div>
+          <div class="regel"><span></span>Verlof aanvragen<em>›</em></div>
+        </div>
+
       </div>
-      <div class="glaskaart dia"><span class="dia-label">Klantenportaal</span>
-        <div class="regel"><span></span>Nieuwe aanvraag ingediend<em>In behandeling</em></div>
-        <div class="regel"><span></span>Planning komende week<em>Bevestigd</em></div>
-        <div class="regel"><span></span>Factuur november<em>Betaald</em></div>
-        <div class="regel"><span></span>Rapportage per locatie<em>Bekijken</em></div>
-        <div class="regel"><span></span>Bericht aan uw contactpersoon<em>Nieuw</em></div>
-      </div>
-      <div class="glaskaart dia"><span class="dia-label">Medewerkersapp</span>
-        <div class="app-tijd"><small>Vandaag</small><b>08:00 – 16:30</b></div>
-        <div class="app-knop">Inklokken met tag</div>
-        <div class="regel"><span></span>Checklist locatie A<em>3 van 5</em></div>
-        <div class="regel"><span></span>Verlof aanvragen<em>›</em></div>
-        <div class="regel"><span></span>Uren en rooster inzien<em>›</em></div>
-      </div>
+      <button class="pijl rechts" type="button" aria-label="Volgend voorbeeld"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
     <div class="stippen"><button class="aan" data-i="0" aria-label="Bedrijfsdashboard"></button><button data-i="1" aria-label="Klantenportaal"></button><button data-i="2" aria-label="Medewerkersapp"></button></div>
-    <p class="onderschrift">Voorbeeldschermen ter illustratie. Veeg om verder te kijken.</p>
+    <p class="onderschrift">Voorbeeldschermen ter illustratie. <span class="alleen-touch">Veeg om verder te kijken.</span><span class="alleen-muis">Gebruik de pijlen om verder te kijken.</span></p>
   </div>
 </div></section>
 
@@ -161,11 +188,19 @@ function website(apiBase = '') {
 <script>
 (function () {
   var spoor = document.getElementById('spoor'), stippen = document.querySelectorAll('.stippen button');
-  spoor.addEventListener('scroll', function () {
-    var i = Math.round(spoor.scrollLeft / spoor.clientWidth);
+  var links = document.querySelector('.pijl.links'), rechts = document.querySelector('.pijl.rechts');
+  function huidig() { return Math.round(spoor.scrollLeft / spoor.clientWidth); }
+  function toon(i) { spoor.scrollTo({ left: i * spoor.clientWidth, behavior: 'smooth' }); }
+  function bijwerken() {
+    var i = huidig();
     stippen.forEach(function (s, n) { s.className = n === i ? 'aan' : ''; });
-  }, { passive: true });
-  stippen.forEach(function (s) { s.addEventListener('click', function () { spoor.scrollTo({ left: +s.dataset.i * spoor.clientWidth, behavior: 'smooth' }); }); });
+    links.disabled = i <= 0; rechts.disabled = i >= stippen.length - 1;
+  }
+  spoor.addEventListener('scroll', bijwerken, { passive: true });
+  stippen.forEach(function (s) { s.addEventListener('click', function () { toon(+s.dataset.i); }); });
+  links.addEventListener('click', function () { toon(Math.max(0, huidig() - 1)); });
+  rechts.addEventListener('click', function () { toon(Math.min(stippen.length - 1, huidig() + 1)); });
+  bijwerken();
 })();
 </script>
 
