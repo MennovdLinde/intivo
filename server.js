@@ -127,13 +127,28 @@ function agendaFeed(req, res, token) {
   res.end(req.method === 'HEAD' ? '' : body);
 }
 
+// ---- Meldingen per mail (adres per gebruiker, ingesteld in het platform; staat dus niet in de code of in git)
+const instelling = (k) => (q1('SELECT waarde FROM instellingen WHERE sleutel = ?', k) || {}).waarde || '';
+const zetInstelling = (k, w) => (w ? run('INSERT INTO instellingen (sleutel, waarde) VALUES (?, ?) ON CONFLICT(sleutel) DO UPDATE SET waarde = excluded.waarde', k, w) : run('DELETE FROM instellingen WHERE sleutel = ?', k));
+const meldAdres = (uid) => (instelling('meld_aan_' + uid) === '0' ? '' : instelling('meld_mail_' + uid));
+function meld(van, req, onderwerp, regels, pad) {
+  if (!mail.ingesteld()) return;
+  const basis = `${SECURE ? 'https' : 'http'}://${req.headers.host || 'localhost'}`;
+  const tekst = [...regels, '', 'Bekijk het in het platform:', basis + pad, '', 'Meldingen aan of uit zetten kan onder Meldingen, rechtsboven in het platform.'].join('\n');
+  for (const u of q('SELECT id, naam FROM users WHERE id != ?', van.id)) {
+    const aan = meldAdres(u.id);
+    if (aan) mail.verstuur({ onderwerp, tekst: `Hoi ${u.naam},\n\n` + tekst, aan, afzender: 'Intivo intern' }).catch((e) => console.error('Melding aan ' + u.naam + ' mislukt:', e.message));
+  }
+}
+const kort = (s, n = 300) => { const x = String(s || '').trim(); return x.length > n ? x.slice(0, n) + '…' : x; };
+
 async function intern(req, res, url, user) {
   const methode = req.method;
   const pad = url.pathname;
   const ck = cookies(req);
   const bedrijf = BEDRIJVEN.includes(ck.bedrijf) ? ck.bedrijf : 'Alles';
   const gebruikers = q('SELECT id, naam FROM users ORDER BY id');
-  const ctx = { user, bedrijf, gebruikers, pad, BEDRIJVEN, FASEN, STATUSSEN, nieuweAanvragen: q1("SELECT COUNT(*) AS n FROM aanvragen WHERE status = 'Nieuw'").n };
+  const ctx = { user, bedrijf, gebruikers, pad, geenMeldadres: !instelling('meld_mail_' + user.id), BEDRIJVEN, FASEN, STATUSSEN, nieuweAanvragen: q1("SELECT COUNT(*) AS n FROM aanvragen WHERE status = 'Nieuw'").n };
   const filter = bedrijf === 'Alles' ? ['1=1', []] : ['bedrijf = ?', [bedrijf]];
   const pagina = (titel, inhoud) => stuur(res, 200, v.app(ctx, titel, inhoud));
   let m;
@@ -195,6 +210,27 @@ async function intern(req, res, url, user) {
     }
   }
 
+  // Meldingen: eigen e-mailadres en testmail
+  if (pad === '/intern/meldingen' && methode === 'GET') {
+    return pagina('Meldingen', v.meldingen(ctx, { mail: instelling('meld_mail_' + user.id), aan: instelling('meld_aan_' + user.id) !== '0', smtp: mail.ingesteld(), test: url.searchParams.get('test'), opgeslagen: url.searchParams.get('ok') === '1' }));
+  }
+  if (pad === '/intern/meldingen' && methode === 'POST') {
+    const f = await leesBody(req);
+    const adres = schoon(f.mail, 200);
+    if (adres && !geldigeMail(adres)) return stuur(res, 400, v.app(ctx, 'Meldingen', v.meldingen(ctx, { mail: adres, aan: f.aan === '1', smtp: mail.ingesteld(), fout: 'Dit e-mailadres lijkt niet te kloppen.' })));
+    zetInstelling('meld_mail_' + user.id, adres);
+    zetInstelling('meld_aan_' + user.id, f.aan === '1' ? '1' : '0');
+    return naar(res, '/intern/meldingen?ok=1');
+  }
+  if (pad === '/intern/meldingen/test' && methode === 'POST') {
+    const adres = instelling('meld_mail_' + user.id);
+    if (!adres) return naar(res, '/intern/meldingen?test=geenadres');
+    try {
+      await mail.verstuur({ onderwerp: 'Testmelding van Intivo intern', tekst: `Hoi ${user.naam},\n\nDit is een testmail van het interne platform. Komt deze aan, dan werken de meldingen.`, aan: adres, afzender: 'Intivo intern' });
+      return naar(res, '/intern/meldingen?test=ok');
+    } catch (e) { console.error('Testmail mislukt:', e.message); return naar(res, '/intern/meldingen?test=mislukt'); }
+  }
+
   // Skill matrix (demo): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
   if (pad === '/intern/skillmatrix' && methode === 'GET') {
     ctx.modus = 'skillmatrix';
@@ -229,6 +265,7 @@ async function intern(req, res, url, user) {
     const nu = Date.now();
     const id = run('INSERT INTO ideas (bedrijf,titel,samenvatting,fase,probleem,doelgroep,verdienmodel,volgende_stap,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       kies(f.bedrijf, BEDRIJVEN, 'Intivo'), schoon(f.titel, 200), schoon(f.samenvatting), 'Nieuw', schoon(f.probleem), schoon(f.doelgroep), schoon(f.verdienmodel), schoon(f.volgende_stap), user.id, nu, nu).lastInsertRowid;
+    meld(user, req, `Nieuw idee van ${user.naam}: ${schoon(f.titel, 120)}`, [`${user.naam} heeft een nieuw idee toegevoegd (${kies(f.bedrijf, BEDRIJVEN, 'Intivo')}):`, '', schoon(f.titel, 200), ...(schoon(f.samenvatting) ? ['', kort(f.samenvatting)] : [])], '/intern/ideeen/' + id);
     return naar(res, '/intern/ideeen/' + id);
   }
   if ((m = pad.match(/^\/intern\/ideeen\/(\d+)(?:\/(bewerken|notitie|project|verwijder))?$/))) {
@@ -247,7 +284,8 @@ async function intern(req, res, url, user) {
         run('UPDATE ideas SET bedrijf=?, titel=?, samenvatting=?, fase=?, probleem=?, doelgroep=?, verdienmodel=?, volgende_stap=?, eigenaar_id=?, gewijzigd=? WHERE id=?',
           kies(f.bedrijf, BEDRIJVEN, idee.bedrijf), schoon(f.titel, 200) || idee.titel, schoon(f.samenvatting), kies(f.fase, FASEN, idee.fase), schoon(f.probleem), schoon(f.doelgroep), schoon(f.verdienmodel), schoon(f.volgende_stap), Number(f.eigenaar_id) || null, nu, id);
       } else if (m[2] === 'notitie') {
-        if (schoon(f.tekst)) { run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('idea',?,?,?,?)", id, user.id, schoon(f.tekst), nu); run('UPDATE ideas SET gewijzigd=? WHERE id=?', nu, id); }
+        if (schoon(f.tekst)) { run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('idea',?,?,?,?)", id, user.id, schoon(f.tekst), nu); run('UPDATE ideas SET gewijzigd=? WHERE id=?', nu, id);
+          meld(user, req, `Reactie van ${user.naam} bij idee: ${idee.titel.slice(0, 100)}`, [`${user.naam} heeft gereageerd bij het idee "${idee.titel}":`, '', kort(f.tekst)], '/intern/ideeen/' + id); }
       } else if (m[2] === 'project') {
         const pid = run('INSERT INTO projects (bedrijf,naam,klant,status,omschrijving,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?)',
           idee.bedrijf, idee.titel, '', 'Verkennen', idee.samenvatting, idee.eigenaar_id || user.id, nu, nu).lastInsertRowid;
@@ -275,6 +313,7 @@ async function intern(req, res, url, user) {
     const nu = Date.now();
     const id = run('INSERT INTO projects (bedrijf,naam,klant,status,omschrijving,deadline,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?)',
       kies(f.bedrijf, BEDRIJVEN, 'Intivo'), schoon(f.naam, 200), schoon(f.klant, 200), kies(f.status, STATUSSEN, 'Verkennen'), schoon(f.omschrijving), schoon(f.deadline, 10), Number(f.eigenaar_id) || user.id, nu, nu).lastInsertRowid;
+    meld(user, req, `Nieuw project van ${user.naam}: ${schoon(f.naam, 120)}`, [`${user.naam} heeft een nieuw project toegevoegd (${kies(f.bedrijf, BEDRIJVEN, 'Intivo')}):`, '', schoon(f.naam, 200), ...(schoon(f.klant, 200) ? ['Klant: ' + schoon(f.klant, 200)] : []), ...(schoon(f.omschrijving) ? ['', kort(f.omschrijving)] : [])], '/intern/projecten/' + id);
     return naar(res, '/intern/projecten/' + id);
   }
   if ((m = pad.match(/^\/intern\/projecten\/(\d+)(?:\/(bewerken|notitie|taak|verwijder))?$/))) {
@@ -294,7 +333,8 @@ async function intern(req, res, url, user) {
         run('UPDATE projects SET bedrijf=?, naam=?, klant=?, status=?, omschrijving=?, deadline=?, eigenaar_id=?, gewijzigd=? WHERE id=?',
           kies(f.bedrijf, BEDRIJVEN, pr.bedrijf), schoon(f.naam, 200) || pr.naam, schoon(f.klant, 200), kies(f.status, STATUSSEN, pr.status), schoon(f.omschrijving), schoon(f.deadline, 10), Number(f.eigenaar_id) || null, nu, id);
       } else if (m[2] === 'notitie') {
-        if (schoon(f.tekst)) { run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('project',?,?,?,?)", id, user.id, schoon(f.tekst), nu); run('UPDATE projects SET gewijzigd=? WHERE id=?', nu, id); }
+        if (schoon(f.tekst)) { run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('project',?,?,?,?)", id, user.id, schoon(f.tekst), nu); run('UPDATE projects SET gewijzigd=? WHERE id=?', nu, id);
+          meld(user, req, `Reactie van ${user.naam} bij project: ${pr.naam.slice(0, 100)}`, [`${user.naam} heeft een notitie toegevoegd bij het project "${pr.naam}":`, '', kort(f.tekst)], '/intern/projecten/' + id); }
       } else if (m[2] === 'taak') {
         if (schoon(f.titel)) { run('INSERT INTO tasks (project_id,titel,eigenaar_id) VALUES (?,?,?)', id, schoon(f.titel, 300), Number(f.eigenaar_id) || null); run('UPDATE projects SET gewijzigd=? WHERE id=?', nu, id); }
       } else if (m[2] === 'verwijder') {

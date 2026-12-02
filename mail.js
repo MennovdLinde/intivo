@@ -19,11 +19,12 @@ const schoon = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').trim();
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 const kopTekst = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`);
 
-function verstuur({ onderwerp, tekst, replyTo }) {
+function verstuur({ onderwerp, tekst, replyTo, aan, afzender }) {
   const c = cfg();
+  if (aan) c.to = schoon(aan); // andere ontvanger dan MAIL_TO (meldingen aan Menno of C.J.)
   if (!ingesteld()) return Promise.reject(new Error('SMTP niet ingesteld'));
   const kopregels = [
-    `From: ${kopTekst('Intivo website')} <${c.user}>`,
+    `From: ${kopTekst(afzender || 'Intivo website')} <${c.user}>`,
     `To: <${c.to}>`,
     ...(replyTo ? [`Reply-To: <${schoon(replyTo)}>`] : []),
     `Subject: ${kopTekst(schoon(onderwerp))}`,

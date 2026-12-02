@@ -50,5 +50,8 @@ scp "<pad naar de demo>.html" kamlinde@149.210.154.237:/tmp/skillmatrix.html
 ssh kamlinde@149.210.154.237 "sudo install -o intivo -g intivo -m 640 /tmp/skillmatrix.html /opt/intivo/data/demo/skillmatrix.html && rm /tmp/skillmatrix.html"
 ```
 
+## Meldingen per mail
+Onder Meldingen (rechtsboven in het platform) vult ieder zijn eigen e-mailadres in. Het adres staat in de database (tabel `instellingen`), niet in de code of in git. Bij een nieuw idee, een nieuw project of een reactie/notitie van de ander gaat er een mail met een link naar de ander. Mails aan jezelf worden niet gestuurd. De mail gaat via dezelfde SMTP-instellingen als het contactformulier (`/etc/intivo.env`). Met de knop "Stuur een testmail" controleer je ook meteen of het versturen vanaf de server werkt. Wijziging aan de server: dus `update.sh` is nodig.
+
 ## Notities
 Zie `../00 Start hier (voor de nieuwe sessie).md` voor de stand, de open punten en de afspraken.

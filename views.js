@@ -294,7 +294,7 @@ function app(ctx, titel, inhoud) {
   return kop(titel + ' – Intivo intern') + `<body class="app${sm ? ' sm' : ''}">
 <div class="balk"><div class="wrap"><img src="/public/woordmerk-donker.png" alt="Intivo">${nav ? `<nav>${nav}</nav>` : ''}
 <div class="schakel">${schakel}</div>
-<div class="wie">${esc(ctx.user.naam)}<form method="post" action="/intern/uitloggen" style="display:inline"><button type="submit">uitloggen</button></form></div></div></div>
+<div class="wie">${esc(ctx.user.naam)} <a href="/intern/meldingen" style="color:var(--blauw)">meldingen</a><form method="post" action="/intern/uitloggen" style="display:inline"><button type="submit">uitloggen</button></form></div></div></div>
 <main class="wrap">${inhoud}</main></body></html>`;
 }
 
@@ -307,7 +307,8 @@ const notitieForm = (actie) => `<form class="rij" method="post" action="${actie}
 function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [] }) {
   const nieuw = `<a class="knop klein" href="/intern/ideeen/nieuw">+ Idee</a> <a class="knop klein licht" href="/intern/projecten/nieuw">+ Project</a>`;
   const aanvraagMelding = ctx.nieuweAanvragen ? `<a class="item" href="/intern/aanvragen" style="margin-bottom:18px"><b>${ctx.nieuweAanvragen} nieuwe ${ctx.nieuweAanvragen === 1 ? 'aanvraag' : 'aanvragen'} via de website</b><small>Bekijk ze onder Aanvragen</small></a>` : '';
-  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1><div>${nieuw}</div></div>${aanvraagMelding}
+  const meldHint = ctx.geenMeldadres ? `<a class="item" href="/intern/meldingen" style="margin-bottom:18px"><b>Wil je een mail bij een nieuw idee of project?</b><small>Vul je e-mailadres in onder Meldingen</small></a>` : '';
+  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1><div>${nieuw}</div></div>${aanvraagMelding}${meldHint}
 <div class="twee" style="align-items:start">
   <div>
     <div class="paneel"><h2>Lopende projecten</h2>${projecten.length ? projecten.map((p) => `<a class="item" href="/intern/projecten/${p.id}"><b>${esc(p.naam)}</b>${statusLabel(p.status)}${ctx.bedrijf === 'Alles' ? bedrijfLabel(p.bedrijf) : ''}<br><small>${p.klant ? esc(p.klant) + ' · ' : ''}${p.open} open ${p.open === 1 ? 'taak' : 'taken'}</small></a>`).join('') : '<p class="leeg">Geen lopende projecten.</p>'}</div>
@@ -477,4 +478,19 @@ function skillmatrix(ctx, bestaat) {
 <iframe class="demo-frame" src="/intern/skillmatrix/demo?ingebed=1" title="Skill matrix demo"></iframe>`;
 }
 
-module.exports = { skillmatrix, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+
+function meldingen(ctx, { mail, aan, smtp, test, opgeslagen, fout }) {
+  const testTekst = { ok: 'Testmail verstuurd. Controleer je inbox (en de spam).', mislukt: 'Het versturen is mislukt. Kijk in de logboeken van de server (sudo journalctl -u intivo).', geenadres: 'Vul en bewaar eerst een e-mailadres.' }[test];
+  return `<div class="kop"><h1>Meldingen</h1></div>
+${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<div class="paneel"><b>${esc(fout)}</b></div>` : ''}${testTekst ? `<div class="paneel"><b>${testTekst}</b></div>` : ''}
+<form class="paneel rij" method="post" action="/intern/meldingen">
+  <p style="margin:0">Je krijgt een mail als de ander een nieuw idee of project toevoegt, of een reactie of notitie plaatst. Wat je zelf doet geeft geen mail aan jezelf.</p>
+  <div><label for="mail">Jouw e-mailadres</label><input type="text" id="mail" name="mail" value="${esc(mail)}" autocomplete="email" inputmode="email"></div>
+  <div><label><input type="checkbox" name="aan" value="1" ${aan ? 'checked' : ''} style="width:auto"> Meldingen per mail aan</label></div>
+  ${smtp ? '' : '<p class="hulp">Let op: het versturen van mail is op deze server nog niet ingesteld, dus er gaan nog geen mails uit.</p>'}
+  <div><button class="knop" type="submit">Opslaan</button></div>
+</form>
+<form class="paneel" method="post" action="/intern/meldingen/test"><p style="margin-top:0">Eerst opslaan, dan hiermee kijken of het aankomt.</p><button class="knop klein licht" type="submit">Stuur een testmail</button></form>`;
+}
+
+module.exports = { meldingen, skillmatrix, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
