@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DATA = path.join(__dirname, 'data');
+const DATA = process.env.INTIVO_DATA || path.join(__dirname, 'data');
 fs.mkdirSync(DATA, { recursive: true });
 const db = new DatabaseSync(path.join(DATA, 'intivo.db'));
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS projects (
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   titel TEXT NOT NULL, eigenaar_id INTEGER REFERENCES users(id), klaar INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS aanvragen (
+  id INTEGER PRIMARY KEY, bedrijf TEXT DEFAULT '', naam TEXT NOT NULL, mail TEXT NOT NULL, tel TEXT DEFAULT '',
+  bericht TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'Nieuw', mail_status TEXT NOT NULL DEFAULT 'wacht', aangemaakt INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS notes (
   id INTEGER PRIMARY KEY, soort TEXT NOT NULL, ref_id INTEGER NOT NULL,

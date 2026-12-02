@@ -13,7 +13,7 @@ function kop(titel, beschrijving) {
 <link rel="icon" href="/public/ring.png"><link rel="stylesheet" href="/public/stijl.css"></head>`;
 }
 
-function website() {
+function website(apiBase = '') {
   const ico = {
     auto: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
     cent: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/></svg>',
@@ -119,25 +119,44 @@ function website() {
 <section class="sectie cta" id="contact"><div class="wrap">
   <h2>Neem contact met ons op</h2>
   <p>Laat uw gegevens achter en vertel kort waar u mee bezig bent. Wij nemen binnen enkele werkdagen contact met u op.</p>
-  <form class="glaskaart formulier" id="aanvraag">
+  <form class="glaskaart formulier" id="aanvraag" novalidate>
     <div class="velden">
-      <div><label for="f-bedrijf">Bedrijfsnaam</label><input id="f-bedrijf" name="bedrijf" autocomplete="organization" required></div>
-      <div><label for="f-naam">Contactpersoon</label><input id="f-naam" name="naam" autocomplete="name" required></div>
-      <div><label for="f-mail">E-mailadres</label><input id="f-mail" name="mail" type="email" autocomplete="email" required></div>
-      <div><label for="f-tel">Telefoonnummer</label><input id="f-tel" name="tel" type="tel" autocomplete="tel"></div>
-      <div class="breed"><label for="f-bericht">Waar kunnen wij u mee helpen? (optioneel)</label><textarea id="f-bericht" name="bericht"></textarea></div>
+      <div><label for="f-bedrijf">Bedrijfsnaam</label><input id="f-bedrijf" name="bedrijf" autocomplete="organization" required maxlength="200"></div>
+      <div><label for="f-naam">Contactpersoon</label><input id="f-naam" name="naam" autocomplete="name" required maxlength="200"></div>
+      <div><label for="f-mail">E-mailadres</label><input id="f-mail" name="mail" type="email" autocomplete="email" required maxlength="200"></div>
+      <div><label for="f-tel">Telefoonnummer</label><input id="f-tel" name="tel" type="tel" autocomplete="tel" maxlength="50"></div>
+      <div class="breed"><label for="f-bericht">Waar kunnen wij u mee helpen? (optioneel)</label><textarea id="f-bericht" name="bericht" maxlength="3000"></textarea></div>
+      <div class="hp" aria-hidden="true"><label>Dit veld niet invullen<input name="website" tabindex="-1" autocomplete="off"></label></div>
     </div>
-    <div class="onder"><small>Uw mailprogramma opent met een ingevuld bericht aan ons.</small><button class="knop" type="submit">Verstuur aanvraag</button></div>
+    <input type="hidden" name="ts" value="">
+    <div class="melding" id="melding" role="status" aria-live="polite"></div>
+    <div class="onder"><small>Wij gebruiken uw gegevens alleen om contact met u op te nemen.</small><button class="knop" type="submit">Verstuur aanvraag</button></div>
   </form>
   <p class="of">Liever direct mailen? <a href="mailto:info@intivo.nl">info@intivo.nl</a></p>
 </div></section>
 <script>
-document.getElementById('aanvraag').addEventListener('submit', function (e) {
-  e.preventDefault();
-  var f = e.target, w = function (n) { return f.elements[n].value.trim(); };
-  var tekst = 'Bedrijfsnaam: ' + w('bedrijf') + '\nContactpersoon: ' + w('naam') + '\nE-mailadres: ' + w('mail') + '\nTelefoonnummer: ' + w('tel') + '\n\n' + w('bericht');
-  location.href = 'mailto:info@intivo.nl?subject=' + encodeURIComponent('Aanvraag via website – ' + w('bedrijf')) + '&body=' + encodeURIComponent(tekst);
-});
+(function () {
+  var API = ${JSON.stringify(apiBase)};
+  var form = document.getElementById('aanvraag'), melding = document.getElementById('melding');
+  form.elements.ts.value = Date.now();
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    melding.className = 'melding'; melding.textContent = '';
+    if (!form.checkValidity()) { melding.className = 'melding fout'; melding.textContent = 'Vul uw bedrijfsnaam, naam en een geldig e-mailadres in.'; form.reportValidity && form.reportValidity(); return; }
+    var knop = form.querySelector('button[type=submit]'); knop.disabled = true; knop.textContent = 'Versturen…';
+    fetch(API + '/api/aanvraag', { method: 'POST', body: new URLSearchParams(new FormData(form)) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+      .then(function (d) {
+        if (d.ok) { form.innerHTML = '<div class="bedankt"><h3>Bedankt voor uw aanvraag.</h3><p>Wij nemen binnen enkele werkdagen contact met u op.</p></div>'; return; }
+        throw new Error(d.fout || '');
+      })
+      .catch(function (err) {
+        knop.disabled = false; knop.textContent = 'Verstuur aanvraag';
+        melding.className = 'melding fout';
+        melding.textContent = (err && err.message ? err.message + ' ' : 'Het versturen is niet gelukt. ') + 'U kunt ook mailen naar info@intivo.nl.';
+      });
+  });
+})();
 </script>
 <script>
 (function () {
@@ -170,7 +189,7 @@ function inlog(fout) {
 }
 
 function app(ctx, titel, inhoud) {
-  const nav = [['/intern', 'Overzicht'], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten']]
+  const nav = [['/intern', 'Overzicht'], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten']]
     .map(([h, t]) => `<a href="${h}" class="${ctx.pad === h || (h !== '/intern' && ctx.pad.startsWith(h)) ? 'actief' : ''}">${t}</a>`).join('');
   const schakel = ['Alles', ...ctx.BEDRIJVEN].map((b) => `<a href="/intern/bedrijf?b=${b}" class="${ctx.bedrijf === b ? 'actief' : ''}">${b}</a>`).join('');
   return kop(titel + ' – Intivo intern') + `<body class="app">
@@ -188,7 +207,8 @@ const notitieForm = (actie) => `<form class="rij" method="post" action="${actie}
 
 function dashboard(ctx, { projecten, ideeen, taken, notes }) {
   const nieuw = `<a class="knop klein" href="/intern/ideeen/nieuw">+ Idee</a> <a class="knop klein licht" href="/intern/projecten/nieuw">+ Project</a>`;
-  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1><div>${nieuw}</div></div>
+  const aanvraagMelding = ctx.nieuweAanvragen ? `<a class="item" href="/intern/aanvragen" style="margin-bottom:18px"><b>${ctx.nieuweAanvragen} nieuwe ${ctx.nieuweAanvragen === 1 ? 'aanvraag' : 'aanvragen'} via de website</b><small>Bekijk ze onder Aanvragen</small></a>` : '';
+  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1><div>${nieuw}</div></div>${aanvraagMelding}
 <div class="twee" style="align-items:start">
   <div>
     <div class="paneel"><h2>Lopende projecten</h2>${projecten.length ? projecten.map((p) => `<a class="item" href="/intern/projecten/${p.id}"><b>${esc(p.naam)}</b>${statusLabel(p.status)}${ctx.bedrijf === 'Alles' ? bedrijfLabel(p.bedrijf) : ''}<br><small>${p.klant ? esc(p.klant) + ' · ' : ''}${p.open} open ${p.open === 1 ? 'taak' : 'taken'}</small></a>`).join('') : '<p class="leeg">Geen lopende projecten.</p>'}</div>
@@ -287,4 +307,22 @@ ${p.omschrijving ? `<div class="paneel"><p style="margin:0;white-space:pre-wrap"
 <div class="paneel"><form method="post" action="/intern/projecten/${p.id}/verwijder" onsubmit="return confirm('Dit project met taken en notities definitief verwijderen?')"><button class="knop klein licht" type="submit">Project verwijderen</button></form></div>`;
 }
 
-module.exports = { website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+function aanvragenLijst(ctx, rijen) {
+  const kaart = (r) => `<div class="paneel">
+  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
+    <div><h2 style="margin-bottom:2px">${esc(r.bedrijf)}</h2><span class="label ${r.status === 'Nieuw' ? 'oranje' : 'groen'}">${esc(r.status)}</span><small style="color:var(--zacht)"> ${datum(r.aangemaakt)}</small></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <form method="post" action="/intern/aanvragen/${r.id}/status"><button class="knop klein ${r.status === 'Nieuw' ? '' : 'licht'}" type="submit">${r.status === 'Nieuw' ? 'Markeer als afgehandeld' : 'Opnieuw openen'}</button></form>
+      <form method="post" action="/intern/aanvragen/${r.id}/verwijder" onsubmit="return confirm('Deze aanvraag definitief verwijderen?')"><button class="knop klein licht" type="submit">Verwijderen</button></form>
+    </div>
+  </div>
+  <p style="margin:12px 0 4px"><b>${esc(r.naam)}</b> · <a href="mailto:${esc(r.mail)}">${esc(r.mail)}</a>${r.tel ? ` · <a href="tel:${esc(r.tel)}">${esc(r.tel)}</a>` : ''}</p>
+  ${r.bericht ? `<p style="white-space:pre-wrap;margin:0">${esc(r.bericht)}</p>` : '<p class="leeg" style="margin:0">Geen bericht.</p>'}
+  ${r.mail_status !== 'ok' ? `<p class="hulp" style="margin-top:10px">De mail naar info@intivo.nl is ${r.mail_status === 'mislukt' ? 'niet aangekomen' : r.mail_status === 'wacht' ? 'nog onderweg' : 'nog niet ingesteld'}; deze aanvraag staat wel hier.</p>` : ''}
+</div>`;
+  return `<div class="kop"><h1>Aanvragen</h1></div>
+<p class="hulp" style="margin:-8px 0 18px">Aanvragen via het formulier op intivo.nl. Ze komen ook als mail binnen op info@intivo.nl.</p>
+${rijen.length ? rijen.map(kaart).join('') : '<div class="paneel"><p class="leeg" style="margin:0">Nog geen aanvragen.</p></div>'}`;
+}
+
+module.exports = { aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };

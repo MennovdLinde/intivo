@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { db, init, controleerWachtwoord, zetWachtwoord } = require('./db');
 const v = require('./views');
+const mail = require('./mail');
 
 // Wachtwoord wijzigen: node server.js zet-wachtwoord <naam> <nieuw wachtwoord>
 if (process.argv[2] === 'zet-wachtwoord') {
@@ -69,13 +70,53 @@ function gebruiker(req) {
 const schoon = (s, max = 4000) => String(s ?? '').trim().slice(0, max);
 const kies = (waarde, opties, standaard) => (opties.includes(waarde) ? waarde : standaard);
 
+
+// ---- Contactformulier van de website (intivo.nl) -> opslaan + mail naar info@intivo.nl
+const TOEGESTANE_ORIGINS = ['https://intivo.nl', 'http://intivo.nl', 'https://www.intivo.nl', 'http://www.intivo.nl', 'https://mennovdlinde.github.io',
+  ...String(process.env.EXTRA_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean)];
+const aanvraagPogingen = new Map();
+const json = (res, status, obj, headers = {}) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers }); res.end(JSON.stringify(obj)); };
+const geldigeMail = (m) => /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]{2,}$/.test(m) && m.length <= 200;
+
+async function aanvraag(req, res) {
+  const origin = req.headers.origin || '';
+  const cors = TOEGESTANE_ORIGINS.includes(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+  if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' }); return res.end(); }
+  if (req.method !== 'POST') return json(res, 405, { ok: false, fout: 'Niet toegestaan.' }, cors);
+  if (!cors['Access-Control-Allow-Origin']) return json(res, 403, { ok: false, fout: 'Niet toegestaan.' });
+
+  const ip = clientIp(req);
+  const nu = Date.now();
+  const lijst = (aanvraagPogingen.get(ip) || []).filter((t) => nu - t < 60 * 60 * 1000);
+  if (lijst.length >= 5) return json(res, 429, { ok: false, fout: 'Te veel aanvragen vanaf dit adres. Probeer het later opnieuw of mail naar info@intivo.nl.' }, cors);
+
+  const f = await leesBody(req);
+  if (schoon(f.website)) return json(res, 200, { ok: true }, cors); // verborgen veld ingevuld: een bot, stil negeren
+  const sinds = nu - Number(f.ts);
+  if (!(sinds > 2500 && sinds < 24 * 3600 * 1000)) return json(res, 400, { ok: false, fout: 'Het versturen duurde te kort of de pagina was te lang open. Probeer het opnieuw.' }, cors);
+
+  const bedrijf = schoon(f.bedrijf, 200), naam = schoon(f.naam, 200), email = schoon(f.mail, 200), tel = schoon(f.tel, 50), bericht = schoon(f.bericht, 3000);
+  if (!bedrijf || !naam) return json(res, 400, { ok: false, fout: 'Vul uw bedrijfsnaam en naam in.' }, cors);
+  if (!geldigeMail(email)) return json(res, 400, { ok: false, fout: 'Dit e-mailadres lijkt niet te kloppen.' }, cors);
+
+  lijst.push(nu); aanvraagPogingen.set(ip, lijst);
+  const id = run('INSERT INTO aanvragen (bedrijf,naam,mail,tel,bericht,aangemaakt) VALUES (?,?,?,?,?,?)', bedrijf, naam, email, tel, bericht, nu).lastInsertRowid;
+  json(res, 200, { ok: true }, cors); // bewaard: de bezoeker hoeft niet op de mail te wachten
+
+  const tekst = ['Nieuwe aanvraag via intivo.nl', '', `Bedrijfsnaam: ${bedrijf}`, `Contactpersoon: ${naam}`, `E-mailadres: ${email}`, `Telefoonnummer: ${tel || '-'}`, '', 'Bericht:', bericht || '-', '', 'Deze aanvraag staat ook in het interne platform onder Aanvragen.'].join('\n');
+  if (!mail.ingesteld()) { run("UPDATE aanvragen SET mail_status = 'niet ingesteld' WHERE id = ?", id); return; }
+  mail.verstuur({ onderwerp: `Aanvraag via website: ${bedrijf}`, tekst, replyTo: email })
+    .then(() => run("UPDATE aanvragen SET mail_status = 'ok' WHERE id = ?", id))
+    .catch((e) => { console.error('Mail aanvraag ' + id + ' mislukt:', e.message); run("UPDATE aanvragen SET mail_status = 'mislukt' WHERE id = ?", id); });
+}
+
 async function intern(req, res, url, user) {
   const methode = req.method;
   const pad = url.pathname;
   const ck = cookies(req);
   const bedrijf = BEDRIJVEN.includes(ck.bedrijf) ? ck.bedrijf : 'Alles';
   const gebruikers = q('SELECT id, naam FROM users ORDER BY id');
-  const ctx = { user, bedrijf, gebruikers, pad, BEDRIJVEN, FASEN, STATUSSEN };
+  const ctx = { user, bedrijf, gebruikers, pad, BEDRIJVEN, FASEN, STATUSSEN, nieuweAanvragen: q1("SELECT COUNT(*) AS n FROM aanvragen WHERE status = 'Nieuw'").n };
   const filter = bedrijf === 'Alles' ? ['1=1', []] : ['bedrijf = ?', [bedrijf]];
   const pagina = (titel, inhoud) => stuur(res, 200, v.app(ctx, titel, inhoud));
   let m;
@@ -92,6 +133,16 @@ async function intern(req, res, url, user) {
     const taken = q(`SELECT t.*, p.naam AS project FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.klaar = 0 AND t.eigenaar_id = ? AND ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY t.id`, user.id, ...filter[1]);
     const notes = q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id ORDER BY n.aangemaakt DESC LIMIT 6');
     return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes }));
+  }
+
+  // Aanvragen via de website
+  if (pad === '/intern/aanvragen' && methode === 'GET') {
+    return pagina('Aanvragen', v.aanvragenLijst(ctx, q('SELECT * FROM aanvragen ORDER BY (status = \'Nieuw\') DESC, aangemaakt DESC')));
+  }
+  if ((m = pad.match(/^\/intern\/aanvragen\/(\d+)\/(status|verwijder)$/)) && methode === 'POST') {
+    if (m[2] === 'status') run("UPDATE aanvragen SET status = CASE status WHEN 'Nieuw' THEN 'Afgehandeld' ELSE 'Nieuw' END WHERE id = ?", Number(m[1]));
+    else run('DELETE FROM aanvragen WHERE id = ?', Number(m[1]));
+    return naar(res, '/intern/aanvragen');
   }
 
   // Ideeën
@@ -198,6 +249,8 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const pad = url.pathname;
+
+    if (pad === '/api/aanvraag') return await aanvraag(req, res);
 
     if (req.method === 'POST') { // alleen verzoeken vanaf onze eigen pagina's
       const o = req.headers.origin;

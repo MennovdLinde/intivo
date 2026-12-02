@@ -40,6 +40,7 @@ After=network.target
 User=intivo
 WorkingDirectory=$APP
 Environment=HOST=127.0.0.1 PORT=3100 SECURE=1 TRUST_PROXY=1
+EnvironmentFile=-/etc/intivo.env
 ExecStart=$NODE_BIN $APP/server.js
 Restart=always
 NoNewPrivileges=true
@@ -67,6 +68,7 @@ ufw allow OpenSSH >/dev/null
 ufw allow 80,443/tcp >/dev/null
 ufw --force enable >/dev/null
 
+[ -f /etc/intivo.env ] || install -m 600 /dev/null /etc/intivo.env
 systemctl daemon-reload
 systemctl enable --now intivo
 systemctl restart caddy

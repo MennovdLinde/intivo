@@ -274,3 +274,12 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 .icoon.klein svg { width: 20px; height: 20px; }
 .sectie { padding: 88px 0; }
 @media (max-width: 560px) { .processen { grid-template-columns: 1fr; } .sectie { padding: 64px 0; } }
+
+/* Contactformulier: honeypot, meldingen, bedankt, teller */
+.hp { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+.melding { min-height: 0; font-size: 15px; margin-bottom: 12px; }
+.melding.fout { color: #ffb4b4; background: rgba(255,80,80,.12); border: 1px solid rgba(255,120,120,.3); border-radius: 12px; padding: 10px 14px; }
+.bedankt { text-align: center; padding: 28px 8px; }
+.bedankt h3 { color: #fff; margin-bottom: 8px; }
+.bedankt p { color: #c3cdf0; font-size: 17px; }
+.teller { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--blauw); color: #fff; font-size: 12px; text-align: center; line-height: 20px; }

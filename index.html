@@ -88,30 +88,44 @@
 <section class="sectie cta" id="contact"><div class="wrap">
   <h2>Neem contact met ons op</h2>
   <p>Laat uw gegevens achter en vertel kort waar u mee bezig bent. Wij nemen binnen enkele werkdagen contact met u op.</p>
-  <form class="glaskaart formulier" id="aanvraag">
+  <form class="glaskaart formulier" id="aanvraag" novalidate>
     <div class="velden">
-      <div><label for="f-bedrijf">Bedrijfsnaam</label><input id="f-bedrijf" name="bedrijf" autocomplete="organization" required></div>
-      <div><label for="f-naam">Contactpersoon</label><input id="f-naam" name="naam" autocomplete="name" required></div>
-      <div><label for="f-mail">E-mailadres</label><input id="f-mail" name="mail" type="email" autocomplete="email" required></div>
-      <div><label for="f-tel">Telefoonnummer</label><input id="f-tel" name="tel" type="tel" autocomplete="tel"></div>
-      <div class="breed"><label for="f-bericht">Waar kunnen wij u mee helpen? (optioneel)</label><textarea id="f-bericht" name="bericht"></textarea></div>
+      <div><label for="f-bedrijf">Bedrijfsnaam</label><input id="f-bedrijf" name="bedrijf" autocomplete="organization" required maxlength="200"></div>
+      <div><label for="f-naam">Contactpersoon</label><input id="f-naam" name="naam" autocomplete="name" required maxlength="200"></div>
+      <div><label for="f-mail">E-mailadres</label><input id="f-mail" name="mail" type="email" autocomplete="email" required maxlength="200"></div>
+      <div><label for="f-tel">Telefoonnummer</label><input id="f-tel" name="tel" type="tel" autocomplete="tel" maxlength="50"></div>
+      <div class="breed"><label for="f-bericht">Waar kunnen wij u mee helpen? (optioneel)</label><textarea id="f-bericht" name="bericht" maxlength="3000"></textarea></div>
+      <div class="hp" aria-hidden="true"><label>Dit veld niet invullen<input name="website" tabindex="-1" autocomplete="off"></label></div>
     </div>
-    <div class="onder"><small>Uw mailprogramma opent met een ingevuld bericht aan ons.</small><button class="knop" type="submit">Verstuur aanvraag</button></div>
+    <input type="hidden" name="ts" value="">
+    <div class="melding" id="melding" role="status" aria-live="polite"></div>
+    <div class="onder"><small>Wij gebruiken uw gegevens alleen om contact met u op te nemen.</small><button class="knop" type="submit">Verstuur aanvraag</button></div>
   </form>
   <p class="of">Liever direct mailen? <a href="mailto:info@intivo.nl">info@intivo.nl</a></p>
 </div></section>
 <script>
-document.getElementById('aanvraag').addEventListener('submit', function (e) {
-  e.preventDefault();
-  var f = e.target, w = function (n) { return f.elements[n].value.trim(); };
-  var tekst = 'Bedrijfsnaam: ' + w('bedrijf') + '
-Contactpersoon: ' + w('naam') + '
-E-mailadres: ' + w('mail') + '
-Telefoonnummer: ' + w('tel') + '
-
-' + w('bericht');
-  location.href = 'mailto:info@intivo.nl?subject=' + encodeURIComponent('Aanvraag via website – ' + w('bedrijf')) + '&body=' + encodeURIComponent(tekst);
-});
+(function () {
+  var API = "https://intern.intivo.nl";
+  var form = document.getElementById('aanvraag'), melding = document.getElementById('melding');
+  form.elements.ts.value = Date.now();
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    melding.className = 'melding'; melding.textContent = '';
+    if (!form.checkValidity()) { melding.className = 'melding fout'; melding.textContent = 'Vul uw bedrijfsnaam, naam en een geldig e-mailadres in.'; form.reportValidity && form.reportValidity(); return; }
+    var knop = form.querySelector('button[type=submit]'); knop.disabled = true; knop.textContent = 'Versturen…';
+    fetch(API + '/api/aanvraag', { method: 'POST', body: new URLSearchParams(new FormData(form)) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+      .then(function (d) {
+        if (d.ok) { form.innerHTML = '<div class="bedankt"><h3>Bedankt voor uw aanvraag.</h3><p>Wij nemen binnen enkele werkdagen contact met u op.</p></div>'; return; }
+        throw new Error(d.fout || '');
+      })
+      .catch(function (err) {
+        knop.disabled = false; knop.textContent = 'Verstuur aanvraag';
+        melding.className = 'melding fout';
+        melding.textContent = (err && err.message ? err.message + ' ' : 'Het versturen is niet gelukt. ') + 'U kunt ook mailen naar info@intivo.nl.';
+      });
+  });
+})();
 </script>
 <script>
 (function () {
