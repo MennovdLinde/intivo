@@ -210,7 +210,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(bestand)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
       return res.end(fs.readFileSync(bestand));
     }
-    if (pad === '/') return stuur(res, 200, v.website());
+    if (pad === '/') {
+      if ((req.headers.host || '').startsWith('intern.')) return naar(res, '/intern'); // intern.intivo.nl = alleen het platform
+      return stuur(res, 200, v.website());
+    }
 
     if (pad === '/intern/inloggen') {
       if (req.method === 'POST') {

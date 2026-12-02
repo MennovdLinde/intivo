@@ -10,4 +10,5 @@ const relatief = (html) => html.replaceAll('"/public/', '"public/').replaceAll('
 fs.writeFileSync(path.join(__dirname, 'index.html'), relatief(v.website()));
 fs.writeFileSync(path.join(__dirname, '404.html'), relatief(v.website404()));
 fs.writeFileSync(path.join(__dirname, '.nojekyll'), '');
-console.log('Klaar: index.html, 404.html');
+fs.writeFileSync(path.join(__dirname, 'CNAME'), 'intivo.nl\n'); // eigen domein voor GitHub Pages
+console.log('Klaar: index.html, 404.html, CNAME');
