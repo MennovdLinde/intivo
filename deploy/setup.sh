@@ -7,6 +7,9 @@ REPO="https://github.com/MennovdLinde/intivo.git"
 APP=/opt/intivo
 
 export DEBIAN_FRONTEND=noninteractive
+# Servernaam zetten (anders klaagt sudo over de standaardnaam van het image)
+hostnamectl set-hostname intivo-intern 2>/dev/null || true
+grep -q 'intivo-intern' /etc/hosts || echo '127.0.1.1 intivo-intern' >> /etc/hosts
 apt-get update -y
 apt-get install -y curl git ufw caddy xz-utils ca-certificates
 
