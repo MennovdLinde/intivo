@@ -16,6 +16,7 @@ node server.js
 - `server.js` routes, login, sessies, formulier-API (`POST /api/aanvraag`), intern platform
 - `db.js` SQLite-schema en eerste gegevens (data in `data/intivo.db`)
 - `views.js` alle pagina's (website en intern), `public/stijl.css` alle opmaak
+- `agenda.js` agenda: controle van afspraken en de iCalendar-feed (.ics)
 - `mail.js` eigen SMTP-client (TLS, poort 465), alleen tekstmail
 - `backup.js` veilige kopie van de database (`node backup.js [doel]`)
 - `bouw-statisch.js` maakt `index.html`, `404.html`, `CNAME` voor GitHub Pages
@@ -36,6 +37,9 @@ Pages publiceert vanaf `main`, map `/`. Het formulier op de statische site post 
 
 ## Beveiliging
 Wachtwoorden met scrypt, sessiecookie HttpOnly/SameSite=Strict/Secure, HSTS, geen indexering van het interne deel, rem op inlogpogingen. Formulier: verborgen veld, minimale invultijd, 5 aanvragen per uur per adres en alleen eigen websites als herkomst. Aanvragen worden altijd eerst bewaard; de mail is een extra.
+
+## Agenda
+Onder Agenda in het platform staan de gedeelde afspraken (Intivo en Wijntje). Abonneren kan met de geheime link `https://intern.intivo.nl/agenda/<token>.ics` (staat op de agendapagina; geen inlog nodig, de token is het geheim). Werkt in Google Agenda (Via URL) en Apple Agenda (webcal). Alleen van het platform naar de agenda, niet terug. "Nieuwe link maken" vervangt de token. Tijden zijn Europe/Amsterdam. Wijziging aan de server: nieuwe tabellen `afspraken` en `instellingen` (worden vanzelf aangemaakt), dus `update.sh` is nodig.
 
 ## Notities
 Zie `../00 Start hier (voor de nieuwe sessie).md` voor de stand, de open punten en de afspraken.

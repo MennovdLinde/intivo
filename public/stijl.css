@@ -163,7 +163,7 @@ main.wrap { padding-top: 34px; padding-bottom: 70px; }
 .label.grijs { background: rgba(10,30,90,.08); color: var(--zacht); }
 form.rij { display: grid; gap: 16px; }
 label { display: block; font-size: 14px; font-weight: 700; color: var(--navy); margin-bottom: 6px; }
-input[type=text], input[type=password], input[type=date], select, textarea {
+input[type=text], input[type=password], input[type=date], input[type=time], select, textarea {
   width: 100%; font: inherit; padding: 11px 15px; border: 1px solid rgba(10,30,90,.12); border-radius: 14px; background: rgba(255,255,255,.8); color: var(--tekst);
   box-shadow: 0 1px 2px rgba(10,30,90,.06) inset; transition: box-shadow .15s, border-color .15s;
 }
@@ -211,8 +211,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
   .balk .wrap { padding: 12px 14px; gap: 10px 8px; }
   .balk img { order: 1; }
   .wie { order: 2; margin-left: auto; }
-  .balk nav { order: 3; flex: 1 1 100%; flex-wrap: nowrap; }
-  .balk nav a { flex: 1; text-align: center; padding: 9px 6px; }
+  .balk nav { order: 3; flex: 1 1 100%; flex-wrap: wrap; gap: 0; }
+  .balk nav a { flex: 1 1 auto; text-align: center; padding: 9px 3px; font-size: 13px; }
   .schakel { order: 4; flex: 1 1 100%; }
   .schakel a { flex: 1; text-align: center; }
   main.wrap { padding-top: 22px; }

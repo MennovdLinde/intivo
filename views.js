@@ -287,7 +287,7 @@ function inlog(fout) {
 }
 
 function app(ctx, titel, inhoud) {
-  const nav = [['/intern', 'Overzicht'], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten']]
+  const nav = [['/intern', 'Overzicht'], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten'], ['/intern/agenda', 'Agenda']]
     .map(([h, t]) => `<a href="${h}" class="${ctx.pad === h || (h !== '/intern' && ctx.pad.startsWith(h)) ? 'actief' : ''}">${t}</a>`).join('');
   const schakel = ['Alles', ...ctx.BEDRIJVEN].map((b) => `<a href="/intern/bedrijf?b=${b}" class="${ctx.bedrijf === b ? 'actief' : ''}">${b}</a>`).join('');
   return kop(titel + ' – Intivo intern') + `<body class="app">
@@ -303,7 +303,7 @@ const notitieLijst = (notes) => notes.length
 
 const notitieForm = (actie) => `<form class="rij" method="post" action="${actie}"><textarea name="tekst" placeholder="Schrijf een notitie of reactie…" required></textarea><div><button class="knop klein" type="submit">Plaatsen</button></div></form>`;
 
-function dashboard(ctx, { projecten, ideeen, taken, notes }) {
+function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [] }) {
   const nieuw = `<a class="knop klein" href="/intern/ideeen/nieuw">+ Idee</a> <a class="knop klein licht" href="/intern/projecten/nieuw">+ Project</a>`;
   const aanvraagMelding = ctx.nieuweAanvragen ? `<a class="item" href="/intern/aanvragen" style="margin-bottom:18px"><b>${ctx.nieuweAanvragen} nieuwe ${ctx.nieuweAanvragen === 1 ? 'aanvraag' : 'aanvragen'} via de website</b><small>Bekijk ze onder Aanvragen</small></a>` : '';
   return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1><div>${nieuw}</div></div>${aanvraagMelding}
@@ -313,6 +313,7 @@ function dashboard(ctx, { projecten, ideeen, taken, notes }) {
     <div class="paneel"><h2>Ideeën in de maak</h2>${ideeen.length ? ideeen.map((i) => `<a class="item" href="/intern/ideeen/${i.id}"><b>${esc(i.titel)}</b><span class="label grijs">${esc(i.fase)}</span>${ctx.bedrijf === 'Alles' ? bedrijfLabel(i.bedrijf) : ''}</a>`).join('') : '<p class="leeg">Nog geen ideeën.</p>'}</div>
   </div>
   <div>
+    <div class="paneel"><h2>Komende afspraken</h2>${afspraken.length ? afspraken.map((a) => `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}<br><small>${afspraakMoment(a)}${a.locatie ? ' · ' + esc(a.locatie) : ''}</small></a>`).join('') : '<p class="leeg">Geen afspraken gepland.</p>'}<p style="margin:10px 0 0"><a href="/intern/agenda">Naar de agenda</a></p></div>
     <div class="paneel"><h2>Jouw open taken</h2>${taken.length ? taken.map((t) => `<a class="item" href="/intern/projecten/${t.project_id}"><b>${esc(t.titel)}</b><small>${esc(t.project)}</small></a>`).join('') : '<p class="leeg">Niets openstaand.</p>'}</div>
     <div class="paneel"><h2>Laatste notities</h2>${notes.length ? notes.map((n) => `<div class="notitie"><div class="wie2"><b>${esc(n.naam)}</b> · ${datum(n.aangemaakt)}</div><p>${esc(n.tekst.slice(0, 160))}</p></div>`).join('') : '<p class="leeg">Nog geen notities.</p>'}</div>
   </div>
@@ -423,4 +424,49 @@ function aanvragenLijst(ctx, rijen) {
 ${rijen.length ? rijen.map(kaart).join('') : '<div class="paneel"><p class="leeg" style="margin:0">Nog geen aanvragen.</p></div>'}`;
 }
 
-module.exports = { aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+
+// ---- Agenda
+const afspraakMoment = (a) => {
+  const d = new Date(a.datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+  return d + (a.begin ? ` · ${a.begin}${a.eind && a.eind !== a.begin ? '–' + a.eind : ''}` : ' · hele dag');
+};
+function agendaLijst(ctx, afspraken, { alle, feedUrl, webcalUrl, vandaag }) {
+  const perDag = new Map();
+  for (const a of afspraken) { if (!perDag.has(a.datum)) perDag.set(a.datum, []); perDag.get(a.datum).push(a); }
+  const lijst = [...perDag].map(([datum, rijen]) => `<div class="paneel"><h2>${datum === vandaag ? 'Vandaag · ' : ''}${esc(new Date(datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h2>
+    ${rijen.map((a) => `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${a.begin ? esc(a.begin) + (a.eind && a.eind !== a.begin ? '–' + esc(a.eind) : '') + ' · ' : ''}${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}${a.notities ? `<br><small>${esc(a.notities.slice(0, 140))}</small>` : ''}</a>`).join('')}</div>`).join('');
+  return `<div class="kop"><h1>Agenda</h1><div><a class="knop klein" href="/intern/agenda/nieuw">+ Afspraak</a></div></div>
+${lijst || `<div class="paneel"><p class="leeg">${alle ? 'Nog geen afspraken.' : 'Geen afspraken gepland.'}</p></div>`}
+<p><a href="/intern/agenda${alle ? '' : '?alle=1'}">${alle ? 'Alleen komende afspraken' : 'Ook eerdere afspraken tonen'}</a></p>
+<div class="paneel"><h2>Op je telefoon en in je eigen agenda</h2>
+  <p style="margin-top:0">Abonneer je agenda op deze link. Nieuwe en gewijzigde afspraken uit het platform komen dan vanzelf in Google Agenda of Apple Agenda. Het werkt één kant op: wat je hier invult verschijnt in je agenda, niet andersom.</p>
+  <div class="rij"><div><label for="feed">Link voor je agenda (geheim, deel hem alleen met elkaar)</label><input type="text" id="feed" value="${esc(feedUrl)}" readonly onclick="this.select()"></div></div>
+  <h3 style="font-size:15px;margin:16px 0 4px">Apple Agenda (iPhone, iPad, Mac)</h3>
+  <p style="margin:0">Open op je iPhone <a href="${esc(webcalUrl)}">deze link</a> en kies Abonneren. Of: Agenda, Agenda's, Voeg agenda toe, Voeg agenda-abonnement toe en plak de link. Apple ververst standaard elk uur tot elke 15 minuten.</p>
+  <h3 style="font-size:15px;margin:16px 0 4px">Google Agenda</h3>
+  <p style="margin:0">Open <b>calendar.google.com</b> op een computer, kies naast Andere agenda's het plusje, dan Via URL, en plak de link. Google ververst dit zelf, meestal binnen enkele uren tot een dag. De agenda verschijnt daarna ook in de Google Agenda-app.</p>
+  <form method="post" action="/intern/agenda/nieuwe-link" style="margin-top:16px" onsubmit="return confirm('Een nieuwe link maken? De oude link werkt daarna niet meer en jullie moeten opnieuw abonneren.')"><button class="knop klein licht" type="submit">Nieuwe link maken</button></form>
+</div>`;
+}
+function afspraakForm(ctx, a, fout) {
+  return `<div class="kop"><h1>${a ? 'Afspraak bewerken' : 'Nieuwe afspraak'}</h1></div>
+${fout ? `<div class="paneel"><b>${esc(fout)}</b></div>` : ''}
+<form class="paneel rij" method="post" action="${a ? `/intern/agenda/${a.id}/bewerken` : '/intern/agenda'}">
+  <div><label for="titel">Titel</label><input type="text" id="titel" name="titel" value="${esc(a?.titel)}" required autofocus></div>
+  <div class="twee">
+    <div><label for="datum">Datum</label><input type="date" id="datum" name="datum" value="${esc(a?.datum)}" required></div>
+    <div><label for="bedrijf">Bedrijf</label><select id="bedrijf" name="bedrijf">${optie(ctx.BEDRIJVEN, huidigBedrijf(ctx, a))}</select></div>
+  </div>
+  <div class="twee">
+    <div><label for="begin">Van</label><input type="time" id="begin" name="begin" value="${esc(a?.begin)}"></div>
+    <div><label for="eind">Tot</label><input type="time" id="eind" name="eind" value="${esc(a?.eind)}"></div>
+  </div>
+  <div><label><input type="checkbox" name="hele_dag" value="1" ${a && !a.begin ? 'checked' : ''} style="width:auto"> Hele dag (tijden dan leeg laten)</label></div>
+  <div><label for="locatie">Locatie</label><input type="text" id="locatie" name="locatie" value="${esc(a?.locatie)}"></div>
+  <div><label for="notities">Notities</label><textarea id="notities" name="notities">${esc(a?.notities)}</textarea></div>
+  <div><button class="knop" type="submit">Opslaan</button> <a class="knop licht" href="/intern/agenda">Annuleren</a></div>
+</form>
+${a ? `<div class="paneel"><form method="post" action="/intern/agenda/${a.id}/verwijder" onsubmit="return confirm('Deze afspraak verwijderen?')"><button class="knop klein licht" type="submit">Afspraak verwijderen</button></form></div>` : ''}`;
+}
+
+module.exports = { agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };

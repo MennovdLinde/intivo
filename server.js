@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { db, init, controleerWachtwoord, zetWachtwoord } = require('./db');
 const v = require('./views');
 const mail = require('./mail');
+const agenda = require('./agenda');
 
 // Wachtwoord wijzigen: node server.js zet-wachtwoord <naam> <nieuw wachtwoord>
 if (process.argv[2] === 'zet-wachtwoord') {
@@ -110,6 +111,21 @@ async function aanvraag(req, res) {
     .catch((e) => { console.error('Mail aanvraag ' + id + ' mislukt:', e.message); run("UPDATE aanvragen SET mail_status = 'mislukt' WHERE id = ?", id); });
 }
 
+// Geheime link voor het agenda-abonnement (Google/Apple kunnen niet inloggen). Wordt bij het eerste gebruik aangemaakt.
+function agendaToken() {
+  let r = q1("SELECT waarde FROM instellingen WHERE sleutel = 'agenda_token'");
+  if (!r) { run("INSERT INTO instellingen (sleutel, waarde) VALUES ('agenda_token', ?)", crypto.randomBytes(24).toString('hex')); r = q1("SELECT waarde FROM instellingen WHERE sleutel = 'agenda_token'"); }
+  return r.waarde;
+}
+function agendaFeed(req, res, token) {
+  const echt = Buffer.from(agendaToken()), kandidaat = Buffer.from(token);
+  if (echt.length !== kandidaat.length || !crypto.timingSafeEqual(echt, kandidaat)) return stuur(res, 404, 'Niet gevonden');
+  const rijen = q('SELECT * FROM afspraken ORDER BY datum, begin');
+  const body = agenda.maakIcs(rijen);
+  res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff', ...(SECURE ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}) });
+  res.end(req.method === 'HEAD' ? '' : body);
+}
+
 async function intern(req, res, url, user) {
   const methode = req.method;
   const pad = url.pathname;
@@ -132,7 +148,50 @@ async function intern(req, res, url, user) {
     const ideeen = q(`SELECT * FROM ideas WHERE ${filter[0]} AND fase NOT IN ('Gestart','Geparkeerd') ORDER BY gewijzigd DESC LIMIT 8`, ...filter[1]);
     const taken = q(`SELECT t.*, p.naam AS project FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.klaar = 0 AND t.eigenaar_id = ? AND ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY t.id`, user.id, ...filter[1]);
     const notes = q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id ORDER BY n.aangemaakt DESC LIMIT 6');
-    return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes }));
+    const afspraken = q(`SELECT * FROM afspraken WHERE datum >= ? AND ${filter[0]} ORDER BY datum, begin LIMIT 4`, agenda.vandaag(), ...filter[1]);
+    return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes, afspraken }));
+  }
+
+  // Agenda
+  if (pad === '/intern/agenda' && methode === 'GET') {
+    const alle = url.searchParams.get('alle') === '1';
+    const vandaag = agenda.vandaag();
+    const afspraken = q(`SELECT * FROM afspraken WHERE ${alle ? '1=1' : 'datum >= ?'} AND ${filter[0]} ORDER BY datum ${alle ? 'DESC' : ''}, begin`, ...(alle ? [] : [vandaag]), ...filter[1]);
+    const host = req.headers.host || 'localhost';
+    const feedUrl = `${SECURE ? 'https' : 'http'}://${host}/agenda/${agendaToken()}.ics`;
+    return pagina('Agenda', v.agendaLijst(ctx, afspraken, { alle, feedUrl, webcalUrl: feedUrl.replace(/^https?:/, 'webcal:'), vandaag }));
+  }
+  if (pad === '/intern/agenda/nieuw' && methode === 'GET') return pagina('Nieuwe afspraak', v.afspraakForm(ctx, null));
+  if (pad === '/intern/agenda/nieuwe-link' && methode === 'POST') {
+    run('DELETE FROM instellingen WHERE sleutel = ?', 'agenda_token');
+    return naar(res, '/intern/agenda');
+  }
+  if (pad === '/intern/agenda' && methode === 'POST') {
+    const f = await leesBody(req);
+    const r = agenda.leesAfspraak(f, schoon);
+    if (r.fout) return stuur(res, 400, v.app(ctx, 'Nieuwe afspraak', v.afspraakForm(ctx, { ...f }, r.fout)));
+    const nu = Date.now(), w = r.waarden;
+    run('INSERT INTO afspraken (uid,titel,datum,begin,eind,locatie,notities,bedrijf,user_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      crypto.randomUUID(), w.titel, w.datum, w.begin, w.eind, w.locatie, w.notities, kies(f.bedrijf, BEDRIJVEN, 'Intivo'), user.id, nu, nu);
+    return naar(res, '/intern/agenda');
+  }
+  if ((m = pad.match(/^\/intern\/agenda\/(\d+)\/(bewerken|verwijder)$/))) {
+    const id = Number(m[1]);
+    const a = q1('SELECT * FROM afspraken WHERE id = ?', id);
+    if (!a) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze afspraak bestaat niet (meer).</p>'));
+    if (methode === 'GET' && m[2] === 'bewerken') return pagina('Afspraak bewerken', v.afspraakForm(ctx, a));
+    if (methode === 'POST') {
+      if (m[2] === 'verwijder') run('DELETE FROM afspraken WHERE id = ?', id);
+      else {
+        const f = await leesBody(req);
+        const r = agenda.leesAfspraak(f, schoon);
+        if (r.fout) return stuur(res, 400, v.app(ctx, 'Afspraak bewerken', v.afspraakForm(ctx, { ...a, ...f, id }, r.fout)));
+        const w = r.waarden;
+        run('UPDATE afspraken SET titel=?, datum=?, begin=?, eind=?, locatie=?, notities=?, bedrijf=?, gewijzigd=? WHERE id=?',
+          w.titel, w.datum, w.begin, w.eind, w.locatie, w.notities, kies(f.bedrijf, BEDRIJVEN, a.bedrijf), Date.now(), id);
+      }
+      return naar(res, '/intern/agenda');
+    }
   }
 
   // Aanvragen via de website
@@ -251,6 +310,9 @@ const server = http.createServer(async (req, res) => {
     const pad = url.pathname;
 
     if (pad === '/api/aanvraag') return await aanvraag(req, res);
+
+    let ag;
+    if ((ag = pad.match(/^\/agenda\/([a-f0-9]{48})\.ics$/)) && (req.method === 'GET' || req.method === 'HEAD')) return agendaFeed(req, res, ag[1]);
 
     if (req.method === 'POST') { // alleen verzoeken vanaf onze eigen pagina's
       const o = req.headers.origin;
