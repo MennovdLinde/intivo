@@ -91,3 +91,6 @@ Onder Werk, "Boekhouding": inkomsten en kosten per bedrijf met btw, per kwartaal
 
 ## Kosten snel toevoegen (Boekhouding)
 Bovenaan Boekhouding staat "Kosten toevoegen": bedrag incl. btw, waarvoor, datum, btw-tarief (standaard 21%) en een foto of pdf van de bon als bewijs. Opslaan maakt direct een boeking (categorie Overig, betaald, bedrijf volgens het bedrijfsvak). "Meer opties" opent het volledige formulier met leverancier, categorie, factuurnummer, project en een afwijkend btw-bedrag. Er wordt niets automatisch gelezen en er gaat niets naar een externe dienst. Een eerdere versie met automatisch bonnen lezen via een AI-dienst is bewust weggehaald.
+
+## Cijfertje bij het app-icoon
+Als het platform op het beginscherm staat (iPhone vanaf iOS 16.4, Android) krijgt het icoon een cijfer: het aantal punten bij "Wat vraagt aandacht" (hetzelfde getal als bij Vandaag in het menu). De pagina zet het cijfer bij elke keer openen en elke 2 minuten (`/intern/teller`); de service worker (`public/sw.js`) zet het bij elke pushmelding (de server stuurt per ontvanger `badge` mee, zie `badgeVoor` in `server.js`). Voorwaarden: de app is via Safari "Zet op beginscherm" toegevoegd nadat het manifest er stond, en op dat toestel zijn pushmeldingen aangezet onder Meldingen.

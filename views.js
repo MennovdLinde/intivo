@@ -348,6 +348,11 @@ function app(ctx, titel, inhoud) {
   id('meer').onclick = function () { b.classList.toggle('zij-open'); };
   id('zijschaduw').onclick = function () { b.classList.remove('zij-open'); };
   document.querySelector('.bv-mini').onclick = function (e) { e.preventDefault(); b.classList.remove('zij-in'); try { localStorage.setItem('zij-in', '0'); } catch (x) {} };
+  function badge(n) { if (!('setAppBadge' in navigator)) return; try { (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {}); } catch (e) {} }
+  badge(${Number(ctx.aandacht) || 0});
+  function ververs() { fetch('/intern/teller', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && typeof j.n === 'number') badge(j.n); }).catch(function () {}); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) ververs(); });
+  setInterval(function () { if (!document.hidden) ververs(); }, 120000);
   document.addEventListener('click', function (e) { var n = id('nieuw'); if (n && n.open && !n.contains(e.target)) n.open = false; });
 })();
 </script>
@@ -737,6 +742,7 @@ ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<di
     <button class="knop klein licht" type="button" id="pushuit" hidden>Zet ze hier uit</button>
     <form method="post" action="/intern/push/test" style="display:inline"><button class="knop klein licht" type="submit" id="pushtest" hidden>Stuur een testmelding</button></form>
   </div>
+  <p class="hulp">Op de iPhone: zet het platform op het beginscherm (Safari, Deel, "Zet op beginscherm"), open het via dat icoon, ga naar deze pagina en tik op "Zet pushmeldingen aan". Daarna krijg je ook een cijfertje bij het icoon. Werkt vanaf iOS 16.4. Zie je geen cijfertje, controleer dan bij Instellingen, Meldingen, Intivo of meldingen en "Badges" aanstaan.</p>
   <p class="hulp" style="margin-bottom:0">Apparaten met pushmeldingen voor jouw account: ${apparaten.length ? apparaten.map((a) => esc(a.apparaat)).join(', ') : 'nog geen'}.</p>
 </div>
 <script>

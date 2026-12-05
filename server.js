@@ -145,7 +145,7 @@ function agendaFeed(req, res, token) {
 const instelling = (k) => (q1('SELECT waarde FROM instellingen WHERE sleutel = ?', k) || {}).waarde || '';
 const zetInstelling = (k, w) => (w ? run('INSERT INTO instellingen (sleutel, waarde) VALUES (?, ?) ON CONFLICT(sleutel) DO UPDATE SET waarde = excluded.waarde', k, w) : run('DELETE FROM instellingen WHERE sleutel = ?', k));
 const meldAdres = (uid) => (instelling('meld_aan_' + uid) === '0' ? '' : instelling('meld_mail_' + uid));
-const push = require('./push').maak({ q, q1, run, instelling, zetInstelling });
+const push = require('./push').maak({ q, q1, run, instelling, zetInstelling, badgeVoor: (uid) => { const u = q1('SELECT id, naam FROM users WHERE id = ?', uid); return u ? aandacht(u).filter((x) => x.niveau !== 'laag').length : 0; } });
 const mailbox = require('./mailbox').maak({ push, instelling, zetInstelling });
 const mailViews = require('./mail-views');
 const mailLees = require('./mailbox').leesMultipart;
@@ -511,6 +511,7 @@ async function intern(req, res, url, user) {
     }
   }
 
+  if (pad === '/intern/teller' && methode === 'GET') return stuur(res, 200, JSON.stringify({ n: aandacht(user).filter((x) => x.niveau !== 'laag').length }), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   // Pushmeldingen op de telefoon of computer
   const PUSH_HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/;
   if (pad === '/intern/push/sleutel' && methode === 'GET') return stuur(res, 200, JSON.stringify({ pub: push.publiek() }), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });

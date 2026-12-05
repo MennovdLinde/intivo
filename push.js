@@ -39,7 +39,7 @@ function versleutel(abo, tekst, vast) {
   return Buffer.concat([kop, asPub, cipher]);
 }
 
-function maak({ q, q1, run, instelling, zetInstelling, onderwerp = 'mailto:info@intivo.nl' }) {
+function maak({ q, q1, run, instelling, zetInstelling, badgeVoor, onderwerp = 'mailto:info@intivo.nl' }) {
   function sleutels() {
     const priv = instelling('vapid_priv'), pub = instelling('vapid_pub');
     if (priv && pub) return { priv, pub };
@@ -47,8 +47,10 @@ function maak({ q, q1, run, instelling, zetInstelling, onderwerp = 'mailto:info@
     zetInstelling('vapid_priv', k.priv); zetInstelling('vapid_pub', k.pub);
     return k;
   }
-  async function stuurNaar(abo, lading) {
+  async function stuurNaar(abo, lading0) {
     const k = sleutels();
+    let lading = lading0;
+    try { if (badgeVoor) lading = { ...lading0, badge: badgeVoor(abo.user_id) }; } catch (e) { /* zonder getal op het icoon */ }
     try {
       const r = await fetch(abo.endpoint, {
         method: 'POST',
