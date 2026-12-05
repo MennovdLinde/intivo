@@ -534,7 +534,7 @@ function demo(ctx, sleutel, naam, bestand, bestaat) {
 }
 
 
-function meldingen(ctx, { mail, aan, smtp, test, opgeslagen, fout }) {
+function meldingen(ctx, { mail, aan, smtp, test, opgeslagen, fout, pushTest, apparaten = [] }) {
   const testTekst = { ok: 'Testmail verstuurd. Controleer je inbox (en de spam).', mislukt: 'Het versturen is mislukt. Kijk in de logboeken van de server (sudo journalctl -u intivo).', geenadres: 'Vul en bewaar eerst een e-mailadres.' }[test];
   return `<div class="kop"><h1>Meldingen</h1></div>
 ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<div class="paneel"><b>${esc(fout)}</b></div>` : ''}${testTekst ? `<div class="paneel"><b>${testTekst}</b></div>` : ''}
@@ -545,7 +545,54 @@ ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<di
   ${smtp ? '' : '<p class="hulp">Let op: het versturen van mail is op deze server nog niet ingesteld, dus er gaan nog geen mails uit.</p>'}
   <div><button class="knop" type="submit">Opslaan</button></div>
 </form>
-<form class="paneel" method="post" action="/intern/meldingen/test"><p style="margin-top:0">Eerst opslaan, dan hiermee kijken of het aankomt.</p><button class="knop klein licht" type="submit">Stuur een testmail</button></form>`;
+<form class="paneel" method="post" action="/intern/meldingen/test"><p style="margin-top:0">Eerst opslaan, dan hiermee kijken of het aankomt.</p><button class="knop klein licht" type="submit">Stuur een testmail</button></form>
+<div class="paneel" id="pushpaneel"><h2 style="margin-top:0">Pushmeldingen op dit apparaat</h2>
+  <p style="margin-top:0">Een melding op je telefoon of computer bij: een nieuwe aanvraag via de website, een nieuw idee, project of reactie van de ander, een nieuwe afspraak, een afspraak die over een half uur begint, en om 17:00 als je nog geen uren hebt geschreven.</p>
+  ${pushTest === 'test' ? '<p><b>Testmelding verstuurd. Komt hij niet aan? Kijk of meldingen voor je browser of de app aanstaan in de instellingen van je telefoon.</b></p>' : pushTest === 'geen' ? '<p><b>Dit account heeft nog geen apparaat met pushmeldingen.</b></p>' : ''}
+  <p id="pushstatus" class="hulp" style="margin-top:0"></p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <button class="knop klein" type="button" id="pushaan" hidden>Zet pushmeldingen aan op dit apparaat</button>
+    <button class="knop klein licht" type="button" id="pushuit" hidden>Zet ze hier uit</button>
+    <form method="post" action="/intern/push/test" style="display:inline"><button class="knop klein licht" type="submit" id="pushtest" hidden>Stuur een testmelding</button></form>
+  </div>
+  <p class="hulp" style="margin-bottom:0">Apparaten met pushmeldingen voor jouw account: ${apparaten.length ? apparaten.map((a) => esc(a.apparaat)).join(', ') : 'nog geen'}.</p>
+</div>
+<script>
+(function () {
+  var st = document.getElementById('pushstatus'), aan = document.getElementById('pushaan'), uit = document.getElementById('pushuit'), test = document.getElementById('pushtest');
+  var ios = /iphone|ipad/i.test(navigator.userAgent), standalone = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  function zeg(t) { st.textContent = t; }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.isSecureContext) {
+    zeg(ios && !standalone ? 'Op de iPhone werkt dit alleen als je het platform eerst op het beginscherm zet: tik in Safari op Deel en kies "Zet op beginscherm". Open het platform daarna via dat icoon en kom hier terug.' : 'Deze browser ondersteunt geen pushmeldingen.');
+    return;
+  }
+  function bytes(b64) { b64 = b64.replace(/-/g, '+').replace(/_/g, '/'); var r = atob(b64 + '==='.slice((b64.length + 3) % 4)), u = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) u[i] = r.charCodeAt(i); return u; }
+  var reg;
+  function toon(sub) {
+    aan.hidden = !!sub; uit.hidden = !sub; test.hidden = !sub;
+    zeg(sub ? 'Pushmeldingen staan aan op dit apparaat.' : (Notification.permission === 'denied' ? 'Meldingen zijn voor deze site geblokkeerd. Zet ze aan in de instellingen van je browser of telefoon.' : 'Pushmeldingen staan hier nog uit.'));
+  }
+  navigator.serviceWorker.register('/intern-sw.js', { scope: '/intern' }).then(function (r) { reg = r; return navigator.serviceWorker.ready; }).then(function () { return reg.pushManager.getSubscription(); }).then(toon).catch(function (e) { zeg('Het instellen is niet gelukt: ' + e.message); });
+  aan.addEventListener('click', function () {
+    aan.disabled = true;
+    Notification.requestPermission().then(function (p) {
+      if (p !== 'granted') { aan.disabled = false; return toon(null); }
+      return fetch('/intern/push/sleutel').then(function (r) { return r.json(); }).then(function (k) {
+        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(k.pub) });
+      }).then(function (sub) {
+        var j = sub.toJSON();
+        return fetch('/intern/push/abonneer', { method: 'POST', body: new URLSearchParams({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }) }).then(function (r) { if (!r.ok) throw new Error('de server weigerde het abonnement'); location.reload(); });
+      });
+    }).catch(function (e) { aan.disabled = false; zeg('Aanzetten is niet gelukt: ' + e.message); });
+  });
+  uit.addEventListener('click', function () {
+    reg.pushManager.getSubscription().then(function (sub) {
+      if (!sub) return toon(null);
+      return fetch('/intern/push/stop', { method: 'POST', body: new URLSearchParams({ endpoint: sub.endpoint }) }).then(function () { return sub.unsubscribe(); }).then(function () { location.reload(); });
+    });
+  });
+})();
+</script>`;
 }
 
 module.exports = { urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };

@@ -112,6 +112,7 @@ async function aanvraag(req, res) {
   lijst.push(nu); aanvraagPogingen.set(ip, lijst);
   const id = run('INSERT INTO aanvragen (bedrijf,naam,mail,tel,bericht,aangemaakt) VALUES (?,?,?,?,?,?)', bedrijf, naam, email, tel, bericht, nu).lastInsertRowid;
   json(res, 200, { ok: true }, cors); // bewaard: de bezoeker hoeft niet op de mail te wachten
+  push.naarIedereen({ titel: 'Nieuwe aanvraag via de website', tekst: bedrijf + ' · ' + naam, url: '/intern/aanvragen', tag: 'aanvraag-' + id }).catch(pushFout);
 
   const tekst = ['Nieuwe aanvraag via intivo.nl', '', `Bedrijfsnaam: ${bedrijf}`, `Contactpersoon: ${naam}`, `E-mailadres: ${email}`, `Telefoonnummer: ${tel || '-'}`, '', 'Bericht:', bericht || '-', '', 'Deze aanvraag staat ook in het interne platform onder Aanvragen.'].join('\n');
   if (!mail.ingesteld()) { run("UPDATE aanvragen SET mail_status = 'niet ingesteld' WHERE id = ?", id); return; }
@@ -139,7 +140,10 @@ function agendaFeed(req, res, token) {
 const instelling = (k) => (q1('SELECT waarde FROM instellingen WHERE sleutel = ?', k) || {}).waarde || '';
 const zetInstelling = (k, w) => (w ? run('INSERT INTO instellingen (sleutel, waarde) VALUES (?, ?) ON CONFLICT(sleutel) DO UPDATE SET waarde = excluded.waarde', k, w) : run('DELETE FROM instellingen WHERE sleutel = ?', k));
 const meldAdres = (uid) => (instelling('meld_aan_' + uid) === '0' ? '' : instelling('meld_mail_' + uid));
+const push = require('./push').maak({ q, q1, run, instelling, zetInstelling });
+const pushFout = (e) => console.error('Push mislukt:', e.message);
 function meld(van, req, onderwerp, regels, pad) {
+  push.naarAnderen(van.id, { titel: 'Intivo', tekst: onderwerp, url: pad, tag: pad }).catch(pushFout);
   if (!mail.ingesteld()) return;
   const basis = `${SECURE ? 'https' : 'http'}://${req.headers.host || 'localhost'}`;
   const tekst = [...regels, '', 'Bekijk het in het platform:', basis + pad, '', 'Meldingen aan of uit zetten kan onder Meldingen, rechtsboven in het platform.'].join('\n');
@@ -233,6 +237,7 @@ async function intern(req, res, url, user) {
     const nu = Date.now(), w = r.waarden;
     run('INSERT INTO afspraken (uid,titel,datum,begin,eind,locatie,notities,bedrijf,user_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       crypto.randomUUID(), w.titel, w.datum, w.begin, w.eind, w.locatie, w.notities, kies(f.bedrijf, BEDRIJVEN, 'Intivo'), user.id, nu, nu);
+    push.naarAnderen(user.id, { titel: 'Nieuwe afspraak van ' + user.naam, tekst: `${w.titel} · ${w.datum}${w.begin ? ' ' + w.begin : ''}`, url: '/intern/agenda' }).catch(pushFout);
     return naar(res, '/intern/agenda');
   }
   if ((m = pad.match(/^\/intern\/agenda\/(\d+)\/(bewerken|verwijder)$/))) {
@@ -306,9 +311,31 @@ async function intern(req, res, url, user) {
     }
   }
 
+  // Pushmeldingen op de telefoon of computer
+  const PUSH_HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/;
+  if (pad === '/intern/push/sleutel' && methode === 'GET') return stuur(res, 200, JSON.stringify({ pub: push.publiek() }), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  if (pad === '/intern/push/abonneer' && methode === 'POST') {
+    const f = await leesBody(req);
+    let ep; try { ep = new URL(f.endpoint); } catch { ep = null; }
+    if (!ep || ep.protocol !== 'https:' || !PUSH_HOSTS.test(ep.hostname) || String(f.endpoint).length > 1000 || Buffer.from(String(f.p256dh), 'base64url').length !== 65 || Buffer.from(String(f.auth), 'base64url').length !== 16) return stuur(res, 400, 'Ongeldig abonnement');
+    const apparaat = /iPhone|iPad/.test(req.headers['user-agent'] || '') ? 'iPhone of iPad' : /Android/.test(req.headers['user-agent'] || '') ? 'Android' : /Mac/.test(req.headers['user-agent'] || '') ? 'Mac' : 'Computer';
+    run('INSERT INTO push_abonnementen (user_id,endpoint,p256dh,auth,apparaat,aangemaakt) VALUES (?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth', user.id, ep.href, f.p256dh, f.auth, apparaat, Date.now());
+    return stuur(res, 200, 'ok', { 'Content-Type': 'text/plain' });
+  }
+  if (pad === '/intern/push/stop' && methode === 'POST') {
+    const f = await leesBody(req);
+    run('DELETE FROM push_abonnementen WHERE endpoint = ? AND user_id = ?', String(f.endpoint || ''), user.id);
+    return stuur(res, 200, 'ok', { 'Content-Type': 'text/plain' });
+  }
+  if (pad === '/intern/push/test' && methode === 'POST') {
+    const n = q1('SELECT COUNT(*) AS n FROM push_abonnementen WHERE user_id = ?', user.id).n;
+    if (n) await push.naarGebruikers([user.id], { titel: 'Testmelding', tekst: 'Pushmeldingen werken op dit apparaat.', url: '/intern/meldingen', tag: 'test' });
+    return naar(res, '/intern/meldingen?push=' + (n ? 'test' : 'geen'));
+  }
+
   // Meldingen: eigen e-mailadres en testmail
   if (pad === '/intern/meldingen' && methode === 'GET') {
-    return pagina('Meldingen', v.meldingen(ctx, { mail: instelling('meld_mail_' + user.id), aan: instelling('meld_aan_' + user.id) !== '0', smtp: mail.ingesteld(), test: url.searchParams.get('test'), opgeslagen: url.searchParams.get('ok') === '1' }));
+    return pagina('Meldingen', v.meldingen(ctx, { mail: instelling('meld_mail_' + user.id), aan: instelling('meld_aan_' + user.id) !== '0', smtp: mail.ingesteld(), test: url.searchParams.get('test'), pushTest: url.searchParams.get('push'), apparaten: q('SELECT apparaat, aangemaakt FROM push_abonnementen WHERE user_id = ?', user.id), opgeslagen: url.searchParams.get('ok') === '1' }));
   }
   if (pad === '/intern/meldingen' && methode === 'POST') {
     const f = await leesBody(req);
@@ -467,6 +494,10 @@ const server = http.createServer(async (req, res) => {
       if (o && new URL(o).host !== req.headers.host) return stuur(res, 403, 'Niet toegestaan');
     }
 
+    if (pad === '/intern-sw.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Service-Worker-Allowed': '/intern', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(fs.readFileSync(path.join(PUBLIC, 'sw.js')));
+    }
     if (pad.startsWith('/public/')) {
       const bestand = path.join(PUBLIC, path.normalize(pad.slice(8)).replace(/^(\.\.[/\\])+/, ''));
       if (!bestand.startsWith(PUBLIC) || !fs.existsSync(bestand) || !fs.statSync(bestand).isFile()) return stuur(res, 404, 'Niet gevonden');
@@ -513,6 +544,26 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Elke minuut: herinneringen per push (afspraak over minder dan 30 minuten, en uren schrijven om 17:00)
+function tik() {
+  try {
+    const nu = new Date(new Date().toLocaleString('en-US', { timeZone: agenda.ZONE }));
+    const vandaag = agenda.vandaag(), min = nu.getHours() * 60 + nu.getMinutes();
+    run("DELETE FROM instellingen WHERE sleutel LIKE 'gepusht_%' AND sleutel NOT LIKE ?", '%' + vandaag + '%');
+    for (const a of q("SELECT * FROM afspraken WHERE datum = ? AND begin != ''", vandaag)) {
+      const [h, m] = a.begin.split(':').map(Number), d = h * 60 + m - min, k = `gepusht_afspraak_${a.id}_${a.begin}_${vandaag}`;
+      if (d > 0 && d <= 30 && !instelling(k)) { zetInstelling(k, '1'); push.naarIedereen({ titel: `Over ${d} ${d === 1 ? 'minuut' : 'minuten'}: ${a.titel}`, tekst: a.locatie || a.bedrijf, url: `/intern/agenda/${a.id}/bewerken`, tag: 'afspraak-' + a.id }).catch(pushFout); }
+    }
+    if (nu.getDay() >= 1 && nu.getDay() <= 5 && min >= 17 * 60 && min < 17 * 60 + 30) {
+      for (const u of q('SELECT id FROM users')) {
+        const k = `gepusht_uren_${u.id}_${vandaag}`;
+        if (!instelling(k) && !q1('SELECT 1 AS x FROM uren WHERE user_id = ? AND datum = ?', u.id, vandaag)) { zetInstelling(k, '1'); push.naarGebruikers([u.id], { titel: 'Uren schrijven', tekst: 'Je hebt vandaag nog geen uren geschreven.', url: '/intern/uren', tag: 'uren' }).catch(pushFout); }
+      }
+    }
+  } catch (e) { console.error('Herinneringen mislukt:', e.message); }
+}
+
 server.listen(PORT, HOST, () => {
+  setInterval(tik, 60 * 1000).unref();
   console.log(`Intivo draait op http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  (intern: /intern)`);
 });
