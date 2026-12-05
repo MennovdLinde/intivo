@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { db, init, controleerWachtwoord, zetWachtwoord } = require('./db');
 const v = require('./views');
+const taalEn = require('./taal-en');
 const mail = require('./mail');
 const agenda = require('./agenda');
 
@@ -383,6 +384,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(bestand)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
       return res.end(fs.readFileSync(bestand));
     }
+    if (pad === '/en' || pad === '/en/') return stuur(res, 200, taalEn.vertaal(v.website()));
     if (pad === '/') {
       if ((req.headers.host || '').startsWith('intern.')) return naar(res, '/intern'); // intern.intivo.nl = alleen het platform
       return stuur(res, 200, v.website());

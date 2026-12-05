@@ -55,3 +55,7 @@ Onder Meldingen (rechtsboven in het platform) vult ieder zijn eigen e-mailadres 
 
 ## Notities
 Zie `../00 Start hier (voor de nieuwe sessie).md` voor de stand, de open punten en de afspraken.
+
+## Engelse versie
+- Website: `taal-en.js` vertaalt de uitvoer van `views.website()`. `node bouw-statisch.js` maakt `index.html` (NL) en `en/index.html` (EN); op de server staat `/en`. Nieuwe tekst op de NL-pagina? Voeg de vertaling toe in `taal-en.js` (anders blijft die regel Nederlands).
+- Skill matrix demo: NL/EN-knop rechts naast de tabbladen (onthoudt de keuze). Bestand: `data/demo/skillmatrix.html` (alleen op de server, niet in git).

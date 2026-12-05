@@ -387,3 +387,8 @@ body.sm main.wrap { max-width: 1180px; padding-top: 14px; padding-bottom: 20px; 
 .demo-kop { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13.5px; color: var(--zacht); margin: 0 4px 10px; }
 .demo-frame { display: block; width: 100%; height: calc(100vh - 150px); min-height: 560px; border: 1px solid rgba(10,30,90,.12); border-radius: 22px; background: #f4f6fb; box-shadow: var(--schaduw); }
 @media (max-width: 700px) { .schakel { justify-content: space-between; flex-wrap: wrap; } .schakel a { padding: 5px 8px; font-size: 13px; white-space: nowrap; } .demo-frame { height: calc(100vh - 230px); border-radius: 16px; } }
+
+/* Taalkeuze (NL/EN) in de navigatie */
+.nav .taal{font-weight:600;font-size:.85rem;letter-spacing:.04em;padding:.35rem .6rem;border:1px solid rgba(255,255,255,.35);border-radius:999px;color:#fff;text-decoration:none}
+.nav .taal:hover{background:rgba(255,255,255,.12)}
+@media (max-width: 720px) { .nav .links > a.taal:not(.knop) { display: inline-block; padding: 6px 10px; } }
