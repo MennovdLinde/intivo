@@ -19,7 +19,13 @@ init();
 const PORT = Number(process.env.PORT) || 3100;
 const HOST = process.env.HOST || '127.0.0.1';
 const PUBLIC = path.join(__dirname, 'public');
-const DEMO_SKILLMATRIX = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'demo', 'skillmatrix.html'); // niet in git: staat alleen in de datamap
+// Demo's die alleen na inloggen te zien zijn. De bestanden staan in de datamap (niet in git) en worden op de server gezet.
+const DEMODIR = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'demo');
+const DEMOS = {
+  skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}' },
+  workforce: { naam: 'Workforce', bestand: 'workforce.html', css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
+};
+const DEMO_PAD = /^\/intern\/(skillmatrix|workforce)/;
 const TYPES = { '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const BEDRIJVEN = ['Intivo', 'Wijntje'];
 const FASEN = ['Nieuw', 'Uitwerken', 'Valideren', 'Gestart', 'Geparkeerd'];
@@ -155,7 +161,7 @@ async function intern(req, res, url, user) {
 
   if (pad === '/intern/bedrijf' && methode === 'GET') {
     const b = url.searchParams.get('b');
-    const terug = (req.headers.referer && new URL(req.headers.referer).pathname.startsWith('/intern') && !new URL(req.headers.referer).pathname.startsWith('/intern/skillmatrix')) ? new URL(req.headers.referer).pathname : '/intern';
+    const terug = (req.headers.referer && new URL(req.headers.referer).pathname.startsWith('/intern') && !DEMO_PAD.test(new URL(req.headers.referer).pathname)) ? new URL(req.headers.referer).pathname : '/intern';
     return naar(res, terug, { 'Set-Cookie': `bedrijf=${encodeURIComponent(BEDRIJVEN.includes(b) ? b : 'Alles')}; SameSite=Strict; Path=/; Max-Age=31536000${SECURE ? '; Secure' : ''}` });
   }
 
@@ -231,15 +237,14 @@ async function intern(req, res, url, user) {
     } catch (e) { console.error('Testmail mislukt:', e.message); return naar(res, '/intern/meldingen?test=mislukt'); }
   }
 
-  // Skill matrix (demo): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
-  if (pad === '/intern/skillmatrix' && methode === 'GET') {
-    ctx.modus = 'skillmatrix';
-    return pagina('Skill matrix', v.skillmatrix(ctx, fs.existsSync(DEMO_SKILLMATRIX)));
-  }
-  if (pad === '/intern/skillmatrix/demo' && methode === 'GET') {
-    if (!fs.existsSync(DEMO_SKILLMATRIX)) return stuur(res, 404, 'De demo staat niet op deze server.');
-    let html = fs.readFileSync(DEMO_SKILLMATRIX, 'utf8');
-    if (url.searchParams.get('ingebed') === '1') html = html.replace('</head>', '<style>header,.banner,footer{display:none!important}.shell{padding-top:0}</style></head>');
+  // Demo's (skill matrix, workforce): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
+  const dm = pad.match(/^\/intern\/(skillmatrix|workforce)(\/demo)?$/);
+  if (dm && methode === 'GET') {
+    const demo = DEMOS[dm[1]], bestand = path.join(DEMODIR, demo.bestand);
+    if (!dm[2]) { ctx.modus = dm[1]; return pagina(demo.naam, v.demo(ctx, dm[1], demo.naam, demo.bestand, fs.existsSync(bestand))); }
+    if (!fs.existsSync(bestand)) return stuur(res, 404, 'De demo staat niet op deze server.');
+    let html = fs.readFileSync(bestand, 'utf8');
+    if (url.searchParams.get('ingebed') === '1') html = html.replace('</head>', `<style>${demo.css}</style></head>`);
     return stuur(res, 200, html, { 'X-Frame-Options': 'SAMEORIGIN', 'Cache-Control': 'no-cache' });
   }
 

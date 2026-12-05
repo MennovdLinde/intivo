@@ -291,10 +291,10 @@ function inlog(fout) {
 }
 
 function app(ctx, titel, inhoud) {
-  const sm = ctx.modus === 'skillmatrix'; // alleen de skill matrix tonen: geen menu met ideeën, projecten enzovoort
+  const sm = Boolean(ctx.modus); // in een demo alleen de demo tonen: geen menu met ideeën, projecten enzovoort
   const nav = sm ? '' : [['/intern', 'Overzicht'], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten'], ['/intern/agenda', 'Agenda']]
     .map(([h, t]) => `<a href="${h}" class="${ctx.pad === h || (h !== '/intern' && ctx.pad.startsWith(h)) ? 'actief' : ''}">${t}</a>`).join('');
-  const schakel = ['Alles', ...ctx.BEDRIJVEN].map((b) => `<a href="/intern/bedrijf?b=${b}" class="${!sm && ctx.bedrijf === b ? 'actief' : ''}">${b}</a>`).join('') + `<a href="/intern/skillmatrix" class="${sm ? 'actief' : ''}">Skill matrix</a>`;
+  const schakel = ['Alles', ...ctx.BEDRIJVEN].map((b) => `<a href="/intern/bedrijf?b=${b}" class="${!sm && ctx.bedrijf === b ? 'actief' : ''}">${b}</a>`).join('') + `<a href="/intern/skillmatrix" class="${ctx.modus === 'skillmatrix' ? 'actief' : ''}">Skill matrix</a><a href="/intern/workforce" class="${ctx.modus === 'workforce' ? 'actief' : ''}">Workforce</a>`;
   return kop(titel + ' – Intivo intern') + `<body class="app${sm ? ' sm' : ''}">
 <div class="balk"><div class="wrap"><img src="/public/woordmerk-donker.png" alt="Intivo">${nav ? `<nav>${nav}</nav>` : ''}
 <div class="schakel">${schakel}</div>
@@ -476,10 +476,10 @@ ${a ? `<div class="paneel"><form method="post" action="/intern/agenda/${a.id}/ve
 }
 
 
-function skillmatrix(ctx, bestaat) {
-  if (!bestaat) return '<div class="paneel"><h2>Skill matrix</h2><p>De demo staat nog niet op deze server. Zet <code>data/demo/skillmatrix.html</code> op de server.</p></div>';
-  return `<div class="demo-kop"><span>Skill matrix · voorbeeld met verzonnen gegevens</span><a href="/intern/skillmatrix/demo" target="_blank" rel="noopener">Op volledig scherm openen</a></div>
-<iframe class="demo-frame" src="/intern/skillmatrix/demo?ingebed=1" title="Skill matrix demo"></iframe>`;
+function demo(ctx, sleutel, naam, bestand, bestaat) {
+  if (!bestaat) return `<div class="paneel"><h2>${esc(naam)}</h2><p>De demo staat nog niet op deze server. Zet <code>data/demo/${esc(bestand)}</code> op de server.</p></div>`;
+  return `<div class="demo-kop"><span>${esc(naam)} · voorbeeld met verzonnen gegevens</span><a href="/intern/${sleutel}/demo" target="_blank" rel="noopener">Op volledig scherm openen</a></div>
+<iframe class="demo-frame" src="/intern/${sleutel}/demo?ingebed=1" title="${esc(naam)} demo"></iframe>`;
 }
 
 
@@ -497,4 +497,4 @@ ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<di
 <form class="paneel" method="post" action="/intern/meldingen/test"><p style="margin-top:0">Eerst opslaan, dan hiermee kijken of het aankomt.</p><button class="knop klein licht" type="submit">Stuur een testmail</button></form>`;
 }
 
-module.exports = { meldingen, skillmatrix, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+module.exports = { meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };

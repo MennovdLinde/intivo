@@ -381,3 +381,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 .tl-vak b.booking, .tl-legenda i.booking { background: #2f54eb; }
 .tl-vak b.eigen, .tl-legenda i.eigen { background: rgba(255,255,255,.22); }
 @media (max-width: 560px) { .branche-tabs button { padding: 8px 13px; font-size: 13.5px; } .hb { grid-template-columns: 78px 1fr 40px; } }
+
+/* ---------- Demo's in het platform (skill matrix, workforce) ---------- */
+body.sm main.wrap { max-width: 1180px; padding-top: 14px; padding-bottom: 20px; }
+.demo-kop { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13.5px; color: var(--zacht); margin: 0 4px 10px; }
+.demo-frame { display: block; width: 100%; height: calc(100vh - 150px); min-height: 560px; border: 1px solid rgba(10,30,90,.12); border-radius: 22px; background: #f4f6fb; box-shadow: var(--schaduw); }
+@media (max-width: 700px) { .schakel { justify-content: space-between; flex-wrap: wrap; } .schakel a { padding: 5px 8px; font-size: 13px; white-space: nowrap; } .demo-frame { height: calc(100vh - 230px); border-radius: 16px; } }

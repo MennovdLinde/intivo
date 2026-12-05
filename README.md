@@ -41,13 +41,13 @@ Wachtwoorden met scrypt, sessiecookie HttpOnly/SameSite=Strict/Secure, HSTS, gee
 ## Agenda
 Onder Agenda in het platform staan de gedeelde afspraken (Intivo en Wijntje). Abonneren kan met de geheime link `https://intern.intivo.nl/agenda/<token>.ics` (staat op de agendapagina; geen inlog nodig, de token is het geheim). Werkt in Google Agenda (Via URL) en Apple Agenda (webcal). Alleen van het platform naar de agenda, niet terug. "Nieuwe link maken" vervangt de token. Tijden zijn Europe/Amsterdam. Wijziging aan de server: nieuwe tabellen `afspraken` en `instellingen` (worden vanzelf aangemaakt), dus `update.sh` is nodig.
 
-## Skill matrix (demo)
-Vierde keuze in de schakelaar bovenaan (Alles, Intivo, Wijntje, Skill matrix). Dan zie je alleen de demo: geen menu met ideeën, projecten en agenda. De demo staat bewust **niet in git** (de repo is openbaar via GitHub Pages) maar in `data/demo/skillmatrix.html` en wordt alleen na inloggen getoond. Bron: `Skill matrix (Intersnack)/03 Demo/Skill matrix zondag (zoeken en plannen).html`.
-Op de server zetten of bijwerken (eenmalig, en na een nieuwe versie van de demo):
+## Demo's in het platform (skill matrix, workforce)
+Vijfde en zesde keuze in de schakelaar bovenaan (Alles, Intivo, Wijntje, Skill matrix, Workforce). Dan zie je alleen de demo: geen menu met ideeën, projecten en agenda. De demo's staan bewust **niet in git** (de repo is openbaar via GitHub Pages) maar in `data/demo/` en worden alleen na inloggen getoond. Bronnen: `Skill matrix (Intersnack)/03 Demo/Skill matrix zondag (zoeken en plannen).html` wordt `data/demo/skillmatrix.html`, en `Intivo/7 Demo Flexstand/Workforce management demo.html` wordt `data/demo/workforce.html`. Nieuwe demo toevoegen: bestand in `data/demo/`, een regel in `DEMOS` in `server.js` en een link in de schakelaar in `views.js`.
+Op de server zetten of bijwerken (eenmalig, en na een nieuwe versie van een demo):
 ```
 ssh kamlinde@149.210.154.237 "sudo mkdir -p /opt/intivo/data/demo && sudo chown intivo:intivo /opt/intivo/data/demo"
-scp "<pad naar de demo>.html" kamlinde@149.210.154.237:/tmp/skillmatrix.html
-ssh kamlinde@149.210.154.237 "sudo install -o intivo -g intivo -m 640 /tmp/skillmatrix.html /opt/intivo/data/demo/skillmatrix.html && rm /tmp/skillmatrix.html"
+scp "<pad naar de demo>.html" kamlinde@149.210.154.237:/tmp/demo.html
+ssh kamlinde@149.210.154.237 "sudo install -o intivo -g intivo -m 640 /tmp/demo.html /opt/intivo/data/demo/<skillmatrix of workforce>.html && rm /tmp/demo.html"
 ```
 
 ## Meldingen per mail
