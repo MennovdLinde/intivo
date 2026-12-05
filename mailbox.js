@@ -5,6 +5,10 @@ const mime = require('./mime');
 const mail = require('./mail');
 
 const PER_PAGINA = 25;
+// Standaardtekst onder elke verstuurde mail (op verzoek van C.J., 5 december)
+const DISCLAIMER = 'This e-mail and any attachment is for authorised use by the intended recipient(s) only. It may contain proprietary material, confidential information and/or be subject to legal privilege. It should not be copied, disclosed to, retained or used by, any other party. If you are not an intended recipient then please promptly delete this e-mail and any attachment and all copies and inform the sender. Thank you.';
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const metDisclaimerHtml = (tekst) => `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;white-space:pre-wrap">${esc(tekst).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1">$1</a>')}</div><p style="font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.4;color:#8a8f9c;margin:28px 0 0 0">${esc(DISCLAIMER)}</p>`;
 const NAMEN = { Menno: 'Menno van de Linde', 'C.J.': 'C.J. Kam' };
 const adresRe = /^[^\s<>@,;"]+@[^\s<>@,;"]+\.[^\s<>@,;"]+$/;
 const kopSectie = (o) => Object.entries(o.delen).find(([k]) => k.startsWith('BODY[HEADER'));
@@ -126,7 +130,8 @@ function maak({ push, instelling, zetInstelling }) {
     if ([...naar, ...kopie].some((a) => !adresRe.test(a.adres)) || naar.length + kopie.length > 20) throw new Error('Een e-mailadres lijkt niet te kloppen (of er zijn meer dan 20 ontvangers).');
     if (!String(onderwerp || '').trim() && !String(tekst || '').trim()) throw new Error('Schrijf een onderwerp of een bericht.');
     const afzender = { naam: `${NAMEN[gebruiker] || gebruiker} (Intivo)`, adres: process.env.SMTP_USER };
-    const raw = mime.maakBericht({ van: afzender, aan: naar, cc: kopie, onderwerp: String(onderwerp || '').slice(0, 300), tekst: String(tekst || ''), bijlagen, inReplyTo, references });
+    const tekstBericht = String(tekst || '');
+    const raw = mime.maakBericht({ van: afzender, aan: naar, cc: kopie, onderwerp: String(onderwerp || '').slice(0, 300), tekst: tekstBericht + '\n\n-- \n' + DISCLAIMER, html: metDisclaimerHtml(tekstBericht), bijlagen, inReplyTo, references });
     await mail.verstuurRuw(raw, [...naar, ...kopie].map((a) => a.adres));
     verstuurd.push(nu);
     // kopie in Verzonden en markeren als beantwoord (mislukt dit, dan is de mail wel verstuurd)
@@ -197,4 +202,4 @@ async function leesMultipart(req, max = 16e6) {
   return { velden, bestanden };
 }
 
-module.exports = { maak, leesMultipart, rollen, NAMEN };
+module.exports = { maak, leesMultipart, rollen, NAMEN, DISCLAIMER };

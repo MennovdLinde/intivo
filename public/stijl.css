@@ -500,3 +500,13 @@ body.zijbalk.sm .demo-frame, body.zijbalk.sm .fb { height: calc(100vh - 90px); }
   .onder .teller { position: absolute; top: 0; left: 55%; margin: 0; min-width: 18px; padding: 0 4px; font-size: 11px; line-height: 18px; }
   body.zijbalk.sm .demo-frame { height: calc(100vh - 170px); }
 }
+
+/* Uren per week invullen */
+.weekvul{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:rgba(4,19,142,.05);border-radius:14px;padding:10px 12px;margin-bottom:14px;font-size:14px}.weekvul input,.weekvul select{font:inherit;padding:7px 9px;border:1px solid rgba(10,30,90,.2);border-radius:10px;background:#fff}
+.weekkop,.weekrij{display:grid;grid-template-columns:140px 110px minmax(0,1fr) minmax(0,1.4fr);gap:10px;align-items:center}
+.weekkop{font-size:12.5px;font-weight:700;color:var(--zacht);margin:0 0 4px}
+.weekrij{padding:7px 0;border-bottom:1px solid rgba(10,30,90,.08)}.weekrij.weekend{opacity:.75}.weekrij input,.weekrij select{width:100%;font:inherit;padding:8px 10px;border:1px solid rgba(10,30,90,.2);border-radius:10px;background:#fff}
+.weekrij .wd small{display:block;color:var(--zacht)}.weekrij .al{grid-column:1/-1;font-size:13px;color:var(--zacht)}
+.weektot{margin:14px 0 4px;font-weight:700;color:var(--navy)}.weekdoel{margin-top:10px}.weekdoel label{display:block;font-size:13px;font-weight:700;margin-bottom:4px}.weekdoel small{display:block;color:var(--zacht);margin-top:4px}
+.doelbalk{height:10px;background:rgba(10,30,90,.1);border-radius:999px;overflow:hidden;margin:0 0 14px}.doelbalk i{display:block;height:100%;background:var(--blauw)}
+@media (max-width:760px){.weekkop{display:none}.weekrij{grid-template-columns:90px 1fr}.weekrij .wd{grid-row:span 1}.weekrij>div:nth-child(3),.weekrij>div:nth-child(4){grid-column:1/-1}}

@@ -149,16 +149,21 @@ const schoon = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').trim();
 const kopCodering = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
 const adresKop = (a) => (a.naam ? `${/^[\x20-\x7e]*$/.test(a.naam) && !/[",<>()@]/.test(a.naam) ? a.naam : kopCodering(a.naam)} <${a.adres}>` : `<${a.adres}>`);
 const b64Regels = (buf) => buf.toString('base64').replace(/(.{76})/g, '$1\r\n');
-function maakBericht({ van, aan, cc = [], onderwerp, tekst, bijlagen = [], inReplyTo, references, domein = 'intivo.nl' }) {
+function maakBericht({ van, aan, cc = [], onderwerp, tekst, html, bijlagen = [], inReplyTo, references, domein = 'intivo.nl' }) {
   const kop = [
     `From: ${adresKop(van)}`, `To: ${aan.map(adresKop).join(', ')}`, ...(cc.length ? [`Cc: ${cc.map(adresKop).join(', ')}`] : []),
     `Subject: ${kopCodering(schoon(onderwerp))}`, `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`, `Message-ID: <${crypto.randomUUID()}@${domein}>`,
     ...(inReplyTo ? [`In-Reply-To: ${schoon(inReplyTo)}`] : []), ...(references ? [`References: ${schoon(references)}`] : []), 'MIME-Version: 1.0',
   ];
   const tekstDeel = `Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64Regels(Buffer.from(String(tekst).replace(/\r?\n/g, '\r\n'), 'utf8'))}\r\n`;
-  if (!bijlagen.length) return Buffer.from(kop.join('\r\n') + '\r\n' + tekstDeel, 'latin1');
+  let hoofd = tekstDeel; // het berichtdeel: alleen tekst, of tekst en html naast elkaar
+  if (html) {
+    const ga = '=_alt_' + crypto.randomBytes(12).toString('hex');
+    hoofd = `Content-Type: multipart/alternative; boundary="${ga}"\r\n\r\n--${ga}\r\n${tekstDeel}--${ga}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64Regels(Buffer.from(String(html), 'utf8'))}\r\n--${ga}--\r\n`;
+  }
+  if (!bijlagen.length) return Buffer.from(kop.join('\r\n') + '\r\n' + hoofd, 'latin1');
   const g = '=_intivo_' + crypto.randomBytes(12).toString('hex');
-  let uit = kop.join('\r\n') + `\r\nContent-Type: multipart/mixed; boundary="${g}"\r\n\r\n--${g}\r\n${tekstDeel}`;
+  let uit = kop.join('\r\n') + `\r\nContent-Type: multipart/mixed; boundary="${g}"\r\n\r\n--${g}\r\n${hoofd}`;
   for (const b of bijlagen) {
     const naam = schoon(b.naam).replace(/"/g, '') || 'bijlage';
     uit += `--${g}\r\nContent-Type: ${schoon(b.type || 'application/octet-stream')}; name="${kopCodering(naam)}"\r\nContent-Disposition: attachment; filename="${kopCodering(naam)}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64Regels(b.data)}\r\n`;

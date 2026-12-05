@@ -574,7 +574,41 @@ function urenForm(ctx, projecten, r, fout, datumStandaard) {
 </form>
 ${nieuw ? '' : `<div class="paneel"><form method="post" action="/intern/uren/${r.id}/verwijder" onsubmit="return confirm('Deze regel verwijderen?')"><button class="knop klein licht" type="submit">Regel verwijderen</button></form></div>`}`;
 }
-function urenOverzicht(ctx, { start, einde, rijen, projecten, maand, maandRijen, vandaag }) {
+function urenWeek(ctx, { start, dagen, projecten, doel, bestaandMin, fout, vandaag }) {
+  const namen = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'];
+  const kort = (d) => new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+  const rijen = dagen.map((d, i) => `<div class="weekrij ${i >= 5 ? 'weekend' : ''}"><div class="wd"><b>${namen[i]}</b><small>${kort(d.datum)}${d.datum === vandaag ? ' · vandaag' : ''}</small></div>
+    <div><input type="text" name="u${i}" inputmode="decimal" placeholder="0:00" value="${esc(d.voor ? U.tijd(d.voor.minuten) : '')}" aria-label="Uren op ${namen[i]}"></div>
+    <div><select name="p${i}" aria-label="Project op ${namen[i]}">${projectOpties(ctx, projecten, d.voor && d.voor.project_id)}</select></div>
+    <div><input type="text" name="o${i}" maxlength="500" placeholder="Wat heb je gedaan?" value="${esc(d.voor ? d.voor.omschrijving : '')}" aria-label="Omschrijving op ${namen[i]}"></div>
+    ${d.bestaand.length ? `<div class="al">Al geschreven: ${d.bestaand.map((x) => `${U.tijd(x.minuten)} ${esc(x.project || 'zonder project')}`).join(', ')}</div>` : ''}</div>`).join('');
+  const vorig = U.plusDagen(start, -7), volg = U.plusDagen(start, 7);
+  return `<div class="kop"><div><a class="back" href="/intern/uren?week=${start}" style="font-weight:700;text-decoration:none">‹ Terug naar Uren</a><h1 style="margin-top:6px">Hele week invullen</h1></div></div>
+${fout ? `<div class="paneel"><b>${esc(fout)}</b></div>` : ''}
+<form class="paneel" method="post" action="/intern/uren/week" id="weekform">
+  <input type="hidden" name="week" value="${start}">
+  <div class="weekbalk"><a href="/intern/uren/week?week=${vorig}">‹ Vorige week</a><h2 style="margin:0">Week van ${esc(kort(start))}</h2><a href="/intern/uren/week?week=${volg}">Volgende week ›</a></div>
+  <div class="weekvul"><span>Alle werkdagen (ma–vr):</span><input type="text" id="allu" inputmode="decimal" placeholder="8" aria-label="Uren voor alle werkdagen" style="width:90px"><select id="allp" aria-label="Project voor alle werkdagen">${projectOpties(ctx, projecten, null)}</select><button type="button" class="knop klein licht" id="vulknop">Invullen</button><a class="knop klein licht" href="/intern/uren/week?week=${start}&kopieer=1">Zelfde als vorige week</a></div>
+  <div class="weekkop"><span>Dag</span><span>Uren</span><span>Project</span><span>Omschrijving</span></div>
+  ${rijen}
+  <div class="weektot" id="weektot" data-bestaand="${bestaandMin}" data-doel="${doel}"></div>
+  <div class="weekdoel"><label for="doel">Doel per week (uren, optioneel)</label><input type="text" id="doel" name="doel" inputmode="numeric" value="${doel || ''}" placeholder="bijvoorbeeld 40" style="width:140px"><small>Je krijgt een herinnering als je donderdag of vrijdag nog onder dit aantal zit.</small></div>
+  <div style="margin-top:14px"><button class="knop" type="submit">Week opslaan</button> <a class="knop licht" href="/intern/uren?week=${start}">Annuleren</a></div>
+  <p class="note" style="margin:12px 0 0">Dit voegt de uren toe aan wat er al staat. Wijzigen of verwijderen van bestaande regels doe je op de pagina Uren.</p>
+</form>
+<script>
+(function () {
+  function min(v) { v = String(v || '').trim().toLowerCase().replace(',', '.'); if (!v) return 0; var m = v.match(/^(\\d{1,2}):([0-5]\\d)$/); if (m) return +m[1] * 60 + +m[2]; m = v.match(/^(\\d{1,2})[uh](?:([0-5]?\\d))?$/); if (m) return +m[1] * 60 + (+m[2] || 0); var n = parseFloat(v); return isFinite(n) ? Math.round(n * 60) : 0; }
+  function tijd(m) { return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); }
+  var tot = document.getElementById('weektot');
+  function bereken() { var nieuw = 0; for (var i = 0; i < 7; i++) nieuw += min(document.getElementsByName('u' + i)[0].value); var al = +tot.dataset.bestaand, doel = parseInt(document.getElementById('doel').value, 10) || 0; var som = nieuw + al; tot.textContent = 'Deze week: ' + tijd(som) + ' uur (nieuw ' + tijd(nieuw) + ', al geschreven ' + tijd(al) + ')' + (doel ? ' · doel ' + doel + ' uur' + (som >= doel * 60 ? ', gehaald' : ', nog ' + tijd(doel * 60 - som) + ' te gaan') : ''); }
+  document.getElementById('vulknop').onclick = function () { var u = document.getElementById('allu').value, p = document.getElementById('allp').value; for (var i = 0; i < 5; i++) { if (u) document.getElementsByName('u' + i)[0].value = u; if (p) document.getElementsByName('p' + i)[0].value = p; } bereken(); };
+  document.getElementById('weekform').addEventListener('input', bereken); bereken();
+})();
+</script>`;
+}
+
+function urenOverzicht(ctx, { start, einde, rijen, projecten, maand, maandRijen, vandaag, doel = 0 }) {
   const dagen = [...new Set(rijen.map((x) => x.datum))].sort().reverse();
   const perWie = (lijst) => { const m = new Map(); for (const g of ctx.gebruikers) m.set(g.id, 0); for (const x of lijst) m.set(x.user_id, (m.get(x.user_id) || 0) + x.minuten); return m; };
   const week = perWie(rijen), totaalWeek = rijen.reduce((a, x) => a + x.minuten, 0), fact = rijen.filter((x) => x.factureerbaar).reduce((a, x) => a + x.minuten, 0);
@@ -586,9 +620,10 @@ function urenOverzicht(ctx, { start, einde, rijen, projecten, maand, maandRijen,
   const vorigeMaand = U.plusDagen(maand + '-01', -1).slice(0, 7), volgendeMaand = U.plusDagen(maand + '-28', 6).slice(0, 7);
   const vorig = U.plusDagen(start, -7), volg = U.plusDagen(start, 7);
   const titel = start === U.maandag(vandaag) ? 'Deze week' : `Week van ${new Date(start + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })}`;
-  return `<div class="kop"><h1>Uren</h1><div><a class="knop klein licht" href="/intern/uren/export?maand=${esc(maand)}">Download ${esc(maandNaam)} (Excel)</a></div></div>
+  return `<div class="kop"><h1>Uren</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="knop klein" href="/intern/uren/week?week=${start}">Hele week invullen</a><a class="knop klein licht" href="/intern/uren/export?maand=${esc(maand)}">Download ${esc(maandNaam)} (Excel)</a></div></div>
 ${urenForm(ctx, projecten, null, null, vandaag > einde || vandaag < start ? start : vandaag)}
 <div class="paneel"><div class="weekbalk"><a href="/intern/uren?week=${vorig}">‹ Vorige week</a><h2 style="margin:0">${titel}</h2><a href="/intern/uren?week=${volg}">Volgende week ›</a></div>
+  ${doel ? (() => { const mijn = week.get(ctx.user.id) || 0, pctDoel = Math.min(100, Math.round(mijn / (doel * 60) * 100)); return `<p style="margin:0 0 6px"><b>Jouw weekdoel:</b> ${U.tijd(mijn)} van ${doel}:00 uur${mijn >= doel * 60 ? ' (gehaald)' : ` (nog ${U.tijd(doel * 60 - mijn)} te gaan)`}</p><div class="doelbalk"><i style="width:${pctDoel}%"></i></div>`; })() : ''}
   <div class="uurkpi"><div class="kpi"><b>${U.tijd(totaalWeek)}</b><span>samen</span></div>${kpi}<div class="kpi"><b>${U.tijd(fact)}</b><span>factureerbaar</span></div></div>
   ${dagen.length ? dagen.map((d) => `<h3 class="dagkop">${d === vandaag ? 'Vandaag · ' : ''}${esc(kortDag(d))} <span>${U.tijd(rijen.filter((x) => x.datum === d).reduce((a, x) => a + x.minuten, 0))}</span></h3>${rijen.filter((x) => x.datum === d).map((x) => urenRegel(ctx, x, vandaag)).join('')}`).join('') : '<p class="leeg">Deze week nog geen uren geschreven.</p>'}
   ${start !== U.maandag(vandaag) ? '<p style="margin:12px 0 0"><a href="/intern/uren">Naar deze week</a></p>' : ''}
@@ -741,4 +776,4 @@ ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<di
 </script>`;
 }
 
-module.exports = { urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+module.exports = { urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };

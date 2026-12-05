@@ -65,6 +65,7 @@ ${meldingBlok(fout)}
   <div><label for="bijlage">Bijlagen (samen maximaal 15 MB)</label><input type="file" id="bijlage" name="bijlage" multiple></div>
   ${v.soort === 'doorsturen' ? '<p class="note" style="margin:0">Bijlagen van de oorspronkelijke mail worden niet meegestuurd. Voeg ze zo nodig opnieuw toe.</p>' : ''}
   <input type="hidden" name="inreplyto" value="${esc(v.inReplyTo)}"><input type="hidden" name="references" value="${esc(v.references)}"><input type="hidden" name="antwoord_map" value="${esc(v.antwoordMap)}"><input type="hidden" name="antwoord_uid" value="${esc(v.antwoordUid)}">
+  <p class="note" style="margin:0">Onder elk bericht komt automatisch de standaard disclaimer (in het klein).</p>
   <div><button class="knop" type="submit">Versturen</button> <a class="knop licht" href="/intern/mail">Annuleren</a></div>
 </form>`;
 }

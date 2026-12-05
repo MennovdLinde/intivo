@@ -25,7 +25,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const DEMODIR = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'demo');
 const DEMOS = {
   skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}', tabs: { start: 'Start', zoek: 'Zoeken', plan: 'Plannen', dag: 'Dagplanning', over: 'Overzicht' }, rollen: {} },
-  workforce: { naam: 'Workforce', bestand: 'workforce.html', tabs: { overzicht: 'Overzicht', mensen: 'Medewerkers', docs: 'Documenten', planning: 'Planning', uren: 'Uren en facturen', rapport: 'Rapportage', audit: 'Audit trail', mijn: 'Mijn werk', fin: 'Facturen en payroll' }, rollen: { beheer: 'Beheerder', klant: 'Opdrachtgever', fk: 'Flexkracht', acc: 'Accountant' }, css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
+  workforce: { naam: 'Workforce', bestand: 'workforce.html', tabs: { overzicht: 'Overzicht', mensen: 'Medewerkers', docs: 'Documenten', planning: 'Planning', uren: 'Uren en facturen', rapport: 'Rapportage', marge: 'Marge en analyse', jur: 'Juridisch en IND', audit: 'Audit trail', mijn: 'Mijn werk', fin: 'Facturen en payroll' }, rollen: { beheer: 'Beheerder', klant: 'Opdrachtgever', fk: 'Flexkracht', accnl: 'Accountant NL', accpt: 'Accountant PT' }, css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
 };
 // Meldt het scherm waar je in de demo op staat aan het platform, zodat feedback daar automatisch aan gekoppeld wordt
 const onderdeelScript = (d) => `<script>(function(){var T=${JSON.stringify(d.tabs)},R=${JSON.stringify(d.rollen)},laatste='';function lees(){var b=document.querySelector('#tabs button.on');var m=b&&(b.getAttribute('onclick')||'').match(/\\('([a-z]+)'\\)/);var naam=m&&T[m[1]]?T[m[1]]:(b?b.textContent.trim():'');var r=document.querySelector('select.rol');if(r&&R[r.value])naam=R[r.value]+' · '+naam;if(naam&&naam!==laatste){laatste=naam;try{parent.postMessage({intivoOnderdeel:naam},location.origin)}catch(e){}}}new MutationObserver(lees).observe(document.body,{childList:true,subtree:true});lees()})()</script>`;
@@ -187,6 +187,11 @@ function aandacht(user) {
   if (mailbox.status.ongelezen > 0) lijst.push({ niveau: 'normaal', tekst: `${mailbox.status.ongelezen} ongelezen ${mailbox.status.ongelezen === 1 ? 'mail' : 'mails'} in info@intivo.nl`, sub: 'Mail', href: '/intern/mail' });
   const nuAms = new Date(new Date().toLocaleString('en-US', { timeZone: agenda.ZONE }));
   const werkdag = nuAms.getDay() >= 1 && nuAms.getDay() <= 5;
+  const doelUren = Number(instelling('uren_doel_' + user.id)) || 0;
+  if (doelUren && (nuAms.getDay() === 4 || nuAms.getDay() === 5) && nuAms.getHours() >= 12) {
+    const st = U.maandag(vandaag), gew = (q1('SELECT COALESCE(SUM(minuten),0) AS m FROM uren WHERE user_id = ? AND datum >= ? AND datum <= ?', user.id, st, U.plusDagen(st, 6)) || {}).m || 0;
+    if (gew < doelUren * 60) lijst.push({ niveau: 'normaal', tekst: `Je zit op ${U.tijd(gew)} van ${doelUren} uur deze week`, sub: 'Uren', href: '/intern/uren/week' });
+  }
   if (werkdag && nuAms.getHours() >= 16 && !q1('SELECT 1 AS x FROM uren WHERE user_id = ? AND datum = ?', user.id, vandaag)) lijst.push({ niveau: 'normaal', tekst: 'Je hebt vandaag nog geen uren geschreven', sub: 'Uren', href: '/intern/uren' });
   if (!instelling('meld_mail_' + user.id)) lijst.push({ niveau: 'laag', tekst: 'Wil je een mail bij een nieuw idee of project?', sub: 'Vul je e-mailadres in onder Meldingen', href: '/intern/meldingen' });
   const w = { hoog: 0, normaal: 1, laag: 2 };
@@ -345,6 +350,33 @@ async function intern(req, res, url, user) {
     const pr = Number(f.project_id) ? q1('SELECT id, bedrijf FROM projects WHERE id = ?', Number(f.project_id)) : null;
     return { ...r.waarden, project_id: pr ? pr.id : null, bedrijf: pr ? pr.bedrijf : kies(f.bedrijf, BEDRIJVEN, bestaand ? bestaand.bedrijf : 'Intivo') };
   };
+
+  // Hele week uren in één keer invullen
+  if (pad === '/intern/uren/week' && methode === 'GET') {
+    const vandaag = agenda.vandaag(), wk = url.searchParams.get('week');
+    const start = U.maandag(wk && agenda.geldigeDatum(wk) ? wk : vandaag);
+    const week = q('SELECT u.*, p.naam AS project FROM uren u LEFT JOIN projects p ON p.id = u.project_id WHERE u.user_id = ? AND u.datum >= ? AND u.datum <= ? ORDER BY u.id', user.id, start, U.plusDagen(start, 6));
+    const vorige = url.searchParams.get('kopieer') === '1' ? q('SELECT * FROM uren WHERE user_id = ? AND datum >= ? AND datum <= ? ORDER BY id', user.id, U.plusDagen(start, -7), U.plusDagen(start, -1)) : [];
+    const dagen = Array.from({ length: 7 }, (_, i) => {
+      const datum = U.plusDagen(start, i), eerder = vorige.filter((x) => x.datum === U.plusDagen(datum, -7));
+      return { datum, bestaand: week.filter((x) => x.datum === datum), voor: eerder.length ? { minuten: eerder.reduce((a, x) => a + x.minuten, 0), project_id: eerder[0].project_id, omschrijving: eerder[0].omschrijving } : null };
+    });
+    return pagina('Hele week invullen', v.urenWeek(ctx, { start, dagen, projecten: urenProjecten(), doel: Number(instelling('uren_doel_' + user.id)) || 0, bestaandMin: week.reduce((a, x) => a + x.minuten, 0), vandaag }));
+  }
+  if (pad === '/intern/uren/week' && methode === 'POST') {
+    const f = await leesBody(req);
+    const start = U.maandag(agenda.geldigeDatum(f.week) ? f.week : agenda.vandaag()), nu = Date.now(), nieuw = [];
+    for (let i = 0; i < 7; i++) {
+      if (!schoon(f['u' + i], 20)) continue;
+      const r = U.leesRegel({ datum: U.plusDagen(start, i), uren: f['u' + i], omschrijving: f['o' + i], factureerbaar: '' }, schoon);
+      if (r.fout) return stuur(res, 400, v.app(ctx, 'Hele week invullen', '<div class="kop"><h1>Hele week invullen</h1></div><div class="paneel"><b>' + ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'][i] + ': ' + r.fout + '</b><p style="margin:8px 0 0"><a href="/intern/uren/week?week=' + start + '">Terug naar de week</a></p></div>'));
+      nieuw.push({ ...urenWaarden({ project_id: f['p' + i], bedrijf: '' }, r, null), i });
+    }
+    const doel = Math.max(0, Math.min(80, parseInt(f.doel, 10) || 0));
+    zetInstelling('uren_doel_' + user.id, doel ? String(doel) : '');
+    for (const w of nieuw) run('INSERT INTO uren (user_id,datum,minuten,bedrijf,project_id,omschrijving,factureerbaar,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?)', user.id, w.datum, w.minuten, w.bedrijf, w.project_id, w.omschrijving, 0, nu, nu);
+    return naar(res, '/intern/uren?week=' + start);
+  }
   if (pad === '/intern/uren' && methode === 'GET') {
     const vandaag = agenda.vandaag();
     const wk = url.searchParams.get('week');
@@ -353,7 +385,7 @@ async function intern(req, res, url, user) {
     const maand = U.geldigeMaand(mq) ? mq : U.plusDagen(start, 3).slice(0, 7);
     const rijen = q(`${urenSql} WHERE u.datum >= ? AND u.datum <= ? AND ${filter[0].replace('bedrijf', 'u.bedrijf')} ORDER BY u.datum DESC, u.id DESC`, start, einde, ...filter[1]);
     const maandRijen = q(`${urenSql} WHERE u.datum >= ? AND u.datum <= ? AND ${filter[0].replace('bedrijf', 'u.bedrijf')}`, maand + '-01', maand + '-31', ...filter[1]);
-    return pagina('Uren', v.urenOverzicht(ctx, { start, einde, rijen, projecten: urenProjecten(), maand, maandRijen, vandaag }));
+    return pagina('Uren', v.urenOverzicht(ctx, { start, einde, rijen, projecten: urenProjecten(), maand, maandRijen, vandaag, doel: Number(instelling('uren_doel_' + user.id)) || 0 }));
   }
   if (pad === '/intern/uren/export' && methode === 'GET') {
     const mq = url.searchParams.get('maand');
