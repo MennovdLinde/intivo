@@ -54,6 +54,11 @@ CREATE TABLE IF NOT EXISTS externe_afspraken (
   titel TEXT NOT NULL, datum TEXT NOT NULL, begin TEXT NOT NULL DEFAULT '', eind TEXT NOT NULL DEFAULT '', locatie TEXT DEFAULT '',
   UNIQUE (user_id, ext_uid)
 );
+CREATE TABLE IF NOT EXISTS demo_feedback (
+  id INTEGER PRIMARY KEY, demo TEXT NOT NULL, onderdeel TEXT NOT NULL DEFAULT '', user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tekst TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', parent_id INTEGER REFERENCES demo_feedback(id) ON DELETE CASCADE, aangemaakt INTEGER NOT NULL, gewijzigd INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS demo_feedback_demo ON demo_feedback (demo);
 CREATE INDEX IF NOT EXISTS uren_datum ON uren (datum);
 CREATE TABLE IF NOT EXISTS notes (
   id INTEGER PRIMARY KEY, soort TEXT NOT NULL, ref_id INTEGER NOT NULL,

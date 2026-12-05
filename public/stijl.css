@@ -419,3 +419,23 @@ body.sm main.wrap { max-width: 1180px; padding-top: 14px; padding-bottom: 20px; 
 .mailframe{width:100%;height:70vh;min-height:420px;border:1px solid rgba(10,30,90,.12);border-radius:12px;background:#fff}
 .mailtekst{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 @media (max-width:720px){.mailrij{grid-template-columns:1fr auto}.mailrij .mo{grid-column:1/-1;grid-row:2}}
+
+/* Feedback naast de demo's */
+.fb-knop{font:inherit;font-weight:700;color:var(--blauw);background:none;border:0;cursor:pointer;margin-right:14px;padding:0}
+.demo-lay{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+.demo-lay.fb-uit{grid-template-columns:minmax(0,1fr)}.demo-lay.fb-uit .fb{display:none}
+.fb{background:rgba(255,255,255,.85);border:1px solid rgba(10,30,90,.12);border-radius:22px;padding:18px;height:calc(100vh - 150px);min-height:560px;overflow-y:auto;box-sizing:border-box}
+.fb-kop{display:flex;justify-content:space-between;align-items:center}.fb-kop h2{margin:0;font-size:19px}.fb-sluit{font-size:26px;line-height:1;border:0;background:none;cursor:pointer;color:var(--zacht)}
+.fb-nu{margin:6px 0 10px;font-size:14px;color:var(--zacht)}.fb-nu b{color:var(--navy)}
+.fb-form label{display:block;font-size:13px;font-weight:700;margin:8px 0 3px}.fb-form input,.fb-form textarea{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:9px 11px;border:1px solid rgba(10,30,90,.2);border-radius:10px;background:#fff}
+.fb-acties{display:flex;align-items:center;gap:10px;margin-top:10px}.fb-meld{font-size:13px;color:var(--zacht)}
+.fb-filter{display:flex;flex-direction:column;gap:2px;margin:14px 0 8px;font-size:13px;color:var(--zacht)}
+.fb-kaart{background:#fff;border:1px solid rgba(10,30,90,.1);border-left:4px solid var(--blauw);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14.5px}.fb-kaart.klaar{opacity:.6;border-left-color:#13804b}
+.fb-reactie{margin:8px 0 0 10px;border-left-color:#c9d1e6;background:#f7f9fd}
+.fb-meta{font-size:12.5px;color:var(--zacht)}.fb-meta b{color:var(--navy)}
+.fb-ond{display:inline-block;font-size:12px;font-weight:700;background:rgba(4,19,142,.1);color:#1a2a9a;border-radius:999px;padding:1px 9px;margin:4px 0}
+.fb-tekst{margin:4px 0 6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.fb-act{display:flex;gap:12px;flex-wrap:wrap}.fb-act button{font:inherit;font-size:13px;font-weight:700;color:var(--blauw);background:none;border:0;padding:0;cursor:pointer}
+.fb-antwoord{margin-top:8px}.fb-antwoord textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px;border:1px solid rgba(10,30,90,.2);border-radius:10px;margin-bottom:6px}
+.fb-leeg{color:var(--zacht);font-style:italic;font-size:14px}
+@media (max-width:1000px){.demo-lay{grid-template-columns:minmax(0,1fr)}.fb{height:auto;min-height:0;max-height:70vh}}

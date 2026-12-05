@@ -24,9 +24,11 @@ const PUBLIC = path.join(__dirname, 'public');
 // Demo's die alleen na inloggen te zien zijn. De bestanden staan in de datamap (niet in git) en worden op de server gezet.
 const DEMODIR = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'demo');
 const DEMOS = {
-  skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}' },
-  workforce: { naam: 'Workforce', bestand: 'workforce.html', css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
+  skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}', tabs: { start: 'Start', zoek: 'Zoeken', plan: 'Plannen', dag: 'Dagplanning', over: 'Overzicht' }, rollen: {} },
+  workforce: { naam: 'Workforce', bestand: 'workforce.html', tabs: { overzicht: 'Overzicht', mensen: 'Medewerkers', docs: 'Documenten', planning: 'Planning', uren: 'Uren en facturen', rapport: 'Rapportage', audit: 'Audit trail', mijn: 'Mijn werk', fin: 'Facturen en payroll' }, rollen: { beheer: 'Beheerder', klant: 'Opdrachtgever', fk: 'Flexkracht', acc: 'Accountant' }, css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
 };
+// Meldt het scherm waar je in de demo op staat aan het platform, zodat feedback daar automatisch aan gekoppeld wordt
+const onderdeelScript = (d) => `<script>(function(){var T=${JSON.stringify(d.tabs)},R=${JSON.stringify(d.rollen)},laatste='';function lees(){var b=document.querySelector('#tabs button.on');var m=b&&(b.getAttribute('onclick')||'').match(/\\('([a-z]+)'\\)/);var naam=m&&T[m[1]]?T[m[1]]:(b?b.textContent.trim():'');var r=document.querySelector('select.rol');if(r&&R[r.value])naam=R[r.value]+' · '+naam;if(naam&&naam!==laatste){laatste=naam;try{parent.postMessage({intivoOnderdeel:naam},location.origin)}catch(e){}}}new MutationObserver(lees).observe(document.body,{childList:true,subtree:true});lees()})()</script>`;
 const DEMO_PAD = /^\/intern\/(skillmatrix|workforce)/;
 const TYPES = { '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const BEDRIJVEN = ['Intivo', 'Wijntje'];
@@ -430,6 +432,34 @@ async function intern(req, res, url, user) {
     } catch (e) { console.error('Testmail mislukt:', e.message); return naar(res, '/intern/meldingen?test=mislukt'); }
   }
 
+  // Feedback bij de demo's (opmerkingen per onderdeel, met reacties en "afgehandeld")
+  const feedbackLijst = (demoSleutel) => q('SELECT f.*, u.naam AS wie FROM demo_feedback f JOIN users u ON u.id = f.user_id WHERE f.demo = ? ORDER BY f.aangemaakt', demoSleutel).map((f) => ({ id: f.id, onderdeel: f.onderdeel, wie: f.wie, mijn: f.user_id === user.id, tekst: f.tekst, status: f.status, parent: f.parent_id, tijd: f.aangemaakt }));
+  const jsonUit = (data, status = 200) => stuur(res, status, JSON.stringify(data), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  if (pad === '/intern/feedback' && methode === 'GET') {
+    const d = url.searchParams.get('demo');
+    if (!DEMOS[d]) return jsonUit({ fout: 'Onbekende demo' }, 400);
+    return jsonUit(feedbackLijst(d));
+  }
+  if (pad === '/intern/feedback' && methode === 'POST') {
+    const f = await leesBody(req);
+    if (!DEMOS[f.demo]) return jsonUit({ fout: 'Onbekende demo' }, 400);
+    const tekst = schoon(f.tekst, 3000), onderdeel = schoon(f.onderdeel, 80);
+    if (!tekst) return jsonUit({ fout: 'Schrijf eerst wat er moet veranderen.' }, 400);
+    let parent = null, ond = onderdeel;
+    if (f.parent_id) { const p = q1('SELECT id, demo, onderdeel FROM demo_feedback WHERE id = ? AND parent_id IS NULL', Number(f.parent_id)); if (!p || p.demo !== f.demo) return jsonUit({ fout: 'Opmerking niet gevonden' }, 404); parent = p.id; ond = p.onderdeel; }
+    const nu = Date.now();
+    run('INSERT INTO demo_feedback (demo,onderdeel,user_id,tekst,parent_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?)', f.demo, ond, user.id, tekst, parent, nu, nu);
+    meld(user, req, `${parent ? 'Reactie' : 'Feedback'} van ${user.naam} op ${DEMOS[f.demo].naam}${ond ? ' (' + ond + ')' : ''}`, [`${user.naam} schreef ${parent ? 'een reactie' : 'feedback'} bij de demo ${DEMOS[f.demo].naam}${ond ? ', onderdeel ' + ond : ''}:`, '', kort(tekst)], '/intern/' + f.demo);
+    return jsonUit(feedbackLijst(f.demo));
+  }
+  if ((m = pad.match(/^\/intern\/feedback\/(\d+)\/(status|verwijder)$/)) && methode === 'POST') {
+    const fb = q1('SELECT * FROM demo_feedback WHERE id = ?', Number(m[1]));
+    if (!fb) return jsonUit({ fout: 'Niet gevonden' }, 404);
+    if (m[2] === 'status') run('UPDATE demo_feedback SET status = ?, gewijzigd = ? WHERE id = ?', fb.status === 'open' ? 'klaar' : 'open', Date.now(), fb.id);
+    else { if (fb.user_id !== user.id) return jsonUit({ fout: 'Je kunt alleen je eigen opmerkingen verwijderen.' }, 403); run('DELETE FROM demo_feedback WHERE id = ?', fb.id); }
+    return jsonUit(feedbackLijst(fb.demo));
+  }
+
   // Demo's (skill matrix, workforce): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
   const dm = pad.match(/^\/intern\/(skillmatrix|workforce)(\/demo)?$/);
   if (dm && methode === 'GET') {
@@ -437,7 +467,7 @@ async function intern(req, res, url, user) {
     if (!dm[2]) { ctx.modus = dm[1]; return pagina(demo.naam, v.demo(ctx, dm[1], demo.naam, demo.bestand, fs.existsSync(bestand))); }
     if (!fs.existsSync(bestand)) return stuur(res, 404, 'De demo staat niet op deze server.');
     let html = fs.readFileSync(bestand, 'utf8');
-    if (url.searchParams.get('ingebed') === '1') html = html.replace('</head>', `<style>${demo.css}</style></head>`);
+    if (url.searchParams.get('ingebed') === '1') html = html.replace('</head>', `<style>${demo.css}</style></head>`).replace('</body>', onderdeelScript(demo) + '</body>');
     return stuur(res, 200, html, { 'X-Frame-Options': 'SAMEORIGIN', 'Cache-Control': 'no-cache' });
   }
 

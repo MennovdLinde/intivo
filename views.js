@@ -550,8 +550,83 @@ ${urenForm(ctx, projecten, null, null, vandaag > einde || vandaag < start ? star
 
 function demo(ctx, sleutel, naam, bestand, bestaat) {
   if (!bestaat) return `<div class="paneel"><h2>${esc(naam)}</h2><p>De demo staat nog niet op deze server. Zet <code>data/demo/${esc(bestand)}</code> op de server.</p></div>`;
-  return `<div class="demo-kop"><span>${esc(naam)} · voorbeeld met verzonnen gegevens</span><a href="/intern/${sleutel}/demo" target="_blank" rel="noopener">Op volledig scherm openen</a></div>
-<iframe class="demo-frame" src="/intern/${sleutel}/demo?ingebed=1" title="${esc(naam)} demo"></iframe>`;
+  return `<div class="demo-kop"><span>${esc(naam)} · voorbeeld met verzonnen gegevens</span><span><button type="button" class="fb-knop" id="fbtoon">Feedback <b id="fbteller"></b></button> <a href="/intern/${sleutel}/demo" target="_blank" rel="noopener">Op volledig scherm openen</a></span></div>
+<div class="demo-lay" id="demolay">
+<iframe class="demo-frame" src="/intern/${sleutel}/demo?ingebed=1" title="${esc(naam)} demo"></iframe>
+<aside class="fb" id="fb" aria-label="Feedback bij deze demo">
+  <div class="fb-kop"><h2>Feedback</h2><button type="button" class="fb-sluit" id="fbsluit" aria-label="Feedback verbergen">×</button></div>
+  <p class="fb-nu">Je kijkt nu naar: <b id="fbnu">–</b></p>
+  <form id="fbform" class="fb-form">
+    <label for="fbond">Onderdeel</label><input type="text" id="fbond" maxlength="80" autocomplete="off">
+    <label for="fbtekst">Wat moet hier veranderen?</label><textarea id="fbtekst" rows="4" placeholder="Schrijf je opmerking…" required></textarea>
+    <div class="fb-acties"><button class="knop klein" type="submit">Plaatsen</button><span id="fbmeld" class="fb-meld"></span></div>
+  </form>
+  <div class="fb-filter"><label><input type="checkbox" id="fbfilter" checked> Alleen dit onderdeel</label><label><input type="checkbox" id="fbklaar"> Ook afgehandelde</label></div>
+  <div id="fblijst" class="fb-lijst"></div>
+</aside>
+</div>
+<script>
+(function () {
+  var DEMO = ${JSON.stringify(sleutel)}, nu = '', data = [], antwoordOp = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var lay = $('demolay');
+  function el(t, k, tekst) { var e = document.createElement(t); if (k) e.className = k; if (tekst !== undefined) e.textContent = tekst; return e; }
+  function tijd(ms) { return new Date(ms).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  function post(pad, body) {
+    return fetch(pad, { method: 'POST', body: new URLSearchParams(body || {}) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.fout || 'Mislukt'); return j; }); });
+  }
+  function actie(pad, body) { return post(pad, body).then(function (j) { data = j; teken(); }).catch(function (e) { $('fbmeld').textContent = e.message; }); }
+  function kaart(f, kinderen) {
+    var c = el('div', 'fb-kaart' + (f.status === 'klaar' ? ' klaar' : ''));
+    var k = el('div', 'fb-meta'); k.appendChild(el('b', '', f.wie)); k.appendChild(el('span', '', ' · ' + tijd(f.tijd))); c.appendChild(k);
+    if (!f.parent && f.onderdeel) c.appendChild(el('span', 'fb-ond', f.onderdeel));
+    c.appendChild(el('p', 'fb-tekst', f.tekst));
+    var a = el('div', 'fb-act');
+    if (!f.parent) {
+      var r = el('button', '', 'Reageren'); r.type = 'button'; r.onclick = function () { antwoordOp = antwoordOp === f.id ? null : f.id; teken(); }; a.appendChild(r);
+      var s = el('button', '', f.status === 'klaar' ? 'Heropenen' : 'Afgehandeld'); s.type = 'button'; s.onclick = function () { actie('/intern/feedback/' + f.id + '/status'); }; a.appendChild(s);
+    }
+    if (f.mijn) { var d = el('button', '', 'Verwijderen'); d.type = 'button'; d.onclick = function () { if (confirm('Deze opmerking verwijderen?')) actie('/intern/feedback/' + f.id + '/verwijder'); }; a.appendChild(d); }
+    c.appendChild(a);
+    (kinderen || []).forEach(function (x) { var rr = kaart(x); rr.classList.add('fb-reactie'); c.appendChild(rr); });
+    if (antwoordOp === f.id) {
+      var form = el('form', 'fb-antwoord'), ta = el('textarea'); ta.rows = 2; ta.placeholder = 'Schrijf een reactie…'; ta.required = true;
+      var b = el('button', 'knop klein', 'Reageer'); b.type = 'submit';
+      form.appendChild(ta); form.appendChild(b);
+      form.onsubmit = function (e) { e.preventDefault(); antwoordOp = null; actie('/intern/feedback', { demo: DEMO, tekst: ta.value, parent_id: f.id }); };
+      c.appendChild(form); setTimeout(function () { ta.focus(); }, 0);
+    }
+    return c;
+  }
+  function teken() {
+    var lijst = $('fblijst'); lijst.textContent = '';
+    var top = data.filter(function (f) { return !f.parent; });
+    var open = top.filter(function (f) { return f.status === 'open'; }).length;
+    $('fbteller').textContent = open ? '(' + open + ')' : '';
+    var toon = top.filter(function (f) { return ($('fbklaar').checked || f.status === 'open') && (!$('fbfilter').checked || !nu || f.onderdeel === nu); }).reverse();
+    toon.forEach(function (f) { lijst.appendChild(kaart(f, data.filter(function (x) { return x.parent === f.id; }))); });
+    if (!toon.length) lijst.appendChild(el('p', 'fb-leeg', top.length ? 'Geen opmerkingen bij dit onderdeel. Haal het vinkje weg om alles te zien.' : 'Nog geen feedback. Schrijf hierboven wat er moet veranderen.'));
+  }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin || !e.data || typeof e.data.intivoOnderdeel !== 'string') return;
+    var wasLeeg = !$('fbond').value || $('fbond').value === nu;
+    nu = e.data.intivoOnderdeel.slice(0, 80); $('fbnu').textContent = nu;
+    if (wasLeeg) $('fbond').value = nu;
+    teken();
+  });
+  $('fbform').onsubmit = function (e) {
+    e.preventDefault(); $('fbmeld').textContent = '';
+    post('/intern/feedback', { demo: DEMO, onderdeel: $('fbond').value, tekst: $('fbtekst').value }).then(function (j) { data = j; $('fbtekst').value = ''; $('fbmeld').textContent = 'Geplaatst.'; setTimeout(function () { $('fbmeld').textContent = ''; }, 2500); teken(); }).catch(function (er) { $('fbmeld').textContent = er.message; });
+  };
+  $('fbfilter').onchange = $('fbklaar').onchange = teken;
+  function zichtbaar(aan) { lay.classList.toggle('fb-uit', !aan); try { localStorage.setItem('intivo-fb-open', aan ? '1' : '0'); } catch (e) {} }
+  $('fbsluit').onclick = function () { zichtbaar(false); }; $('fbtoon').onclick = function () { zichtbaar(lay.classList.contains('fb-uit')); };
+  var bewaard = null; try { bewaard = localStorage.getItem('intivo-fb-open'); } catch (e) {}
+  zichtbaar(bewaard === null ? window.innerWidth >= 1100 : bewaard === '1');
+  fetch('/intern/feedback?demo=' + DEMO).then(function (r) { return r.json(); }).then(function (j) { data = j; teken(); });
+  setInterval(function () { if (document.hidden || antwoordOp || document.activeElement === $('fbtekst')) return; fetch('/intern/feedback?demo=' + DEMO).then(function (r) { return r.json(); }).then(function (j) { data = j; teken(); }); }, 30000);
+})();
+</script>`;
 }
 
 
