@@ -1,0 +1,77 @@
+'use strict';
+// Schermen voor de zakelijke mail in het platform.
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mime = require('./mime');
+
+const tijd = (ms, uitgebreid) => {
+  if (!ms) return '';
+  const d = new Date(ms), nu = new Date(), zelfde = d.toDateString() === nu.toDateString();
+  const o = { timeZone: 'Europe/Amsterdam' };
+  if (uitgebreid) return d.toLocaleString('nl-NL', { ...o, dateStyle: 'full', timeStyle: 'short' });
+  return zelfde ? d.toLocaleTimeString('nl-NL', { ...o, hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('nl-NL', { ...o, day: 'numeric', month: 'short', year: d.getFullYear() === nu.getFullYear() ? undefined : 'numeric' });
+};
+const grootte = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB');
+const wie = (a) => (a && a[0] ? a[0].naam || a[0].adres : '(onbekend)');
+const adresRegel = (lijst) => lijst.map((a) => esc(a.naam ? `${a.naam} <${a.adres}>` : a.adres)).join(', ');
+const url = (pad, o) => pad + '?' + new URLSearchParams(Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== ''))).toString();
+const meldingBlok = (t) => (t ? `<div class="paneel"><b>${esc(t)}</b></div>` : '');
+
+function mapTabs(d) {
+  return `<div class="mailtabs">${d.mappen.map((m) => `<a href="${esc(url('/intern/mail', { map: m.naam }))}" class="${m.naam === d.map ? 'actief' : ''}">${esc(m.titel)}</a>`).join('')}</div>`;
+}
+function lijst(ctx, d, { melding } = {}) {
+  const uitgaand = d.map === d.rollen.verzonden || d.map === d.rollen.concepten;
+  const rij = (r) => `<a class="mailrij ${r.gelezen ? '' : 'nieuw'}" href="${esc(url('/intern/mail/lees', { map: d.map, uid: r.uid }))}"><div class="mw">${esc(uitgaand ? 'Aan: ' + wie(r.aan) : wie(r.van))}${r.beantwoord ? ' <span title="Beantwoord">↩</span>' : ''}</div><div class="mo"><b>${esc(r.onderwerp || '(geen onderwerp)')}</b></div><div class="mt">${esc(tijd(r.ms))}</div></a>`;
+  const nav = (p, t) => `<a class="knop klein licht" href="${esc(url('/intern/mail', { map: d.map, zoek: d.zoek, pagina: p }))}">${t}</a>`;
+  return `<div class="kop"><h1>Mail</h1><div><a class="knop klein" href="/intern/mail/nieuw">+ Nieuwe mail</a></div></div>
+${meldingBlok(melding)}
+<div class="paneel"><p style="margin:0">Gedeelde mailbox <b>info@intivo.nl</b>. Jullie zien allebei dezelfde mails; als je beantwoordt, staat je naam in de afzender (bijvoorbeeld "Menno van de Linde (Intivo)"). Verwijderde mails staan nog in de Prullenbak.</p></div>
+${mapTabs(d)}
+<form class="mailzoek" method="get" action="/intern/mail"><input type="hidden" name="map" value="${esc(d.map)}"><input type="search" name="zoek" value="${esc(d.zoek)}" placeholder="Zoek op afzender of onderwerp" autocomplete="off"><button class="knop klein licht" type="submit">Zoeken</button></form>
+<div class="maillijst">${d.rijen.length ? d.rijen.map(rij).join('') : `<p class="leeg" style="padding:16px">${d.zoek ? 'Niets gevonden.' : 'Geen mails in deze map.'}</p>`}</div>
+<div class="mailpag">${d.pagina > 1 ? nav(d.pagina - 1, '‹ Nieuwere') : '<span></span>'}<small>${d.totaal} ${d.totaal === 1 ? 'mail' : 'mails'} · pagina ${d.pagina} van ${d.paginas}</small>${d.pagina < d.paginas ? nav(d.pagina + 1, 'Oudere ›') : '<span></span>'}</div>`;
+}
+
+const linkify = (t) => esc(t).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+function lezen(ctx, d, { beeld } = {}) {
+  const b = d.bericht, k = { map: d.map, uid: d.uid };
+  const knop = (soort, t) => `<a class="knop klein licht" href="${esc(url('/intern/mail/nieuw', { ...k, soort }))}">${t}</a>`;
+  const post = (wat, t, bevestig) => `<form method="post" action="/intern/mail/actie" style="display:inline"${bevestig ? ` onsubmit="return confirm('${bevestig}')"` : ''}><input type="hidden" name="map" value="${esc(d.map)}"><input type="hidden" name="uid" value="${d.uid}"><input type="hidden" name="wat" value="${wat}"><button class="knop klein licht" type="submit">${t}</button></form>`;
+  const bijlagen = b.bijlagen.filter((x) => !(x.cid && x.inline && /^image\//.test(x.type)));
+  const inhoud = b.html
+    ? `<iframe class="mailframe" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" src="${esc(url('/intern/mail/html', { ...k, beeld: beeld ? '1' : '' }))}" title="Inhoud van de mail"></iframe>${beeld ? '' : `<p class="note" style="margin:8px 0 0">Afbeeldingen van buiten zijn geblokkeerd (voorkomt dat de afzender ziet dat je de mail las). <a href="${esc(url('/intern/mail/lees', { ...k, beeld: '1' }))}">Afbeeldingen tonen</a></p>`}`
+    : `<div class="mailtekst">${linkify(b.tekst || '(leeg bericht)')}</div>`;
+  return `<div class="kop"><div><a class="back" href="${esc(url('/intern/mail', { map: d.map }))}" style="font-weight:700;text-decoration:none">‹ Terug naar de lijst</a></div></div>
+<div class="paneel">
+  <h2 style="margin-top:0">${esc(b.onderwerp || '(geen onderwerp)')}</h2>
+  <p style="margin:0 0 4px"><b>Van:</b> ${adresRegel(b.van)}</p>
+  <p style="margin:0 0 4px"><b>Aan:</b> ${adresRegel(b.aan)}</p>
+  ${b.cc.length ? `<p style="margin:0 0 4px"><b>Cc:</b> ${adresRegel(b.cc)}</p>` : ''}
+  <p style="margin:0 0 12px"><small>${esc(tijd(Date.parse(b.datum), true))}</small></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${knop('antwoord', 'Beantwoorden')}${knop('allen', 'Allen beantwoorden')}${knop('doorsturen', 'Doorsturen')}${post('ongelezen', 'Markeer als ongelezen')}${d.rollen.spam && d.map !== d.rollen.spam ? post('spam', 'Spam') : ''}${post('verwijder', 'Verwijderen', d.map === d.rollen.prullenbak ? 'Deze mail definitief verwijderen? Dit kan niet ongedaan worden.' : '')}</div>
+  ${bijlagen.length ? `<div style="margin-bottom:14px">${bijlagen.map((x) => `<a class="label grijs" style="font-size:13px;padding:5px 12px;text-decoration:none" href="${esc(url('/intern/mail/bijlage', { ...k, n: x.n }))}">📎 ${esc(x.naam)} (${grootte(x.grootte)})</a>`).join(' ')}</div>` : ''}
+  ${inhoud}
+</div>`;
+}
+
+function opstellen(ctx, v, { fout, handtekening } = {}) {
+  return `<div class="kop"><h1>${v.soort === 'doorsturen' ? 'Doorsturen' : v.antwoordUid ? 'Beantwoorden' : 'Nieuwe mail'}</h1></div>
+${meldingBlok(fout)}
+<form class="paneel rij" method="post" action="/intern/mail/verstuur" enctype="multipart/form-data">
+  <p style="margin:0"><small>Afzender: <b>${esc(ctx.mailNaam)} (Intivo)</b> &lt;info@intivo.nl&gt;</small></p>
+  <div><label for="aan">Aan</label><input type="text" id="aan" name="aan" value="${esc(v.aan)}" placeholder="naam@bedrijf.nl" autocomplete="off" required ${v.aan ? '' : 'autofocus'}></div>
+  <div><label for="cc">Cc (optioneel)</label><input type="text" id="cc" name="cc" value="${esc(v.cc)}" autocomplete="off"></div>
+  <div><label for="onderwerp">Onderwerp</label><input type="text" id="onderwerp" name="onderwerp" value="${esc(v.onderwerp)}" maxlength="300"></div>
+  <div><label for="tekst">Bericht</label><textarea id="tekst" name="tekst" rows="14" ${v.aan ? 'autofocus' : ''}>${esc(v.tekst || `\n\n${handtekening}`)}</textarea></div>
+  <div><label for="bijlage">Bijlagen (samen maximaal 15 MB)</label><input type="file" id="bijlage" name="bijlage" multiple></div>
+  ${v.soort === 'doorsturen' ? '<p class="note" style="margin:0">Bijlagen van de oorspronkelijke mail worden niet meegestuurd. Voeg ze zo nodig opnieuw toe.</p>' : ''}
+  <input type="hidden" name="inreplyto" value="${esc(v.inReplyTo)}"><input type="hidden" name="references" value="${esc(v.references)}"><input type="hidden" name="antwoord_map" value="${esc(v.antwoordMap)}"><input type="hidden" name="antwoord_uid" value="${esc(v.antwoordUid)}">
+  <div><button class="knop" type="submit">Versturen</button> <a class="knop licht" href="/intern/mail">Annuleren</a></div>
+</form>`;
+}
+
+function probleem(ctx, tekst) {
+  return `<div class="kop"><h1>Mail</h1></div><div class="paneel"><b>De mail kon niet worden geladen.</b><p style="margin:8px 0 0">${esc(tekst)}</p><p style="margin:8px 0 0"><a href="/intern/mail">Opnieuw proberen</a></p></div>`;
+}
+
+module.exports = { lijst, lezen, opstellen, probleem };

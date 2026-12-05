@@ -141,6 +141,9 @@ const instelling = (k) => (q1('SELECT waarde FROM instellingen WHERE sleutel = ?
 const zetInstelling = (k, w) => (w ? run('INSERT INTO instellingen (sleutel, waarde) VALUES (?, ?) ON CONFLICT(sleutel) DO UPDATE SET waarde = excluded.waarde', k, w) : run('DELETE FROM instellingen WHERE sleutel = ?', k));
 const meldAdres = (uid) => (instelling('meld_aan_' + uid) === '0' ? '' : instelling('meld_mail_' + uid));
 const push = require('./push').maak({ q, q1, run, instelling, zetInstelling });
+const mailbox = require('./mailbox').maak({ push, instelling, zetInstelling });
+const mailViews = require('./mail-views');
+const mailLees = require('./mailbox').leesMultipart;
 const agImp = require('./agenda-import').maak({ db, q, q1, run, instelling, zetInstelling, vandaag: agenda.vandaag });
 const pushFout = (e) => console.error('Push mislukt:', e.message);
 function meld(van, req, onderwerp, regels, pad) {
@@ -179,6 +182,7 @@ function aandacht(user) {
     for (const i of q('SELECT i.id, i.titel, u.naam FROM ideas i JOIN users u ON u.id = i.eigenaar_id WHERE i.eigenaar_id != ? AND i.aangemaakt > ? ORDER BY i.aangemaakt DESC LIMIT 3', user.id, gezien)) lijst.push({ niveau: 'normaal', tekst: `Nieuw idee van ${i.naam}: ${i.titel}`, sub: 'Idee', href: '/intern/ideeen/' + i.id });
     for (const pr of q('SELECT p.id, p.naam, u.naam AS wie FROM projects p JOIN users u ON u.id = p.eigenaar_id WHERE p.eigenaar_id != ? AND p.aangemaakt > ? ORDER BY p.aangemaakt DESC LIMIT 3', user.id, gezien)) lijst.push({ niveau: 'normaal', tekst: `Nieuw project van ${pr.wie}: ${pr.naam}`, sub: 'Project', href: '/intern/projecten/' + pr.id });
   }
+  if (mailbox.status.ongelezen > 0) lijst.push({ niveau: 'normaal', tekst: `${mailbox.status.ongelezen} ongelezen ${mailbox.status.ongelezen === 1 ? 'mail' : 'mails'} in info@intivo.nl`, sub: 'Mail', href: '/intern/mail' });
   const nuAms = new Date(new Date().toLocaleString('en-US', { timeZone: agenda.ZONE }));
   const werkdag = nuAms.getDay() >= 1 && nuAms.getDay() <= 5;
   if (werkdag && nuAms.getHours() >= 16 && !q1('SELECT 1 AS x FROM uren WHERE user_id = ? AND datum = ?', user.id, vandaag)) lijst.push({ niveau: 'normaal', tekst: 'Je hebt vandaag nog geen uren geschreven', sub: 'Uren', href: '/intern/uren' });
@@ -195,6 +199,7 @@ async function intern(req, res, url, user) {
   const gebruikers = q('SELECT id, naam FROM users ORDER BY id');
   const ctx = { user, bedrijf, gebruikers, pad, geenMeldadres: !instelling('meld_mail_' + user.id), BEDRIJVEN, FASEN, STATUSSEN, nieuweAanvragen: q1("SELECT COUNT(*) AS n FROM aanvragen WHERE status = 'Nieuw'").n };
   if (pad === '/intern' || (methode === 'GET' && !/^\/intern\/(skillmatrix|workforce)/.test(pad))) ctx.aandacht = aandacht(user).filter((x) => x.niveau !== 'laag').length;
+  ctx.mailNaam = mailbox.NAMEN[user.naam] || user.naam; ctx.mailOngelezen = mailbox.status.ongelezen;
   const filter = bedrijf === 'Alles' ? ['1=1', []] : ['bedrijf = ?', [bedrijf]];
   const pagina = (titel, inhoud) => stuur(res, 200, v.app(ctx, titel, inhoud));
   let m;
@@ -273,6 +278,63 @@ async function intern(req, res, url, user) {
     }
   }
 
+
+  // Zakelijke mail (info@intivo.nl)
+  if (pad === '/intern/mail' || pad.startsWith('/intern/mail/')) {
+    const toon = (titel, html, status = 200) => stuur(res, status, v.app(ctx, titel, html));
+    if (!mailbox.ingesteld()) return toon('Mail', mailViews.probleem(ctx, 'De mailbox is op de server nog niet ingesteld.'), 503);
+    const sp = url.searchParams;
+    const handtekening = `Met vriendelijke groet,\n\n${ctx.mailNaam}\nIntivo\nAutomatisering · Innovatie · AI\ninfo@intivo.nl | intivo.nl`;
+    try {
+      if (pad === '/intern/mail' && methode === 'GET') {
+        const d = await mailbox.lijst({ map: sp.get('map'), zoek: sp.get('zoek'), pagina: sp.get('pagina') });
+        return toon('Mail', mailViews.lijst(ctx, d, { melding: sp.get('verstuurd') ? 'Je mail is verstuurd.' : '' }));
+      }
+      if (pad === '/intern/mail/lees' && methode === 'GET') {
+        const d = await mailbox.lees({ map: sp.get('map'), uid: sp.get('uid') });
+        if (!d) return toon('Mail', mailViews.probleem(ctx, 'Deze mail bestaat niet meer (misschien is hij verplaatst of verwijderd).'), 404);
+        return toon(d.bericht.onderwerp || 'Mail', mailViews.lezen(ctx, d, { beeld: sp.get('beeld') === '1' }));
+      }
+      if (pad === '/intern/mail/html' && methode === 'GET') {
+        const h = await mailbox.htmlDeel({ map: sp.get('map'), uid: sp.get('uid') });
+        if (h === null) return stuur(res, 404, 'Niet gevonden');
+        const doc = `<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{font:15px/1.5 -apple-system,"Segoe UI",Arial,sans-serif;color:#111;margin:14px;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>${h}`;
+        return stuur(res, 200, doc, { 'X-Frame-Options': 'SAMEORIGIN', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': `default-src 'none'; img-src data:${sp.get('beeld') === '1' ? ' https: http:' : ''}; style-src 'unsafe-inline'; font-src data:; form-action 'none'; frame-ancestors 'self'; sandbox allow-popups allow-popups-to-escape-sandbox` });
+      }
+      if (pad === '/intern/mail/bijlage' && methode === 'GET') {
+        const b = await mailbox.bijlage({ map: sp.get('map'), uid: sp.get('uid'), n: sp.get('n') });
+        if (!b) return stuur(res, 404, 'Niet gevonden');
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(b.naam).replace(/['()]/g, escape)}`, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Content-Length': b.data.length });
+        return res.end(b.data);
+      }
+      if (pad === '/intern/mail/nieuw' && methode === 'GET') {
+        const soort = ['antwoord', 'allen', 'doorsturen'].includes(sp.get('soort')) ? sp.get('soort') : '';
+        const vb = soort ? await mailbox.voorbeeld({ map: sp.get('map'), uid: sp.get('uid'), soort, handtekening }) : { aan: schoon(sp.get('aan'), 200), cc: '', onderwerp: schoon(sp.get('onderwerp'), 300), tekst: '', soort: '' };
+        if (!vb) return toon('Mail', mailViews.probleem(ctx, 'De oorspronkelijke mail is niet gevonden.'), 404);
+        return toon('Nieuwe mail', mailViews.opstellen(ctx, vb, { handtekening }));
+      }
+      if (pad === '/intern/mail/verstuur' && methode === 'POST') {
+        const { velden: f, bestanden } = await mailLees(req);
+        const totaal = bestanden.reduce((a, b) => a + b.data.length, 0);
+        const terug = { aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid, soort: '' };
+        try {
+          if (totaal > 15e6) throw new Error('De bijlagen zijn samen groter dan 15 MB.');
+          await mailbox.verstuur({ gebruiker: user.naam, aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, bijlagen: bestanden, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid });
+        } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Versturen is niet gelukt: ' + e.message, handtekening }), 400); }
+        return naar(res, '/intern/mail?verstuurd=1');
+      }
+      if (pad === '/intern/mail/actie' && methode === 'POST') {
+        const f = await leesBody(req);
+        if (!['gelezen', 'ongelezen', 'spam', 'verwijder'].includes(f.wat)) return stuur(res, 400, 'Onbekende actie');
+        await mailbox.actie({ map: f.map, uid: f.uid, wat: f.wat });
+        mailbox.status.laatst = 0; // teller direct vernieuwen
+        return naar(res, '/intern/mail?map=' + encodeURIComponent(f.wat === 'verwijder' || f.wat === 'spam' ? f.map : f.map));
+      }
+    } catch (e) {
+      console.error('Mail:', e.message);
+      return toon('Mail', mailViews.probleem(ctx, e.message), 502);
+    }
+  }
 
   // Urenregistratie
   const urenSql = 'SELECT u.*, us.naam AS wie, p.naam AS project FROM uren u JOIN users us ON us.id = u.user_id LEFT JOIN projects p ON p.id = u.project_id';
@@ -560,6 +622,7 @@ const server = http.createServer(async (req, res) => {
 
 // Elke minuut: herinneringen per push (afspraak over minder dan 30 minuten, en uren schrijven om 17:00)
 function tik() {
+  mailbox.controleer();
   try {
     agImp.periodiek();
     const nu = new Date(new Date().toLocaleString('en-US', { timeZone: agenda.ZONE }));
@@ -580,5 +643,6 @@ function tik() {
 
 server.listen(PORT, HOST, () => {
   setInterval(tik, 60 * 1000).unref();
+  setTimeout(() => mailbox.controleer(), 5000).unref();
   console.log(`Intivo draait op http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  (intern: /intern)`);
 });

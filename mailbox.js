@@ -1,0 +1,200 @@
+'use strict';
+// Zakelijke mail (gedeelde mailbox info@intivo.nl) in het platform: lijst, lezen, beantwoorden, versturen, verwijderen.
+const imap = require('./imap');
+const mime = require('./mime');
+const mail = require('./mail');
+
+const PER_PAGINA = 25;
+const NAMEN = { Menno: 'Menno van de Linde', 'C.J.': 'C.J. Kam' };
+const adresRe = /^[^\s<>@,;"]+@[^\s<>@,;"]+\.[^\s<>@,;"]+$/;
+const kopSectie = (o) => Object.entries(o.delen).find(([k]) => k.startsWith('BODY[HEADER'));
+
+// Welke map is Verzonden, Prullenbak enzovoort (op basis van de vlaggen van de server, anders op naam)
+function rollen(mappen) {
+  const vind = (attr, re) => (mappen.find((m) => m.attrs.includes(attr)) || mappen.find((m) => re.test(m.naam)) || {}).naam || '';
+  return {
+    inbox: (mappen.find((m) => m.naam.toUpperCase() === 'INBOX') || { naam: 'INBOX' }).naam,
+    verzonden: vind('\\sent', /^(sent|verzonden)/i), prullenbak: vind('\\trash', /^(trash|prullenbak|deleted)/i),
+    spam: vind('\\junk', /^(spam|junk)/i), concepten: vind('\\drafts', /^(drafts|concepten)/i),
+  };
+}
+const MAPNAAM = (r, naam) => (naam === r.inbox ? 'Postvak IN' : naam === r.verzonden ? 'Verzonden' : naam === r.prullenbak ? 'Prullenbak' : naam === r.spam ? 'Spam' : naam === r.concepten ? 'Concepten' : naam);
+
+function maak({ push, instelling, zetInstelling }) {
+  const status = { ongelezen: null, fout: '', laatst: 0 };
+  let verstuurd = []; // tijdstippen, tegen misbruik
+
+  async function metMappen(werk) {
+    return imap.sessie(async (i) => { const mappen = await i.mappen(); return werk(i, mappen, rollen(mappen)); });
+  }
+  const geldigeMap = (mappen, naam) => (mappen.some((m) => m.naam === naam) ? naam : null);
+
+  async function lijst({ map, zoek, pagina }) {
+    return metMappen(async (i, mappen, r) => {
+      const kies = geldigeMap(mappen, map) || r.inbox;
+      await i.kies(kies);
+      const q = String(zoek || '').trim().slice(0, 100).replace(/["\\\r\n]/g, ' ');
+      const crit = q ? `${/[^\x20-\x7e]/.test(q) ? 'CHARSET UTF-8 ' : ''}OR OR FROM "${q}" TO "${q}" SUBJECT "${q}"` : 'ALL';
+      const alle = (await i.zoek(crit)).reverse(); // nieuwste eerst
+      const p = Math.max(1, Number(pagina) || 1);
+      const uids = alle.slice((p - 1) * PER_PAGINA, p * PER_PAGINA);
+      const rijen = (await i.haal(uids, 'UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID)]')).map((o) => {
+        const k = kopSectie(o); const h = k ? mime.leesKopBericht(k[1]) : { van: [], aan: [], onderwerp: '', datum: '' };
+        return { uid: o.uid, gelezen: o.flags.includes('\\Seen'), beantwoord: o.flags.includes('\\Answered'), grootte: o.grootte, ...h, ms: Date.parse(h.datum) || 0 };
+      }).sort((a, b) => b.uid - a.uid);
+      return { map: kies, mappen: mappen.map((m) => ({ naam: m.naam, titel: MAPNAAM(r, m.naam) })).filter((m) => [r.inbox, r.verzonden, r.concepten, r.spam, r.prullenbak].includes(m.naam)), rollen: r, rijen, totaal: alle.length, pagina: p, paginas: Math.max(1, Math.ceil(alle.length / PER_PAGINA)), zoek: q };
+    });
+  }
+
+  async function haalBericht(i, uid) {
+    const o = (await i.haal([uid], 'UID FLAGS BODY.PEEK[]'))[0];
+    if (!o || !o.delen['BODY[]']) return null;
+    return { o, b: mime.leesBericht(o.delen['BODY[]']) };
+  }
+
+  async function lees({ map, uid }) {
+    return metMappen(async (i, mappen, r) => {
+      const kies = geldigeMap(mappen, map) || r.inbox;
+      await i.kies(kies);
+      const x = await haalBericht(i, Number(uid));
+      if (!x) return null;
+      if (!x.o.flags.includes('\\Seen')) { await i.vlag(Number(uid), '\\Seen', true); status.ongelezen = Math.max(0, (status.ongelezen || 1) - 1); }
+      return { map: kies, uid: Number(uid), bericht: x.b, gelezen: true, rollen: r, mappen };
+    });
+  }
+
+  // html voor het iframe: cid-plaatjes inline, geen scripts (de CSP en sandbox vangen de rest af)
+  async function htmlDeel({ map, uid }) {
+    return metMappen(async (i, mappen, r) => {
+      await i.kies(geldigeMap(mappen, map) || r.inbox);
+      const x = await haalBericht(i, Number(uid));
+      if (!x || !x.b.html) return null;
+      let h = x.b.html.replace(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]*>/gi, '');
+      h = h.replace(/<script[\s\S]*?<\/script\s*>/gi, '').replace(/<\/?(?:iframe|object|embed|form)\b[^>]*>/gi, ''); // extra zekerheid naast CSP en sandbox
+      for (const bl of x.b.bijlagen) if (bl.cid && /^image\//.test(bl.type) && bl.grootte < 3e6) h = h.split('cid:' + bl.cid).join(`data:${bl.type};base64,${bl.data.toString('base64')}`);
+      return h;
+    });
+  }
+  async function bijlage({ map, uid, n }) {
+    return metMappen(async (i, mappen, r) => {
+      await i.kies(geldigeMap(mappen, map) || r.inbox);
+      const x = await haalBericht(i, Number(uid));
+      return x ? x.b.bijlagen.find((b) => b.n === Number(n)) || null : null;
+    });
+  }
+
+  async function actie({ map, uid, wat }) {
+    return metMappen(async (i, mappen, r) => {
+      const kies = geldigeMap(mappen, map) || r.inbox;
+      await i.kies(kies); uid = Number(uid);
+      if (wat === 'gelezen') await i.vlag(uid, '\\Seen', true);
+      else if (wat === 'ongelezen') await i.vlag(uid, '\\Seen', false);
+      else if (wat === 'spam' && r.spam && kies !== r.spam) await i.verplaats(uid, r.spam);
+      else if (wat === 'verwijder') {
+        if (r.prullenbak && kies !== r.prullenbak) await i.verplaats(uid, r.prullenbak);
+        else { await i.vlag(uid, '\\Deleted', true); await i.cmd(i.caps.has('UIDPLUS') ? `UID EXPUNGE ${uid}` : 'EXPUNGE'); }
+      }
+    });
+  }
+
+  // voorbereiding van het opstelscherm (beantwoorden, allen beantwoorden, doorsturen)
+  async function voorbeeld({ map, uid, soort, ik, handtekening }) {
+    const eigen = (process.env.SMTP_USER || '').toLowerCase();
+    const l = await lees({ map, uid });
+    if (!l) return null;
+    const b = l.bericht;
+    const wie = (b.antwoordAan[0] || b.van[0] || { adres: '' });
+    const datum = b.datum ? new Date(b.datum).toLocaleString('nl-NL', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Amsterdam' }) : '';
+    const citaat = (b.tekst || b.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).split(/\r?\n/).map((r) => '> ' + r).join('\n');
+    const kop = `\n\n${handtekening}\n\n${soort === 'doorsturen' ? `---------- Doorgestuurd bericht ----------\nVan: ${(b.van[0] ? mime.adresTekst(b.van[0]) : '')}\nDatum: ${datum}\nOnderwerp: ${b.onderwerp}\nAan: ${b.aan.map(mime.adresTekst).join(', ')}\n\n${b.tekst || ''}` : `Op ${datum} schreef ${b.van[0] ? b.van[0].naam || b.van[0].adres : 'de afzender'}:\n${citaat}`}`;
+    const metRe = (o) => (/^(re|aw)\s*:/i.test(o) ? o : 'Re: ' + o), metFwd = (o) => (/^(fwd?|doorgestuurd)\s*:/i.test(o) ? o : 'Fwd: ' + o);
+    const anderen = [...b.aan, ...b.cc].filter((a) => a.adres.toLowerCase() !== eigen && a.adres.toLowerCase() !== wie.adres.toLowerCase());
+    return {
+      aan: soort === 'doorsturen' ? '' : wie.adres, cc: soort === 'allen' ? anderen.map((a) => a.adres).join(', ') : '',
+      onderwerp: soort === 'doorsturen' ? metFwd(b.onderwerp) : metRe(b.onderwerp), tekst: kop,
+      inReplyTo: soort === 'doorsturen' ? '' : b.messageId, references: soort === 'doorsturen' ? '' : [b.references, b.messageId].filter(Boolean).join(' ').trim(),
+      antwoordMap: l.map, antwoordUid: l.uid, soort,
+    };
+  }
+
+  async function verstuur({ gebruiker, aan, cc, onderwerp, tekst, bijlagen, inReplyTo, references, antwoordMap, antwoordUid }) {
+    const nu = Date.now(); verstuurd = verstuurd.filter((t) => nu - t < 3600e3);
+    if (verstuurd.length >= 40) throw new Error('Er zijn het afgelopen uur al veel mails verstuurd. Probeer het later opnieuw.');
+    const lijst = (s) => mime.leesAdressen(String(s || '').replace(/[\r\n]+/g, ','));
+    const naar = lijst(aan), kopie = lijst(cc);
+    if (!naar.length) throw new Error('Vul een geldig e-mailadres in bij Aan.');
+    if ([...naar, ...kopie].some((a) => !adresRe.test(a.adres)) || naar.length + kopie.length > 20) throw new Error('Een e-mailadres lijkt niet te kloppen (of er zijn meer dan 20 ontvangers).');
+    if (!String(onderwerp || '').trim() && !String(tekst || '').trim()) throw new Error('Schrijf een onderwerp of een bericht.');
+    const afzender = { naam: `${NAMEN[gebruiker] || gebruiker} (Intivo)`, adres: process.env.SMTP_USER };
+    const raw = mime.maakBericht({ van: afzender, aan: naar, cc: kopie, onderwerp: String(onderwerp || '').slice(0, 300), tekst: String(tekst || ''), bijlagen, inReplyTo, references });
+    await mail.verstuurRuw(raw, [...naar, ...kopie].map((a) => a.adres));
+    verstuurd.push(nu);
+    // kopie in Verzonden en markeren als beantwoord (mislukt dit, dan is de mail wel verstuurd)
+    try {
+      await metMappen(async (i, mappen, r) => {
+        if (r.verzonden) await i.toevoegen(r.verzonden, raw, '\\Seen');
+        if (antwoordUid) { const m = geldigeMap(mappen, antwoordMap); if (m) { await i.kies(m); await i.vlag(Number(antwoordUid), '\\Answered', true); } }
+      });
+    } catch (e) { console.error('Kopie in Verzonden mislukt:', e.message); }
+  }
+
+  // elke paar minuten: aantal ongelezen mails en een pushmelding bij nieuwe mail
+  let bezig = false;
+  async function controleer() {
+    if (bezig || !imap.ingesteld() || Date.now() - status.laatst < 110e3) return;
+    bezig = true; status.laatst = Date.now();
+    try {
+      await imap.sessie(async (i) => {
+        const mappen = await i.mappen(); const r = rollen(mappen);
+        await i.kies(r.inbox);
+        status.ongelezen = (await i.zoek('UNSEEN')).length; status.fout = '';
+        const laatste = Number(instelling('mail_laatste_uid')) || 0;
+        const nieuw = (await i.zoek(laatste ? `UID ${laatste + 1}:*` : 'ALL')).filter((u) => u > laatste);
+        if (!nieuw.length) return;
+        zetInstelling('mail_laatste_uid', String(Math.max(...nieuw)));
+        if (!laatste) return; // eerste keer: alleen het beginpunt vastleggen
+        for (const o of await i.haal(nieuw.slice(-3), 'UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)]')) {
+          const k = kopSectie(o); const h = k ? mime.leesKopBericht(k[1]) : { van: [], onderwerp: '' };
+          if (/^Aanvraag via website:/i.test(h.onderwerp)) continue; // heeft al een eigen pushmelding
+          const van = h.van[0] ? h.van[0].naam || h.van[0].adres : 'onbekend';
+          push.naarIedereen({ titel: 'Nieuwe mail van ' + van, tekst: h.onderwerp || '(geen onderwerp)', url: `/intern/mail/lees?map=${encodeURIComponent(r.inbox)}&uid=${o.uid}`, tag: 'mail-' + o.uid }).catch(() => {});
+        }
+      });
+    } catch (e) { status.fout = e.message; console.error('Mailcontrole mislukt:', e.message); } finally { bezig = false; }
+  }
+
+  return { status, lijst, lees, htmlDeel, bijlage, actie, voorbeeld, verstuur, controleer, ingesteld: imap.ingesteld, NAMEN };
+}
+
+// ---- formulier met bijlagen (multipart/form-data) lezen, zonder pakketten
+function leesRuw(req, max) {
+  return new Promise((ok, fout) => {
+    const delen = []; let n = 0;
+    req.on('data', (d) => { n += d.length; if (n > max) { fout(new Error('Het bericht is te groot (maximaal 15 MB aan bijlagen).')); req.destroy(); return; } delen.push(d); });
+    req.on('end', () => ok(Buffer.concat(delen)));
+    req.on('error', fout);
+  });
+}
+async function leesMultipart(req, max = 16e6) {
+  const m = String(req.headers['content-type'] || '').match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+  const velden = {}, bestanden = [];
+  if (!m) { const body = await leesRuw(req, 2e5); return { velden: Object.fromEntries(new URLSearchParams(body.toString('utf8'))), bestanden }; }
+  const buf = await leesRuw(req, max), grens = Buffer.from('--' + (m[1] || m[2]));
+  let pos = buf.indexOf(grens);
+  while (pos >= 0) {
+    const start = pos + grens.length;
+    if (buf.toString('latin1', start, start + 2) === '--') break;
+    const kopEind = buf.indexOf('\r\n\r\n', start); if (kopEind < 0) break;
+    const kop = buf.toString('utf8', start, kopEind);
+    const volgende = buf.indexOf(grens, kopEind + 4); if (volgende < 0) break;
+    const data = buf.subarray(kopEind + 4, volgende - 2); // zonder de CRLF voor de grens
+    const naam = (kop.match(/name="([^"]*)"/) || [])[1], bestand = (kop.match(/filename="([^"]*)"/) || [])[1];
+    const type = (kop.match(/Content-Type:\s*([^\r\n;]+)/i) || [])[1];
+    if (bestand !== undefined) { if (bestand && data.length) bestanden.push({ naam: bestand, type: type || 'application/octet-stream', data: Buffer.from(data) }); }
+    else if (naam) velden[naam] = data.toString('utf8');
+    pos = volgende;
+  }
+  return { velden, bestanden };
+}
+
+module.exports = { maak, leesMultipart, rollen, NAMEN };

@@ -37,6 +37,11 @@ function verstuur({ onderwerp, tekst, replyTo, aan, afzender }) {
   const lichaam = b64(tekst).replace(/(.{76})/g, '$1\r\n');
   const bericht = kopregels.join('\r\n') + '\r\n\r\n' + lichaam + '\r\n';
 
+  return smtp(c, [c.to], bericht);
+}
+
+// Eén SMTP-sessie: verstuurt een kant-en-klaar bericht (tekst met CRLF) naar één of meer ontvangers
+function smtp(c, ontvangers, bericht) {
   return new Promise((ok, fout) => {
     const socket = c.zonderTls
       ? net.connect(c.port, c.host)
@@ -45,7 +50,7 @@ function verstuur({ onderwerp, tekst, replyTo, aan, afzender }) {
     let wacht = null;
     let klaar = false;
     const einde = (err) => { if (klaar) return; klaar = true; clearTimeout(timer); socket.destroy(); err ? fout(err) : ok(); };
-    const timer = setTimeout(() => einde(new Error('SMTP time-out')), 20000);
+    const timer = setTimeout(() => einde(new Error('SMTP time-out')), 60000);
     socket.setEncoding('utf8');
     socket.on('error', einde);
     socket.on('close', () => einde(new Error('SMTP verbinding gesloten')));
@@ -71,7 +76,7 @@ function verstuur({ onderwerp, tekst, replyTo, aan, afzender }) {
       stuur(b64(c.user)); await verwacht(334);
       stuur(b64(c.pass)); await verwacht(235);
       stuur(`MAIL FROM:<${c.user}>`); await verwacht(250);
-      stuur(`RCPT TO:<${c.to}>`); await verwacht(250);
+      for (const r of ontvangers) { stuur(`RCPT TO:<${r}>`); await verwacht(250); }
       stuur('DATA'); await verwacht(354);
       socket.write(bericht.replace(/\r\n\./g, '\r\n..') + '\r\n.\r\n'); await verwacht(250);
       stuur('QUIT');
@@ -80,4 +85,13 @@ function verstuur({ onderwerp, tekst, replyTo, aan, afzender }) {
   });
 }
 
-module.exports = { verstuur, ingesteld };
+// Verstuurt een volledig opgebouwd bericht (Buffer, alleen ASCII) vanaf de zakelijke mailbox
+function verstuurRuw(raw, ontvangers) {
+  const c = cfg();
+  if (!ingesteld()) return Promise.reject(new Error('SMTP niet ingesteld'));
+  const geldig = ontvangers.map(schoon).filter((x) => /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(x));
+  if (!geldig.length) return Promise.reject(new Error('Geen geldige ontvanger'));
+  return smtp(c, geldig, raw.toString('latin1'));
+}
+
+module.exports = { verstuur, verstuurRuw, ingesteld };
