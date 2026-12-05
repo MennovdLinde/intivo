@@ -141,6 +141,7 @@ const instelling = (k) => (q1('SELECT waarde FROM instellingen WHERE sleutel = ?
 const zetInstelling = (k, w) => (w ? run('INSERT INTO instellingen (sleutel, waarde) VALUES (?, ?) ON CONFLICT(sleutel) DO UPDATE SET waarde = excluded.waarde', k, w) : run('DELETE FROM instellingen WHERE sleutel = ?', k));
 const meldAdres = (uid) => (instelling('meld_aan_' + uid) === '0' ? '' : instelling('meld_mail_' + uid));
 const push = require('./push').maak({ q, q1, run, instelling, zetInstelling });
+const agImp = require('./agenda-import').maak({ db, q, q1, run, instelling, zetInstelling, vandaag: agenda.vandaag });
 const pushFout = (e) => console.error('Push mislukt:', e.message);
 function meld(van, req, onderwerp, regels, pad) {
   push.naarAnderen(van.id, { titel: 'Intivo', tekst: onderwerp, url: pad, tag: pad }).catch(pushFout);
@@ -209,7 +210,9 @@ async function intern(req, res, url, user) {
     const ideeen = q(`SELECT * FROM ideas WHERE ${filter[0]} AND fase NOT IN ('Gestart','Geparkeerd') ORDER BY gewijzigd DESC LIMIT 8`, ...filter[1]);
     const taken = q(`SELECT t.*, p.naam AS project FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.klaar = 0 AND t.eigenaar_id = ? AND ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY t.id`, user.id, ...filter[1]);
     const notes = q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id ORDER BY n.aangemaakt DESC LIMIT 6');
-    const afspraken = q(`SELECT * FROM afspraken WHERE datum >= ? AND ${filter[0]} ORDER BY datum, begin LIMIT 4`, agenda.vandaag(), ...filter[1]);
+    const eigen = q(`SELECT * FROM afspraken WHERE datum >= ? AND ${filter[0]} ORDER BY datum, begin LIMIT 6`, agenda.vandaag(), ...filter[1]);
+    const ext = bedrijf === 'Alles' ? q('SELECT e.*, u.naam AS wie FROM externe_afspraken e JOIN users u ON u.id = e.user_id WHERE e.datum >= ? ORDER BY e.datum, e.begin LIMIT 6', agenda.vandaag()).map((e) => ({ ...e, extern: true, bedrijf: '' })) : [];
+    const afspraken = [...eigen, ...ext].sort((a, b) => (a.datum + (a.begin || '00:00')).localeCompare(b.datum + (b.begin || '00:00'))).slice(0, 5);
     const urenWeek = q('SELECT user_id, SUM(minuten) AS minuten FROM uren WHERE datum >= ? AND datum <= ? GROUP BY user_id', U.maandag(agenda.vandaag()), U.plusDagen(U.maandag(agenda.vandaag()), 6));
     const aandachtLijst = aandacht(user);
     zetInstelling('gezien_' + user.id, String(Date.now())); // volgende keer: wat is er nieuw sinds nu
@@ -223,8 +226,19 @@ async function intern(req, res, url, user) {
     const afspraken = q(`SELECT * FROM afspraken WHERE ${alle ? '1=1' : 'datum >= ?'} AND ${filter[0]} ORDER BY datum ${alle ? 'DESC' : ''}, begin`, ...(alle ? [] : [vandaag]), ...filter[1]);
     const host = req.headers.host || 'localhost';
     const feedUrl = `${SECURE ? 'https' : 'http'}://${host}/agenda/${agendaToken()}.ics`;
-    return pagina('Agenda', v.agendaLijst(ctx, afspraken, { alle, feedUrl, webcalUrl: feedUrl.replace(/^https?:/, 'webcal:'), vandaag }));
+    const extern = bedrijf === 'Alles' ? q(`SELECT e.*, u.naam AS wie FROM externe_afspraken e JOIN users u ON u.id = e.user_id WHERE e.datum ${alle ? '<' : '>='} ? ORDER BY e.datum ${alle ? 'DESC' : ''}, e.begin`, vandaag) : [];
+    return pagina('Agenda', v.agendaLijst(ctx, afspraken, { alle, feedUrl, webcalUrl: feedUrl.replace(/^https?:/, 'webcal:'), vandaag, extern, bron: agImp.status(user.id), bronMelding: url.searchParams.get('bron') }));
   }
+
+  // Eigen agenda (Google, iCloud, Outlook) inlezen via de privé-link
+  if (pad === '/intern/agenda/bron' && methode === 'POST') {
+    const f = await leesBody(req);
+    if (!agImp.bewaar(user.id, f.url, f.modus)) return naar(res, '/intern/agenda?bron=link');
+    await agImp.ververs(user.id);
+    return naar(res, '/intern/agenda?bron=' + (agImp.status(user.id).fout ? 'fout' : 'ok'));
+  }
+  if (pad === '/intern/agenda/bron/ververs' && methode === 'POST') { await agImp.ververs(user.id); return naar(res, '/intern/agenda?bron=' + (agImp.status(user.id).fout ? 'fout' : 'ok')); }
+  if (pad === '/intern/agenda/bron/verwijder' && methode === 'POST') { agImp.verwijder(user.id); return naar(res, '/intern/agenda?bron=weg'); }
   if (pad === '/intern/agenda/nieuw' && methode === 'GET') return pagina('Nieuwe afspraak', v.afspraakForm(ctx, null));
   if (pad === '/intern/agenda/nieuwe-link' && methode === 'POST') {
     run('DELETE FROM instellingen WHERE sleutel = ?', 'agenda_token');
@@ -547,6 +561,7 @@ const server = http.createServer(async (req, res) => {
 // Elke minuut: herinneringen per push (afspraak over minder dan 30 minuten, en uren schrijven om 17:00)
 function tik() {
   try {
+    agImp.periodiek();
     const nu = new Date(new Date().toLocaleString('en-US', { timeZone: agenda.ZONE }));
     const vandaag = agenda.vandaag(), min = nu.getHours() * 60 + nu.getMinutes();
     run("DELETE FROM instellingen WHERE sleutel LIKE 'gepusht_%' AND sleutel NOT LIKE ?", '%' + vandaag + '%');

@@ -319,7 +319,7 @@ function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [], urenW
     <div class="paneel"><h2>Ideeën in de maak</h2>${ideeen.length ? ideeen.map((i) => `<a class="item" href="/intern/ideeen/${i.id}"><b>${esc(i.titel)}</b><span class="label grijs">${esc(i.fase)}</span>${ctx.bedrijf === 'Alles' ? bedrijfLabel(i.bedrijf) : ''}</a>`).join('') : '<p class="leeg">Nog geen ideeën.</p>'}</div>
   </div>
   <div>
-    <div class="paneel"><h2>Komende afspraken</h2>${afspraken.length ? afspraken.map((a) => `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}<br><small>${afspraakMoment(a)}${a.locatie ? ' · ' + esc(a.locatie) : ''}</small></a>`).join('') : '<p class="leeg">Geen afspraken gepland.</p>'}<p style="margin:10px 0 0"><a href="/intern/agenda">Naar de agenda</a></p></div>
+    <div class="paneel"><h2>Komende afspraken</h2>${afspraken.length ? afspraken.map((a) => a.extern ? `<div class="item extern"><b>${esc(a.titel)}</b><span class="label grijs">Agenda van ${esc(a.wie)}</span><br><small>${afspraakMoment(a)}</small></div>` : `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}<br><small>${afspraakMoment(a)}${a.locatie ? ' · ' + esc(a.locatie) : ''}</small></a>`).join('') : '<p class="leeg">Geen afspraken gepland.</p>'}<p style="margin:10px 0 0"><a href="/intern/agenda">Naar de agenda</a></p></div>
     <div class="paneel"><h2>Uren deze week</h2>${ctx.gebruikers.map((g) => { const x = urenWeek.find((r) => r.user_id === g.id); return `<p style="margin:0 0 4px"><b>${esc(g.naam)}</b>: ${U.tijd(x ? x.minuten : 0)}</p>`; }).join('')}<p style="margin:10px 0 0"><a href="/intern/uren">Uren schrijven</a></p></div>
     <div class="paneel"><h2>Jouw open taken</h2>${taken.length ? taken.map((t) => `<a class="item" href="/intern/projecten/${t.project_id}"><b>${esc(t.titel)}</b><small>${esc(t.project)}</small></a>`).join('') : '<p class="leeg">Niets openstaand.</p>'}</div>
     <div class="paneel"><h2>Laatste notities</h2>${notes.length ? notes.map((n) => `<div class="notitie"><div class="wie2"><b>${esc(n.naam)}</b> · ${datum(n.aangemaakt)}</div><p>${esc(n.tekst.slice(0, 160))}</p></div>`).join('') : '<p class="leeg">Nog geen notities.</p>'}</div>
@@ -437,16 +437,37 @@ const afspraakMoment = (a) => {
   const d = new Date(a.datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
   return d + (a.begin ? ` · ${a.begin}${a.eind && a.eind !== a.begin ? '–' + a.eind : ''}` : ' · hele dag');
 };
-function agendaLijst(ctx, afspraken, { alle, feedUrl, webcalUrl, vandaag }) {
+function agendaLijst(ctx, afspraken, { alle, feedUrl, webcalUrl, vandaag, extern = [], bron = {}, bronMelding }) {
   const perDag = new Map();
-  for (const a of afspraken) { if (!perDag.has(a.datum)) perDag.set(a.datum, []); perDag.get(a.datum).push(a); }
-  const lijst = [...perDag].map(([datum, rijen]) => `<div class="paneel"><h2>${datum === vandaag ? 'Vandaag · ' : ''}${esc(new Date(datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h2>
-    ${rijen.map((a) => `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${a.begin ? esc(a.begin) + (a.eind && a.eind !== a.begin ? '–' + esc(a.eind) : '') + ' · ' : ''}${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}${a.notities ? `<br><small>${esc(a.notities.slice(0, 140))}</small>` : ''}</a>`).join('')}</div>`).join('');
+  for (const a of [...afspraken, ...extern.map((e) => ({ ...e, extern: true }))]) { if (!perDag.has(a.datum)) perDag.set(a.datum, []); perDag.get(a.datum).push(a); }
+  const dagen = [...perDag].sort((x, y) => (alle ? y[0].localeCompare(x[0]) : x[0].localeCompare(y[0])));
+  const tijdTekst = (a) => (a.begin ? esc(a.begin) + (a.eind && a.eind !== a.begin ? '–' + esc(a.eind) : '') + ' · ' : '');
+  const lijst = dagen.map(([datum, rijen]) => `<div class="paneel"><h2>${datum === vandaag ? 'Vandaag · ' : ''}${esc(new Date(datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h2>
+    ${rijen.sort((x, y) => (x.begin || '').localeCompare(y.begin || '')).map((a) => a.extern
+      ? `<div class="item extern"><b>${tijdTekst(a)}${esc(a.titel)}</b><span class="label grijs">Agenda van ${esc(a.wie)}</span>${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}</div>`
+      : `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${tijdTekst(a)}${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}${a.notities ? `<br><small>${esc(a.notities.slice(0, 140))}</small>` : ''}</a>`).join('')}</div>`).join('');
+  const meld = { ok: 'Je agenda is ingelezen.', fout: 'Het inlezen is niet gelukt: ' + (bron.fout || 'onbekende fout'), link: 'Deze link wordt niet herkend. Gebruik de privé-link (iCal) van Google Agenda, iCloud of Outlook.', weg: 'Je agenda is losgekoppeld en de ingelezen afspraken zijn verwijderd.' }[bronMelding];
+  const laatst = bron.laatst ? new Date(bron.laatst).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' }) : '';
   return `<div class="kop"><h1>Agenda</h1><div><a class="knop klein" href="/intern/agenda/nieuw">+ Afspraak</a></div></div>
+${meld ? `<div class="paneel"><b>${esc(meld)}</b></div>` : ''}
 ${lijst || `<div class="paneel"><p class="leeg">${alle ? 'Nog geen afspraken.' : 'Geen afspraken gepland.'}</p></div>`}
 <p><a href="/intern/agenda${alle ? '' : '?alle=1'}">${alle ? 'Alleen komende afspraken' : 'Ook eerdere afspraken tonen'}</a></p>
-<div class="paneel"><h2>Op je telefoon en in je eigen agenda</h2>
-  <p style="margin-top:0">Abonneer je agenda op deze link. Nieuwe en gewijzigde afspraken uit het platform komen dan vanzelf in Google Agenda of Apple Agenda. Het werkt één kant op: wat je hier invult verschijnt in je agenda, niet andersom.</p>
+<div class="paneel"><h2>Jouw eigen agenda in het platform</h2>
+  <p style="margin-top:0">Haal de afspraken uit je eigen Google Agenda, Apple Agenda of Outlook erbij, zodat jullie in het platform in één blik zien wanneer de ander tijd heeft. Het platform leest alleen mee (elk kwartier) en schrijft niets terug naar je agenda. Er worden geen wachtwoorden gebruikt, alleen de geheime agenda-link.</p>
+  ${bron.url ? `<p><b>Gekoppeld.</b> ${bron.aantal} ${bron.aantal === 1 ? 'afspraak' : 'afspraken'} ingelezen${laatst ? ', laatst gecontroleerd op ' + esc(laatst) : ''}. ${bron.modus === 'titel' ? 'De ander ziet de titels.' : 'De ander ziet alleen "Bezet".'}${bron.fout ? `<br><span style="color:#8f2a1d">Laatste fout: ${esc(bron.fout)}</span>` : ''}</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><form method="post" action="/intern/agenda/bron/ververs"><button class="knop klein licht" type="submit">Nu verversen</button></form><form method="post" action="/intern/agenda/bron/verwijder" onsubmit="return confirm('Je agenda loskoppelen? De ingelezen afspraken verdwijnen uit het platform.')"><button class="knop klein licht" type="submit">Loskoppelen</button></form></div>` : ''}
+  <form class="rij" method="post" action="/intern/agenda/bron" style="margin-top:14px">
+    <div><label for="bronurl">${bron.url ? 'Andere link gebruiken' : 'Privé-link van je agenda (iCal)'}</label><input type="text" id="bronurl" name="url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off" required></div>
+    <div><label for="bronmodus">Wat ziet de ander?</label><select id="bronmodus" name="modus"><option value="bezet" ${bron.modus !== 'titel' ? 'selected' : ''}>Alleen "Bezet" (aanbevolen, privé blijft privé)</option><option value="titel" ${bron.modus === 'titel' ? 'selected' : ''}>Titel en locatie</option></select></div>
+    <div><button class="knop klein" type="submit">${bron.url ? 'Opslaan en inlezen' : 'Koppelen'}</button></div>
+  </form>
+  <h3 style="font-size:15px;margin:16px 0 4px">Google Agenda</h3>
+  <p style="margin:0">Open op een computer <b>calendar.google.com</b>, ga naar Instellingen, kies links je agenda, en kopieer onder "Integreer agenda" het <b>Geheime adres in iCal-indeling</b>. Plak dat hierboven. Google werkt die link zelf met enige vertraging bij (soms enkele uren).</p>
+  <h3 style="font-size:15px;margin:16px 0 4px">Apple Agenda (iCloud)</h3>
+  <p style="margin:0">Maak in de Agenda-app op je Mac of iPhone bij voorkeur een aparte agenda voor werk, kies Delen en zet "Openbare agenda" aan, en kopieer de link. Let op: iCloud maakt dit een openbare link voor iedereen die hem kent. Zet er daarom geen privézaken in. Plak de link hierboven.</p>
+</div>
+<div class="paneel"><h2>Het platform in je eigen agenda</h2>
+  <p style="margin-top:0">Abonneer je agenda op deze link. Nieuwe en gewijzigde afspraken uit het platform komen dan vanzelf in Google Agenda of Apple Agenda.</p>
   <div class="rij"><div><label for="feed">Link voor je agenda (geheim, deel hem alleen met elkaar)</label><input type="text" id="feed" value="${esc(feedUrl)}" readonly onclick="this.select()"></div></div>
   <h3 style="font-size:15px;margin:16px 0 4px">Apple Agenda (iPhone, iPad, Mac)</h3>
   <p style="margin:0">Open op je iPhone <a href="${esc(webcalUrl)}">deze link</a> en kies Abonneren. Of: Agenda, Agenda's, Voeg agenda toe, Voeg agenda-abonnement toe en plak de link. Apple ververst standaard elk uur tot elke 15 minuten.</p>

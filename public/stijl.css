@@ -405,3 +405,6 @@ body.sm main.wrap { max-width: 1180px; padding-top: 14px; padding-bottom: 20px; 
 
 /* Wat vraagt aandacht */
 .aandacht{border-left:5px solid var(--blauw)}.aandacht .item.hoog{border-left:4px solid #c0392b}.aandacht h2 .teller{vertical-align:middle;margin-left:6px}
+
+/* Ingelezen afspraken uit een eigen agenda */
+.item.extern{cursor:default;background:rgba(255,255,255,.55);border-style:dashed}.item.extern:hover{transform:none;box-shadow:none}
