@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { db, init, controleerWachtwoord, zetWachtwoord } = require('./db');
 const v = require('./views');
 const taalEn = require('./taal-en');
+const U = require('./uren');
 const mail = require('./mail');
 const agenda = require('./agenda');
 
@@ -172,7 +173,8 @@ async function intern(req, res, url, user) {
     const taken = q(`SELECT t.*, p.naam AS project FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.klaar = 0 AND t.eigenaar_id = ? AND ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY t.id`, user.id, ...filter[1]);
     const notes = q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id ORDER BY n.aangemaakt DESC LIMIT 6');
     const afspraken = q(`SELECT * FROM afspraken WHERE datum >= ? AND ${filter[0]} ORDER BY datum, begin LIMIT 4`, agenda.vandaag(), ...filter[1]);
-    return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes, afspraken }));
+    const urenWeek = q('SELECT user_id, SUM(minuten) AS minuten FROM uren WHERE datum >= ? AND datum <= ? GROUP BY user_id', U.maandag(agenda.vandaag()), U.plusDagen(U.maandag(agenda.vandaag()), 6));
+    return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes, afspraken, urenWeek }));
   }
 
   // Agenda
@@ -214,6 +216,58 @@ async function intern(req, res, url, user) {
           w.titel, w.datum, w.begin, w.eind, w.locatie, w.notities, kies(f.bedrijf, BEDRIJVEN, a.bedrijf), Date.now(), id);
       }
       return naar(res, '/intern/agenda');
+    }
+  }
+
+
+  // Urenregistratie
+  const urenSql = 'SELECT u.*, us.naam AS wie, p.naam AS project FROM uren u JOIN users us ON us.id = u.user_id LEFT JOIN projects p ON p.id = u.project_id';
+  const urenProjecten = () => q(`SELECT id, naam, bedrijf FROM projects WHERE status != 'Afgerond' AND ${filter[0]} ORDER BY naam`, ...filter[1]);
+  const urenWaarden = (f, r, bestaand) => {
+    const pr = Number(f.project_id) ? q1('SELECT id, bedrijf FROM projects WHERE id = ?', Number(f.project_id)) : null;
+    return { ...r.waarden, project_id: pr ? pr.id : null, bedrijf: pr ? pr.bedrijf : kies(f.bedrijf, BEDRIJVEN, bestaand ? bestaand.bedrijf : 'Intivo') };
+  };
+  if (pad === '/intern/uren' && methode === 'GET') {
+    const vandaag = agenda.vandaag();
+    const wk = url.searchParams.get('week');
+    const start = U.maandag(wk && agenda.geldigeDatum(wk) ? wk : vandaag), einde = U.plusDagen(start, 6);
+    const mq = url.searchParams.get('maand');
+    const maand = U.geldigeMaand(mq) ? mq : U.plusDagen(start, 3).slice(0, 7);
+    const rijen = q(`${urenSql} WHERE u.datum >= ? AND u.datum <= ? AND ${filter[0].replace('bedrijf', 'u.bedrijf')} ORDER BY u.datum DESC, u.id DESC`, start, einde, ...filter[1]);
+    const maandRijen = q(`${urenSql} WHERE u.datum >= ? AND u.datum <= ? AND ${filter[0].replace('bedrijf', 'u.bedrijf')}`, maand + '-01', maand + '-31', ...filter[1]);
+    return pagina('Uren', v.urenOverzicht(ctx, { start, einde, rijen, projecten: urenProjecten(), maand, maandRijen, vandaag }));
+  }
+  if (pad === '/intern/uren/export' && methode === 'GET') {
+    const mq = url.searchParams.get('maand');
+    const maand = U.geldigeMaand(mq) ? mq : agenda.vandaag().slice(0, 7);
+    const rijen = q(`${urenSql} WHERE u.datum >= ? AND u.datum <= ? AND ${filter[0].replace('bedrijf', 'u.bedrijf')} ORDER BY u.datum, u.id`, maand + '-01', maand + '-31', ...filter[1]);
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="uren-${maand}.csv"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(U.maakCsv(rijen));
+  }
+  if (pad === '/intern/uren' && methode === 'POST') {
+    const f = await leesBody(req);
+    const r = U.leesRegel(f, schoon);
+    if (r.fout) return stuur(res, 400, v.app(ctx, 'Uren', v.urenForm(ctx, urenProjecten(), { ...f }, r.fout, agenda.vandaag())));
+    const w = urenWaarden(f, r, null), nu = Date.now();
+    run('INSERT INTO uren (user_id,datum,minuten,bedrijf,project_id,omschrijving,factureerbaar,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?)', user.id, w.datum, w.minuten, w.bedrijf, w.project_id, w.omschrijving, w.factureerbaar, nu, nu);
+    return naar(res, '/intern/uren?week=' + w.datum);
+  }
+  if ((m = pad.match(/^\/intern\/uren\/(\d+)\/(bewerken|verwijder)$/))) {
+    const id = Number(m[1]);
+    const x = q1('SELECT * FROM uren WHERE id = ?', id);
+    if (!x) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze regel bestaat niet (meer).</p>'));
+    if (x.user_id !== user.id) return stuur(res, 403, v.app(ctx, 'Uren', '<p>Je kunt alleen je eigen uren wijzigen.</p><p><a href="/intern/uren">Terug naar de uren</a></p>'));
+    if (methode === 'GET' && m[2] === 'bewerken') return pagina('Uren wijzigen', '<div class="kop"><h1>Uren wijzigen</h1></div>' + v.urenForm(ctx, urenProjecten(), x));
+    if (methode === 'POST') {
+      if (m[2] === 'verwijder') run('DELETE FROM uren WHERE id = ?', id);
+      else {
+        const f = await leesBody(req);
+        const r = U.leesRegel(f, schoon);
+        if (r.fout) return stuur(res, 400, v.app(ctx, 'Uren wijzigen', '<div class="kop"><h1>Uren wijzigen</h1></div>' + v.urenForm(ctx, urenProjecten(), { ...x, ...f, id, minuten: 0 }, r.fout)));
+        const w = urenWaarden(f, r, x);
+        run('UPDATE uren SET datum=?, minuten=?, bedrijf=?, project_id=?, omschrijving=?, factureerbaar=?, gewijzigd=? WHERE id=?', w.datum, w.minuten, w.bedrijf, w.project_id, w.omschrijving, w.factureerbaar, Date.now(), id);
+      }
+      return naar(res, '/intern/uren?week=' + x.datum);
     }
   }
 

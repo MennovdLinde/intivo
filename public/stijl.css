@@ -392,3 +392,13 @@ body.sm main.wrap { max-width: 1180px; padding-top: 14px; padding-bottom: 20px; 
 .nav .taal{font-weight:600;font-size:.85rem;letter-spacing:.04em;padding:.35rem .6rem;border:1px solid rgba(255,255,255,.35);border-radius:999px;color:#fff;text-decoration:none}
 .nav .taal:hover{background:rgba(255,255,255,.12)}
 @media (max-width: 720px) { .nav .links > a.taal:not(.knop) { display: inline-block; padding: 6px 10px; } }
+
+/* Urenregistratie */
+.weekbalk{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.weekbalk a{font-weight:700;text-decoration:none}
+.uurkpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:14px}
+.uurkpi .kpi{background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.9);border-radius:14px;padding:10px 14px}.uurkpi .kpi b{display:block;font-size:24px;color:var(--navy)}.uurkpi .kpi span{color:var(--zacht);font-size:13px}
+.dagkop{display:flex;justify-content:space-between;font-size:15px;margin:16px 0 8px;color:var(--navy);text-transform:capitalize}.dagkop span{color:var(--zacht);font-weight:600}
+.uurregel{display:flex;gap:14px;align-items:center;background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.9);border-radius:16px;padding:11px 14px;margin-bottom:8px}
+.uurregel .uur{font-size:20px;font-weight:800;color:var(--navy);min-width:56px}.uurregel .g{flex:1;min-width:0}.uurregel small{color:var(--zacht)}
+.tabelrand{overflow-x:auto}.uren-tabel{width:100%;border-collapse:collapse;font-size:15px}.uren-tabel th,.uren-tabel td{text-align:right;padding:9px 10px;border-bottom:1px solid rgba(10,30,90,.1)}
+.uren-tabel th:first-child,.uren-tabel td:first-child{text-align:left}.uren-tabel tfoot td{font-weight:800;border-top:2px solid rgba(10,30,90,.2);border-bottom:0}

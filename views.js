@@ -292,7 +292,7 @@ function inlog(fout) {
 
 function app(ctx, titel, inhoud) {
   const sm = Boolean(ctx.modus); // in een demo alleen de demo tonen: geen menu met ideeën, projecten enzovoort
-  const nav = sm ? '' : [['/intern', 'Overzicht'], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten'], ['/intern/agenda', 'Agenda']]
+  const nav = sm ? '' : [['/intern', 'Overzicht'], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten'], ['/intern/agenda', 'Agenda'], ['/intern/uren', 'Uren']]
     .map(([h, t]) => `<a href="${h}" class="${ctx.pad === h || (h !== '/intern' && ctx.pad.startsWith(h)) ? 'actief' : ''}">${t}</a>`).join('');
   const schakel = ['Alles', ...ctx.BEDRIJVEN].map((b) => `<a href="/intern/bedrijf?b=${b}" class="${!sm && ctx.bedrijf === b ? 'actief' : ''}">${b}</a>`).join('') + `<a href="/intern/skillmatrix" class="${ctx.modus === 'skillmatrix' ? 'actief' : ''}">Skill matrix</a><a href="/intern/workforce" class="${ctx.modus === 'workforce' ? 'actief' : ''}">Workforce</a>`;
   return kop(titel + ' – Intivo intern') + `<body class="app${sm ? ' sm' : ''}">
@@ -308,7 +308,7 @@ const notitieLijst = (notes) => notes.length
 
 const notitieForm = (actie) => `<form class="rij" method="post" action="${actie}"><textarea name="tekst" placeholder="Schrijf een notitie of reactie…" required></textarea><div><button class="knop klein" type="submit">Plaatsen</button></div></form>`;
 
-function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [] }) {
+function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [], urenWeek = [] }) {
   const nieuw = `<a class="knop klein" href="/intern/ideeen/nieuw">+ Idee</a> <a class="knop klein licht" href="/intern/projecten/nieuw">+ Project</a>`;
   const aanvraagMelding = ctx.nieuweAanvragen ? `<a class="item" href="/intern/aanvragen" style="margin-bottom:18px"><b>${ctx.nieuweAanvragen} nieuwe ${ctx.nieuweAanvragen === 1 ? 'aanvraag' : 'aanvragen'} via de website</b><small>Bekijk ze onder Aanvragen</small></a>` : '';
   const meldHint = ctx.geenMeldadres ? `<a class="item" href="/intern/meldingen" style="margin-bottom:18px"><b>Wil je een mail bij een nieuw idee of project?</b><small>Vul je e-mailadres in onder Meldingen</small></a>` : '';
@@ -320,6 +320,7 @@ function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [] }) {
   </div>
   <div>
     <div class="paneel"><h2>Komende afspraken</h2>${afspraken.length ? afspraken.map((a) => `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}<br><small>${afspraakMoment(a)}${a.locatie ? ' · ' + esc(a.locatie) : ''}</small></a>`).join('') : '<p class="leeg">Geen afspraken gepland.</p>'}<p style="margin:10px 0 0"><a href="/intern/agenda">Naar de agenda</a></p></div>
+    <div class="paneel"><h2>Uren deze week</h2>${ctx.gebruikers.map((g) => { const x = urenWeek.find((r) => r.user_id === g.id); return `<p style="margin:0 0 4px"><b>${esc(g.naam)}</b>: ${U.tijd(x ? x.minuten : 0)}</p>`; }).join('')}<p style="margin:10px 0 0"><a href="/intern/uren">Uren schrijven</a></p></div>
     <div class="paneel"><h2>Jouw open taken</h2>${taken.length ? taken.map((t) => `<a class="item" href="/intern/projecten/${t.project_id}"><b>${esc(t.titel)}</b><small>${esc(t.project)}</small></a>`).join('') : '<p class="leeg">Niets openstaand.</p>'}</div>
     <div class="paneel"><h2>Laatste notities</h2>${notes.length ? notes.map((n) => `<div class="notitie"><div class="wie2"><b>${esc(n.naam)}</b> · ${datum(n.aangemaakt)}</div><p>${esc(n.tekst.slice(0, 160))}</p></div>`).join('') : '<p class="leeg">Nog geen notities.</p>'}</div>
   </div>
@@ -476,6 +477,56 @@ ${a ? `<div class="paneel"><form method="post" action="/intern/agenda/${a.id}/ve
 }
 
 
+// ---- Urenregistratie
+const U = require('./uren');
+const kortDag = (d) => new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+const projectOpties = (ctx, projecten, gekozen) => `<option value="">Geen project</option>` + projecten.map((p) => `<option value="${p.id}" ${p.id === gekozen ? 'selected' : ''}>${esc(p.naam)}${ctx.bedrijf === 'Alles' ? ' (' + esc(p.bedrijf) + ')' : ''}</option>`).join('');
+function urenRegel(ctx, x, vandaag) {
+  return `<div class="uurregel"><div class="uur">${U.tijd(x.minuten)}</div><div class="g"><b>${esc(x.project || 'Geen project')}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(x.bedrijf) : ''}${x.factureerbaar ? '<span class="label groen">factureerbaar</span>' : ''}${x.omschrijving ? `<br><small>${esc(x.omschrijving)}</small>` : ''}<br><small>${esc(x.wie)}</small></div>${x.user_id === ctx.user.id ? `<a class="knop klein licht" href="/intern/uren/${x.id}/bewerken">Wijzig</a>` : ''}</div>`;
+}
+function urenForm(ctx, projecten, r, fout, datumStandaard) {
+  const nieuw = !r || !r.id;
+  return `${fout ? `<div class="paneel"><b>${esc(fout)}</b></div>` : ''}
+<form class="paneel rij" method="post" action="${nieuw ? '/intern/uren' : `/intern/uren/${r.id}/bewerken`}">
+  ${nieuw ? '<h2 style="margin-top:0">Uren schrijven</h2>' : ''}
+  <div class="twee">
+    <div><label for="datum">Datum</label><input type="date" id="datum" name="datum" value="${esc(r?.datum || datumStandaard)}" required></div>
+    <div><label for="uren">Uren</label><input type="text" id="uren" name="uren" inputmode="decimal" placeholder="2,5 of 2:30" value="${r?.minuten ? esc(U.tijd(r.minuten)) : esc(r?.uren || '')}" required ${nieuw ? '' : 'autofocus'}></div>
+  </div>
+  <div class="twee">
+    <div><label for="project_id">Project</label><select id="project_id" name="project_id">${projectOpties(ctx, projecten, r?.project_id)}</select></div>
+    <div><label for="bedrijf">Bedrijf (als er geen project is)</label><select id="bedrijf" name="bedrijf">${optie(ctx.BEDRIJVEN, huidigBedrijf(ctx, r))}</select></div>
+  </div>
+  <div><label for="omschrijving">Wat heb je gedaan?</label><input type="text" id="omschrijving" name="omschrijving" value="${esc(r?.omschrijving)}" maxlength="500"></div>
+  <div><label><input type="checkbox" name="factureerbaar" value="1" ${r?.factureerbaar ? 'checked' : ''} style="width:auto"> Factureerbaar (voor een klant)</label></div>
+  <div><button class="knop" type="submit">${nieuw ? 'Opslaan' : 'Wijziging opslaan'}</button>${nieuw ? '' : ' <a class="knop licht" href="/intern/uren">Annuleren</a>'}</div>
+</form>
+${nieuw ? '' : `<div class="paneel"><form method="post" action="/intern/uren/${r.id}/verwijder" onsubmit="return confirm('Deze regel verwijderen?')"><button class="knop klein licht" type="submit">Regel verwijderen</button></form></div>`}`;
+}
+function urenOverzicht(ctx, { start, einde, rijen, projecten, maand, maandRijen, vandaag }) {
+  const dagen = [...new Set(rijen.map((x) => x.datum))].sort().reverse();
+  const perWie = (lijst) => { const m = new Map(); for (const g of ctx.gebruikers) m.set(g.id, 0); for (const x of lijst) m.set(x.user_id, (m.get(x.user_id) || 0) + x.minuten); return m; };
+  const week = perWie(rijen), totaalWeek = rijen.reduce((a, x) => a + x.minuten, 0), fact = rijen.filter((x) => x.factureerbaar).reduce((a, x) => a + x.minuten, 0);
+  const kpi = ctx.gebruikers.map((g) => `<div class="kpi"><b>${U.tijd(week.get(g.id) || 0)}</b><span>${esc(g.naam)}</span></div>`).join('');
+  const projecten2 = new Map();
+  for (const x of maandRijen) { const k = x.project || `Zonder project (${x.bedrijf})`; if (!projecten2.has(k)) projecten2.set(k, { naam: k, per: new Map(), totaal: 0 }); const e = projecten2.get(k); e.per.set(x.user_id, (e.per.get(x.user_id) || 0) + x.minuten); e.totaal += x.minuten; }
+  const maandTot = perWie(maandRijen), maandAlles = maandRijen.reduce((a, x) => a + x.minuten, 0);
+  const maandNaam = new Date(maand + '-15T12:00:00').toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
+  const vorigeMaand = U.plusDagen(maand + '-01', -1).slice(0, 7), volgendeMaand = U.plusDagen(maand + '-28', 6).slice(0, 7);
+  const vorig = U.plusDagen(start, -7), volg = U.plusDagen(start, 7);
+  const titel = start === U.maandag(vandaag) ? 'Deze week' : `Week van ${new Date(start + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })}`;
+  return `<div class="kop"><h1>Uren</h1><div><a class="knop klein licht" href="/intern/uren/export?maand=${esc(maand)}">Download ${esc(maandNaam)} (Excel)</a></div></div>
+${urenForm(ctx, projecten, null, null, vandaag > einde || vandaag < start ? start : vandaag)}
+<div class="paneel"><div class="weekbalk"><a href="/intern/uren?week=${vorig}">‹ Vorige week</a><h2 style="margin:0">${titel}</h2><a href="/intern/uren?week=${volg}">Volgende week ›</a></div>
+  <div class="uurkpi"><div class="kpi"><b>${U.tijd(totaalWeek)}</b><span>samen</span></div>${kpi}<div class="kpi"><b>${U.tijd(fact)}</b><span>factureerbaar</span></div></div>
+  ${dagen.length ? dagen.map((d) => `<h3 class="dagkop">${d === vandaag ? 'Vandaag · ' : ''}${esc(kortDag(d))} <span>${U.tijd(rijen.filter((x) => x.datum === d).reduce((a, x) => a + x.minuten, 0))}</span></h3>${rijen.filter((x) => x.datum === d).map((x) => urenRegel(ctx, x, vandaag)).join('')}`).join('') : '<p class="leeg">Deze week nog geen uren geschreven.</p>'}
+  ${start !== U.maandag(vandaag) ? '<p style="margin:12px 0 0"><a href="/intern/uren">Naar deze week</a></p>' : ''}
+</div>
+<div class="paneel"><div class="weekbalk"><a href="/intern/uren?week=${start}&maand=${vorigeMaand}">‹ ${esc(new Date(vorigeMaand + '-15T12:00:00').toLocaleDateString('nl-NL', { month: 'long' }))}</a><h2 style="margin:0">Per project in ${esc(maandNaam)}</h2><a href="/intern/uren?week=${start}&maand=${volgendeMaand}">${esc(new Date(volgendeMaand + '-15T12:00:00').toLocaleDateString('nl-NL', { month: 'long' }))} ›</a></div>
+  ${projecten2.size ? `<div class="tabelrand"><table class="uren-tabel"><thead><tr><th>Project</th>${ctx.gebruikers.map((g) => `<th>${esc(g.naam)}</th>`).join('')}<th>Samen</th></tr></thead><tbody>${[...projecten2.values()].sort((a, b) => b.totaal - a.totaal).map((e) => `<tr><td>${esc(e.naam)}</td>${ctx.gebruikers.map((g) => `<td>${e.per.get(g.id) ? U.tijd(e.per.get(g.id)) : '–'}</td>`).join('')}<td><b>${U.tijd(e.totaal)}</b></td></tr>`).join('')}</tbody><tfoot><tr><td>Totaal</td>${ctx.gebruikers.map((g) => `<td>${U.tijd(maandTot.get(g.id) || 0)}</td>`).join('')}<td>${U.tijd(maandAlles)}</td></tr></tfoot></table></div>` : '<p class="leeg">Deze maand nog geen uren.</p>'}
+</div>`;
+}
+
 function demo(ctx, sleutel, naam, bestand, bestaat) {
   if (!bestaat) return `<div class="paneel"><h2>${esc(naam)}</h2><p>De demo staat nog niet op deze server. Zet <code>data/demo/${esc(bestand)}</code> op de server.</p></div>`;
   return `<div class="demo-kop"><span>${esc(naam)} · voorbeeld met verzonnen gegevens</span><a href="/intern/${sleutel}/demo" target="_blank" rel="noopener">Op volledig scherm openen</a></div>
@@ -497,4 +548,4 @@ ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<di
 <form class="paneel" method="post" action="/intern/meldingen/test"><p style="margin-top:0">Eerst opslaan, dan hiermee kijken of het aankomt.</p><button class="knop klein licht" type="submit">Stuur een testmail</button></form>`;
 }
 
-module.exports = { meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+module.exports = { urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };

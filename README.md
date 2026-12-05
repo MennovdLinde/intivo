@@ -59,3 +59,6 @@ Zie `../00 Start hier (voor de nieuwe sessie).md` voor de stand, de open punten 
 ## Engelse versie
 - Website: `taal-en.js` vertaalt de uitvoer van `views.website()`. `node bouw-statisch.js` maakt `index.html` (NL) en `en/index.html` (EN); op de server staat `/en`. Nieuwe tekst op de NL-pagina? Voeg de vertaling toe in `taal-en.js` (anders blijft die regel Nederlands).
 - Skill matrix demo: NL/EN-knop rechts naast de tabbladen (onthoudt de keuze). Bestand: `data/demo/skillmatrix.html` (alleen op de server, niet in git).
+
+## Urenregistratie
+Tabblad Uren in het platform: uren schrijven per dag (2,5 of 2:30), koppelen aan een project of alleen een bedrijf, factureerbaar aanvinken. Weekoverzicht met totalen per persoon, maandtabel per project (Menno / C.J.), download per maand als Excel-bestand (csv met puntkomma). Je kunt alleen je eigen regels wijzigen of verwijderen; je ziet wel elkaars uren. Wijziging aan de server: nieuwe tabel `uren` (wordt vanzelf aangemaakt), dus `update.sh` is nodig. Ook het bedrijf-filter (Alles/Intivo/Wijntje) werkt op de uren.
