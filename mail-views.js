@@ -25,7 +25,6 @@ function lijst(ctx, d, { melding } = {}) {
   const nav = (p, t) => `<a class="knop klein licht" href="${esc(url('/intern/mail', { map: d.map, zoek: d.zoek, pagina: p }))}">${t}</a>`;
   return `<div class="kop"><h1>Mail</h1><div><a class="knop klein" href="/intern/mail/nieuw">+ Nieuwe mail</a></div></div>
 ${meldingBlok(melding)}
-<div class="paneel"><p style="margin:0">Gedeelde mailbox <b>info@intivo.nl</b>. Jullie zien allebei dezelfde mails; als je beantwoordt, staat je naam in de afzender (bijvoorbeeld "Menno van de Linde (Intivo)"). Verwijderde mails staan nog in de Prullenbak.</p></div>
 ${mapTabs(d)}
 <form class="mailzoek" method="get" action="/intern/mail"><input type="hidden" name="map" value="${esc(d.map)}"><input type="search" name="zoek" value="${esc(d.zoek)}" placeholder="Zoek op afzender of onderwerp" autocomplete="off"><button class="knop klein licht" type="submit">Zoeken</button></form>
 <div class="maillijst">${d.rijen.length ? d.rijen.map(rij).join('') : `<p class="leeg" style="padding:16px">${d.zoek ? 'Niets gevonden.' : 'Geen mails in deze map.'}</p>`}</div>
