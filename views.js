@@ -305,6 +305,7 @@ const ICO = {
   vouw: '<polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>',
   uit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  boek: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
 };
 const ico = (n) => `<svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
 
@@ -316,11 +317,11 @@ function app(ctx, titel, inhoud) {
   const groepen = [
     [null, [['/intern', 'Vandaag', 'home', ctx.aandacht]]],
     ['Dagelijks', [['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]],
-    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen']]],
+    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen'], ['/intern/boekhouding', 'Boekhouding', 'boek']]],
     ["Demo's", [['/intern/skillmatrix', 'Skill matrix', 'skill'], ['/intern/workforce', 'Workforce', 'workforce']]],
   ];
   const nav = groepen.map(([naam, lijst]) => `${naam ? `<div class="zij-groep">${esc(naam)}</div>` : ''}${lijst.map((x) => item(...x)).join('')}`).join('');
-  const nieuw = [['/intern/uren', 'Uren schrijven'], ['/intern/ideeen/nieuw', 'Idee'], ['/intern/projecten/nieuw', 'Project'], ['/intern/agenda/nieuw', 'Afspraak'], ['/intern/mail/nieuw', 'Mail']];
+  const nieuw = [['/intern/uren', 'Uren schrijven'], ['/intern/ideeen/nieuw', 'Idee'], ['/intern/projecten/nieuw', 'Project'], ['/intern/agenda/nieuw', 'Afspraak'], ['/intern/boekhouding/nieuw', 'Boeking'], ['/intern/mail/nieuw', 'Mail']];
   const bedrijven = ['Alles', ...ctx.BEDRIJVEN];
   const onder = [['/intern', 'Vandaag', 'home', ctx.aandacht], ['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]
     .map(([h, t, i, n]) => `<a href="${h}" class="${actief(h) ? 'actief' : ''}">${ico(i)}<span>${t}</span>${teller(n)}</a>`).join('');

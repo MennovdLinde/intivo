@@ -510,3 +510,19 @@ body.zijbalk.sm .demo-frame, body.zijbalk.sm .fb { height: calc(100vh - 90px); }
 .weektot{margin:14px 0 4px;font-weight:700;color:var(--navy)}.weekdoel{margin-top:10px}.weekdoel label{display:block;font-size:13px;font-weight:700;margin-bottom:4px}.weekdoel small{display:block;color:var(--zacht);margin-top:4px}
 .doelbalk{height:10px;background:rgba(10,30,90,.1);border-radius:999px;overflow:hidden;margin:0 0 14px}.doelbalk i{display:block;height:100%;background:var(--blauw)}
 @media (max-width:760px){.weekkop{display:none}.weekrij{grid-template-columns:90px 1fr}.weekrij .wd{grid-row:span 1}.weekrij>div:nth-child(3),.weekrij>div:nth-child(4){grid-column:1/-1}}
+
+/* Boekhouding */
+.boekrij{display:grid;grid-template-columns:130px minmax(0,1fr) 190px auto;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid rgba(10,30,90,.08)}.boekrij:last-child{border:0}
+.boekrij small{display:block;color:var(--zacht);font-size:13px}.boekrij .bb{text-align:right}.boekrij .bb.plus b{color:var(--groen)}.boekrij .ba{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:24px}.catrij{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(10,30,90,.07);font-size:15px}
+.seg2{display:flex;gap:18px;font-weight:700}.seg2 input{width:auto}
+@media (max-width:800px){.boekrij{grid-template-columns:1fr auto}.boekrij .bo{grid-column:1/-1;grid-row:2}.boekrij .ba{grid-column:1/-1;justify-content:flex-start}.cols2{grid-template-columns:1fr}}
+
+/* Bon scannen */
+.scanbox{display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-left:5px solid var(--cyaan)}.scanbox>div:first-child{flex:1;min-width:260px}
+.scanacties{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.scanacties input[type=file]{max-width:260px;font-size:14px}
+.scaninfo{border-left:5px solid var(--blauw)}.bonbeeld{max-width:240px;max-height:300px;border-radius:12px;border:1px solid rgba(10,30,90,.15);display:block}
+
+.snel-kop{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}.snel-kop a{font-size:14px}
+.snel-velden{display:grid;grid-template-columns:150px minmax(0,1fr) 170px 100px;gap:12px;align-items:end}.snel-velden .breed{grid-column:span 2}.snel-velden label{display:block;font-size:13px;font-weight:700;margin-bottom:3px}.snel-velden input,.snel-velden select{width:100%;font:inherit;padding:9px 11px;border:1px solid rgba(10,30,90,.2);border-radius:10px;background:#fff}.snel-knop{display:flex;align-items:end}
+@media (max-width:900px){.snel-velden{grid-template-columns:1fr 1fr}.snel-velden .breed{grid-column:1/-1}}

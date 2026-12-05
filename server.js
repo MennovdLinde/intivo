@@ -7,6 +7,8 @@ const { db, init, controleerWachtwoord, zetWachtwoord } = require('./db');
 const v = require('./views');
 const taalEn = require('./taal-en');
 const U = require('./uren');
+const BH = require('./boekhouding');
+const boekViews = require('./boek-views');
 const mail = require('./mail');
 const agenda = require('./agenda');
 
@@ -23,6 +25,7 @@ const HOST = process.env.HOST || '127.0.0.1';
 const PUBLIC = path.join(__dirname, 'public');
 // Demo's die alleen na inloggen te zien zijn. De bestanden staan in de datamap (niet in git) en worden op de server gezet.
 const DEMODIR = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'demo');
+const BONNEN = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'bonnen'); // bonnen en facturen bij boekingen (niet in git)
 const DEMOS = {
   skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}', tabs: { start: 'Start', zoek: 'Zoeken', plan: 'Plannen', dag: 'Dagplanning', over: 'Overzicht' }, rollen: {} },
   workforce: { naam: 'Workforce', bestand: 'workforce.html', tabs: { overzicht: 'Overzicht', mensen: 'Medewerkers', docs: 'Documenten', planning: 'Planning', uren: 'Uren en facturen', rapport: 'Rapportage', marge: 'Marge en analyse', jur: 'Juridisch en IND', audit: 'Audit trail', mijn: 'Mijn werk', fin: 'Facturen en payroll' }, rollen: { beheer: 'Beheerder', klant: 'Opdrachtgever', fk: 'Flexkracht', accnl: 'Accountant NL', accpt: 'Accountant PT' }, css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
@@ -187,6 +190,8 @@ function aandacht(user) {
   if (mailbox.status.ongelezen > 0) lijst.push({ niveau: 'normaal', tekst: `${mailbox.status.ongelezen} ongelezen ${mailbox.status.ongelezen === 1 ? 'mail' : 'mails'} in info@intivo.nl`, sub: 'Mail', href: '/intern/mail' });
   const nuAms = new Date(new Date().toLocaleString('en-US', { timeZone: agenda.ZONE }));
   const werkdag = nuAms.getDay() >= 1 && nuAms.getDay() <= 5;
+  const oud = q1("SELECT COUNT(*) AS n FROM boekingen WHERE soort = 'inkomst' AND betaald = 0 AND datum <= ?", U.plusDagen(vandaag, -30));
+  if (oud && oud.n) lijst.push({ niveau: 'normaal', tekst: `${oud.n} ${oud.n === 1 ? 'factuur staat' : 'facturen staan'} al meer dan 30 dagen open`, sub: 'Boekhouding', href: '/intern/boekhouding?soort=inkomst' });
   const doelUren = Number(instelling('uren_doel_' + user.id)) || 0;
   if (doelUren && (nuAms.getDay() === 4 || nuAms.getDay() === 5) && nuAms.getHours() >= 12) {
     const st = U.maandag(vandaag), gew = (q1('SELECT COALESCE(SUM(minuten),0) AS m FROM uren WHERE user_id = ? AND datum >= ? AND datum <= ?', user.id, st, U.plusDagen(st, 6)) || {}).m || 0;
@@ -340,6 +345,91 @@ async function intern(req, res, url, user) {
     } catch (e) {
       console.error('Mail:', e.message);
       return toon('Mail', mailViews.probleem(ctx, e.message), 502);
+    }
+  }
+
+  // Boekhouding: inkomsten en kosten met btw, bonnen, export voor de boekhouder
+  const boekSql = 'SELECT b.*, p.naam AS project, u.naam AS wie FROM boekingen b LEFT JOIN projects p ON p.id = b.project_id LEFT JOIN users u ON u.id = b.user_id';
+  const bFilter = filter[0].replace('bedrijf', 'b.bedrijf');
+  const boekProjecten = () => q("SELECT id, naam FROM projects ORDER BY naam");
+  const BOEKSOORT = (x) => (x === 'inkomst' ? 'inkomst' : 'kosten');
+  async function leesBoeking(f, bestanden, bestaand) {
+    const bedrag = BH.leesBedrag(f.bedrag), datum = schoon(f.datum, 10);
+    if (!agenda.geldigeDatum(datum)) return { fout: 'Kies een geldige datum.' };
+    if (!bedrag) return { fout: 'Vul een bedrag in, bijvoorbeeld 121,00.' };
+    const soort = BOEKSOORT(f.soort), pct = BH.BTW.includes(Number(f.btw_pct)) ? Number(f.btw_pct) : 21;
+    const pr = Number(f.project_id) ? q1('SELECT id FROM projects WHERE id = ?', Number(f.project_id)) : null;
+    const w = { datum, soort, bedrijf: kies(f.bedrijf, BEDRIJVEN, bestaand ? bestaand.bedrijf : 'Intivo'), relatie: schoon(f.relatie, 120), omschrijving: schoon(f.omschrijving, 300), categorie: schoon(f.categorie, 60) || 'Overig', factuurnr: schoon(f.factuurnr, 60), bedrag, pct, betaald: f.betaald === '1' ? 1 : 0, project_id: pr ? pr.id : null, bon_pad: bestaand ? bestaand.bon_pad : '', bon_naam: bestaand ? bestaand.bon_naam : '' };
+    const eigenBtw = f.btw_bedrag ? BH.leesBedrag(f.btw_bedrag) : null;
+    w.btw_cent = eigenBtw && eigenBtw < bedrag ? eigenBtw : null;
+    const bon = bestanden.find((x) => x.data.length);
+    if (bon) {
+      if (bon.data.length > 8e6) return { fout: 'De bon of factuur is groter dan 8 MB.' };
+      const ext = BH.bonSoort(bon.naam, bon.data);
+      if (!ext) return { fout: 'Gebruik een pdf, jpg, png of webp als bon of factuur.' };
+      fs.mkdirSync(BONNEN, { recursive: true });
+      const naam = crypto.randomBytes(12).toString('hex') + '.' + ext;
+      fs.writeFileSync(path.join(BONNEN, naam), bon.data, { mode: 0o600 });
+      if (bestaand && bestaand.bon_pad) fs.rmSync(path.join(BONNEN, path.basename(bestaand.bon_pad)), { force: true });
+      w.bon_pad = naam; w.bon_naam = path.basename(bon.naam).slice(0, 120).replace(/[\r\n"]/g, '');
+    }
+    return { w };
+  }
+  if (pad === '/intern/boekhouding' && methode === 'GET') {
+    const vandaag = agenda.vandaag(), per = BH.periode(url.searchParams.get('p'), vandaag);
+    const soort = url.searchParams.get('soort') === 'inkomst' ? 'inkomst' : url.searchParams.get('soort') === 'kosten' ? 'kosten' : '';
+    const zoek = schoon(url.searchParams.get('zoek'), 80);
+    const alle = q(`${boekSql} WHERE b.datum >= ? AND b.datum <= ? AND ${bFilter} ORDER BY b.datum DESC, b.id DESC`, per.van, per.tot, ...filter[1]);
+    const rijen = alle.filter((r) => (!soort || r.soort === soort) && (!zoek || [r.relatie, r.omschrijving, r.factuurnr, r.categorie].join(' ').toLowerCase().includes(zoek.toLowerCase())));
+    const openR = q(`SELECT COUNT(*) AS aantal, COALESCE(SUM(bedrag_incl),0) AS totaal FROM boekingen b WHERE b.soort = 'inkomst' AND b.betaald = 0 AND ${bFilter}`, ...filter[1])[0];
+    return pagina('Boekhouding', boekViews.overzicht(ctx, { per, rijen, t: BH.totalen(alle), soort, zoek, vandaag, open: openR, melding: url.searchParams.get('ok') === '1' ? 'Opgeslagen.' : '' }));
+  }
+  if (pad === '/intern/boekhouding/export' && methode === 'GET') {
+    const per = BH.periode(url.searchParams.get('p'), agenda.vandaag());
+    const rijen = q(`${boekSql} WHERE b.datum >= ? AND b.datum <= ? AND ${bFilter} ORDER BY b.datum, b.id`, per.van, per.tot, ...filter[1]);
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="boekhouding-${per.code}.csv"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(BH.maakCsv(rijen));
+  }
+
+  const bonBeeld = (naam) => `/intern/boekhouding/bonbeeld/${naam}`;
+  if ((m = pad.match(/^\/intern\/boekhouding\/bonbeeld\/([0-9a-f]{24})\.(png|jpg|webp)$/)) && methode === 'GET') {
+    const f = path.join(BONNEN, m[1] + '.' + m[2]);
+    if (!fs.existsSync(f)) return stuur(res, 404, 'Niet gevonden');
+    const data = fs.readFileSync(f);
+    res.writeHead(200, { 'Content-Type': { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' }[m[2]], 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=300', 'Content-Length': data.length });
+    return res.end(data);
+  }
+  if (pad === '/intern/boekhouding/nieuw' && methode === 'GET') return pagina('Nieuwe boeking', boekViews.formulier(ctx, null, { projecten: boekProjecten(), soort: BOEKSOORT(url.searchParams.get('soort')) }));
+  if (pad === '/intern/boekhouding' && methode === 'POST') {
+    const { velden: f, bestanden } = await mailLees(req, 9e6);
+    const r = await leesBoeking(f, bestanden, null);
+    if (r.fout) return stuur(res, 400, v.app(ctx, 'Nieuwe boeking', boekViews.formulier(ctx, { ...f, bedrag_incl: BH.leesBedrag(f.bedrag), btw_pct: Number(f.btw_pct) || 21, betaald: f.betaald === '1' ? 1 : 0 }, { fout: r.fout + (bestanden.some((x) => x.data.length) ? ' Kies de bon daarna opnieuw.' : ''), projecten: boekProjecten(), soort: BOEKSOORT(f.soort) })));
+    const w = r.w, nu = Date.now();
+    run('INSERT INTO boekingen (datum,soort,bedrijf,relatie,omschrijving,categorie,factuurnr,bedrag_incl,btw_pct,btw_cent,betaald,project_id,bon_pad,bon_naam,user_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', w.datum, w.soort, w.bedrijf, w.relatie, w.omschrijving, w.categorie, w.factuurnr, w.bedrag, w.pct, w.btw_cent, w.betaald, w.project_id, w.bon_pad, w.bon_naam, user.id, nu, nu);
+    return naar(res, '/intern/boekhouding?ok=1&p=' + w.datum.slice(0, 4) + '-Q' + (Math.floor((Number(w.datum.slice(5, 7)) - 1) / 3) + 1));
+  }
+  if ((m = pad.match(/^\/intern\/boekhouding\/(\d+)\/(bewerken|verwijder|betaald|bon)$/))) {
+    const id = Number(m[1]), b = q1('SELECT * FROM boekingen WHERE id = ?', id);
+    if (!b) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze boeking bestaat niet (meer).</p>'));
+    if (m[2] === 'bon' && methode === 'GET') {
+      const f = b.bon_pad ? path.join(BONNEN, path.basename(b.bon_pad)) : '';
+      if (!f || !fs.existsSync(f)) return stuur(res, 404, 'Geen bon');
+      const data = fs.readFileSync(f);
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(b.bon_naam || 'bon').replace(/['()]/g, escape)}`, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Content-Length': data.length });
+      return res.end(data);
+    }
+    if (m[2] === 'bewerken' && methode === 'GET') return pagina('Boeking wijzigen', boekViews.formulier(ctx, b, { projecten: boekProjecten(), scan: b.bon_pad && /\.(png|jpg|webp)$/.test(b.bon_pad) ? { bericht: 'Bon bij deze boeking', bonNaam: b.bon_naam, beeld: bonBeeld(path.basename(b.bon_pad)) } : null }));
+    if (methode === 'POST') {
+      if (m[2] === 'betaald') run('UPDATE boekingen SET betaald = 1, gewijzigd = ? WHERE id = ?', Date.now(), id);
+      else if (m[2] === 'verwijder') { if (b.bon_pad) fs.rmSync(path.join(BONNEN, path.basename(b.bon_pad)), { force: true }); run('DELETE FROM boekingen WHERE id = ?', id); }
+      else {
+        const { velden: f, bestanden } = await mailLees(req, 9e6);
+        const r = await leesBoeking(f, bestanden, b);
+        if (r.fout) return stuur(res, 400, v.app(ctx, 'Boeking wijzigen', boekViews.formulier(ctx, { ...b, ...f, id, bedrag_incl: b.bedrag_incl }, { fout: r.fout, projecten: boekProjecten() })));
+        const w = r.w;
+        run('UPDATE boekingen SET datum=?, soort=?, bedrijf=?, relatie=?, omschrijving=?, categorie=?, factuurnr=?, bedrag_incl=?, btw_pct=?, btw_cent=?, betaald=?, project_id=?, bon_pad=?, bon_naam=?, gewijzigd=? WHERE id=?', w.datum, w.soort, w.bedrijf, w.relatie, w.omschrijving, w.categorie, w.factuurnr, w.bedrag, w.pct, w.btw_cent, w.betaald, w.project_id, w.bon_pad, w.bon_naam, Date.now(), id);
+      }
+      return naar(res, '/intern/boekhouding?ok=1&p=' + b.datum.slice(0, 4) + '-Q' + (Math.floor((Number(b.datum.slice(5, 7)) - 1) / 3) + 1));
     }
   }
 

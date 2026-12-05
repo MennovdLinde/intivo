@@ -59,12 +59,21 @@ CREATE TABLE IF NOT EXISTS demo_feedback (
   tekst TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', parent_id INTEGER REFERENCES demo_feedback(id) ON DELETE CASCADE, aangemaakt INTEGER NOT NULL, gewijzigd INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS demo_feedback_demo ON demo_feedback (demo);
+CREATE TABLE IF NOT EXISTS boekingen (
+  id INTEGER PRIMARY KEY, datum TEXT NOT NULL, soort TEXT NOT NULL, bedrijf TEXT NOT NULL DEFAULT 'Intivo', relatie TEXT DEFAULT '', omschrijving TEXT DEFAULT '',
+  categorie TEXT DEFAULT '', factuurnr TEXT DEFAULT '', bedrag_incl INTEGER NOT NULL, btw_pct INTEGER NOT NULL DEFAULT 21, betaald INTEGER NOT NULL DEFAULT 1,
+  project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL, bon_pad TEXT DEFAULT '', bon_naam TEXT DEFAULT '',
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, aangemaakt INTEGER NOT NULL, gewijzigd INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS boekingen_datum ON boekingen (datum);
 CREATE INDEX IF NOT EXISTS uren_datum ON uren (datum);
 CREATE TABLE IF NOT EXISTS notes (
   id INTEGER PRIMARY KEY, soort TEXT NOT NULL, ref_id INTEGER NOT NULL,
   user_id INTEGER NOT NULL REFERENCES users(id), tekst TEXT NOT NULL, aangemaakt INTEGER NOT NULL
 );
 `);
+
+try { db.exec('ALTER TABLE boekingen ADD COLUMN btw_cent INTEGER'); } catch (e) { /* kolom bestaat al */ }
 
 function hashWachtwoord(ww) {
   const salt = crypto.randomBytes(16);
