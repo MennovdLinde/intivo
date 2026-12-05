@@ -62,3 +62,6 @@ Zie `../00 Start hier (voor de nieuwe sessie).md` voor de stand, de open punten 
 
 ## Urenregistratie
 Tabblad Uren in het platform: uren schrijven per dag (2,5 of 2:30), koppelen aan een project of alleen een bedrijf, factureerbaar aanvinken. Weekoverzicht met totalen per persoon, maandtabel per project (Menno / C.J.), download per maand als Excel-bestand (csv met puntkomma). Je kunt alleen je eigen regels wijzigen of verwijderen; je ziet wel elkaars uren. Wijziging aan de server: nieuwe tabel `uren` (wordt vanzelf aangemaakt), dus `update.sh` is nodig. Ook het bedrijf-filter (Alles/Intivo/Wijntje) werkt op de uren.
+
+## Wat vraagt aandacht (overzichtspagina)
+Bovenaan het Overzicht staat één lijst, op volgorde van belang: nieuwe aanvragen via de website (met hoe lang ze al wachten), afspraken van vandaag en morgen, projecten met een deadline binnen 7 dagen of al verstreken, nieuwe reacties/ideeën/projecten van de ander sinds je laatste bezoek aan het Overzicht, en (na 16:00 op werkdagen) een herinnering als je nog geen uren hebt geschreven. Het aantal staat ook als teller bij Overzicht in het menu. "Sinds je laatste bezoek" wordt per gebruiker bewaard in `instellingen` (`gezien_<id>`). Er is ook een `public/manifest.webmanifest`: op de telefoon kan het platform via "Zet op beginscherm" als app worden toegevoegd. Wijziging aan de server: `update.sh`.

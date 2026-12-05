@@ -1,0 +1,10 @@
+{
+  "name": "Intivo intern",
+  "short_name": "Intivo",
+  "start_url": "/intern",
+  "scope": "/intern",
+  "display": "standalone",
+  "background_color": "#061638",
+  "theme_color": "#061638",
+  "icons": [{ "src": "/public/ring.png", "sizes": "any", "type": "image/png", "purpose": "any" }]
+}

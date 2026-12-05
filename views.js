@@ -292,10 +292,10 @@ function inlog(fout) {
 
 function app(ctx, titel, inhoud) {
   const sm = Boolean(ctx.modus); // in een demo alleen de demo tonen: geen menu met ideeën, projecten enzovoort
-  const nav = sm ? '' : [['/intern', 'Overzicht'], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten'], ['/intern/agenda', 'Agenda'], ['/intern/uren', 'Uren']]
+  const nav = sm ? '' : [['/intern', 'Overzicht' + (ctx.aandacht ? ` <span class="teller">${ctx.aandacht}</span>` : '')], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten'], ['/intern/agenda', 'Agenda'], ['/intern/uren', 'Uren']]
     .map(([h, t]) => `<a href="${h}" class="${ctx.pad === h || (h !== '/intern' && ctx.pad.startsWith(h)) ? 'actief' : ''}">${t}</a>`).join('');
   const schakel = ['Alles', ...ctx.BEDRIJVEN].map((b) => `<a href="/intern/bedrijf?b=${b}" class="${!sm && ctx.bedrijf === b ? 'actief' : ''}">${b}</a>`).join('') + `<a href="/intern/skillmatrix" class="${ctx.modus === 'skillmatrix' ? 'actief' : ''}">Skill matrix</a><a href="/intern/workforce" class="${ctx.modus === 'workforce' ? 'actief' : ''}">Workforce</a>`;
-  return kop(titel + ' – Intivo intern') + `<body class="app${sm ? ' sm' : ''}">
+  return kop(titel + ' – Intivo intern').replace('</head>', '<link rel="manifest" href="/public/manifest.webmanifest"><meta name="theme-color" content="#061638"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Intivo"><link rel="apple-touch-icon" href="/public/ring.png"></head>') + `<body class="app${sm ? ' sm' : ''}">
 <div class="balk"><div class="wrap"><img src="/public/woordmerk-donker.png" alt="Intivo">${nav ? `<nav>${nav}</nav>` : ''}
 <div class="schakel">${schakel}</div>
 <div class="wie">${esc(ctx.user.naam)} <a href="/intern/meldingen" style="color:var(--blauw)">meldingen</a><form method="post" action="/intern/uitloggen" style="display:inline"><button type="submit">uitloggen</button></form></div></div></div>
@@ -308,11 +308,11 @@ const notitieLijst = (notes) => notes.length
 
 const notitieForm = (actie) => `<form class="rij" method="post" action="${actie}"><textarea name="tekst" placeholder="Schrijf een notitie of reactie…" required></textarea><div><button class="knop klein" type="submit">Plaatsen</button></div></form>`;
 
-function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [], urenWeek = [] }) {
-  const nieuw = `<a class="knop klein" href="/intern/ideeen/nieuw">+ Idee</a> <a class="knop klein licht" href="/intern/projecten/nieuw">+ Project</a>`;
-  const aanvraagMelding = ctx.nieuweAanvragen ? `<a class="item" href="/intern/aanvragen" style="margin-bottom:18px"><b>${ctx.nieuweAanvragen} nieuwe ${ctx.nieuweAanvragen === 1 ? 'aanvraag' : 'aanvragen'} via de website</b><small>Bekijk ze onder Aanvragen</small></a>` : '';
-  const meldHint = ctx.geenMeldadres ? `<a class="item" href="/intern/meldingen" style="margin-bottom:18px"><b>Wil je een mail bij een nieuw idee of project?</b><small>Vul je e-mailadres in onder Meldingen</small></a>` : '';
-  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1><div>${nieuw}</div></div>${aanvraagMelding}${meldHint}
+function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [], urenWeek = [], aandachtLijst = [] }) {
+  const snel = `<a class="knop klein" href="/intern/uren">+ Uren</a> <a class="knop klein licht" href="/intern/ideeen/nieuw">+ Idee</a> <a class="knop klein licht" href="/intern/projecten/nieuw">+ Project</a> <a class="knop klein licht" href="/intern/agenda/nieuw">+ Afspraak</a>`;
+  const nu = aandachtLijst.filter((x) => x.niveau !== 'laag'), laag = aandachtLijst.filter((x) => x.niveau === 'laag');
+  const aandacht = `<div class="paneel aandacht"><h2>Wat vraagt aandacht${nu.length ? ` <span class="teller">${nu.length}</span>` : ''}</h2>${nu.length ? nu.map((x) => `<a class="item ${x.niveau === 'hoog' ? 'hoog' : ''}" href="${esc(x.href)}"><b>${esc(x.tekst)}</b><small>${esc(x.sub)}</small></a>`).join('') : '<p class="leeg" style="margin:0">Niets dat nu aandacht nodig heeft. Fijn.</p>'}${laag.map((x) => `<a class="item" href="${esc(x.href)}"><b>${esc(x.tekst)}</b><small>${esc(x.sub)}</small></a>`).join('')}</div>`;
+  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1><div>${snel}</div></div>${aandacht}
 <div class="twee" style="align-items:start">
   <div>
     <div class="paneel"><h2>Lopende projecten</h2>${projecten.length ? projecten.map((p) => `<a class="item" href="/intern/projecten/${p.id}"><b>${esc(p.naam)}</b>${statusLabel(p.status)}${ctx.bedrijf === 'Alles' ? bedrijfLabel(p.bedrijf) : ''}<br><small>${p.klant ? esc(p.klant) + ' · ' : ''}${p.open} open ${p.open === 1 ? 'taak' : 'taken'}</small></a>`).join('') : '<p class="leeg">Geen lopende projecten.</p>'}</div>

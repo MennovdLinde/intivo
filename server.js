@@ -28,7 +28,7 @@ const DEMOS = {
   workforce: { naam: 'Workforce', bestand: 'workforce.html', css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
 };
 const DEMO_PAD = /^\/intern\/(skillmatrix|workforce)/;
-const TYPES = { '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const TYPES = { '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const BEDRIJVEN = ['Intivo', 'Wijntje'];
 const FASEN = ['Nieuw', 'Uitwerken', 'Valideren', 'Gestart', 'Geparkeerd'];
 const STATUSSEN = ['Verkennen', 'Lopend', 'Wacht op klant', 'Gepauzeerd', 'Afgerond'];
@@ -150,6 +150,38 @@ function meld(van, req, onderwerp, regels, pad) {
 }
 const kort = (s, n = 300) => { const x = String(s || '').trim(); return x.length > n ? x.slice(0, n) + '…' : x; };
 
+// "Wat vraagt aandacht": één lijst met wat nu actie nodig heeft, op volgorde van belang.
+function aandacht(user) {
+  const vandaag = agenda.vandaag(), morgen = U.plusDagen(vandaag, 1), over7 = U.plusDagen(vandaag, 7);
+  const lijst = [];
+  const gezienSleutel = 'gezien_' + user.id, gezien = Number(instelling(gezienSleutel)) || 0;
+  const nieuweAanvragen = q("SELECT bedrijf, naam, aangemaakt FROM aanvragen WHERE status = 'Nieuw' ORDER BY aangemaakt");
+  if (nieuweAanvragen.length) {
+    const dagen = Math.floor((Date.now() - nieuweAanvragen[0].aangemaakt) / 864e5);
+    lijst.push({ niveau: 'hoog', tekst: `${nieuweAanvragen.length} nieuwe ${nieuweAanvragen.length === 1 ? 'aanvraag' : 'aanvragen'} via de website`, sub: nieuweAanvragen.slice(0, 3).map((a) => a.bedrijf || a.naam).join(', ') + (dagen >= 1 ? ` · oudste wacht al ${dagen} ${dagen === 1 ? 'dag' : 'dagen'}` : ''), href: '/intern/aanvragen' });
+  }
+  for (const a of q('SELECT id, titel, datum, begin FROM afspraken WHERE datum IN (?, ?) ORDER BY datum, begin', vandaag, morgen)) {
+    lijst.push({ niveau: a.datum === vandaag ? 'hoog' : 'normaal', tekst: `${a.datum === vandaag ? 'Vandaag' : 'Morgen'}${a.begin ? ' ' + a.begin : ''}: ${a.titel}`, sub: 'Afspraak', href: `/intern/agenda/${a.id}/bewerken` });
+  }
+  for (const pr of q("SELECT id, naam, deadline FROM projects WHERE status != 'Afgerond' AND deadline != '' AND deadline <= ? ORDER BY deadline", over7)) {
+    const d = Math.round((Date.parse(pr.deadline + 'T12:00:00Z') - Date.parse(vandaag + 'T12:00:00Z')) / 864e5);
+    lijst.push({ niveau: d < 0 ? 'hoog' : 'normaal', tekst: `${pr.naam}: ${d < 0 ? `deadline ${-d} ${-d === 1 ? 'dag' : 'dagen'} verstreken` : d === 0 ? 'deadline is vandaag' : `deadline over ${d} ${d === 1 ? 'dag' : 'dagen'}`}`, sub: 'Project', href: '/intern/projecten/' + pr.id });
+  }
+  if (gezien) {
+    for (const n of q("SELECT n.soort, n.ref_id, n.tekst, u.naam FROM notes n JOIN users u ON u.id = n.user_id WHERE n.user_id != ? AND n.aangemaakt > ? ORDER BY n.aangemaakt DESC LIMIT 5", user.id, gezien)) {
+      lijst.push({ niveau: 'normaal', tekst: `Nieuwe reactie van ${n.naam}: ${kort(n.tekst, 90)}`, sub: n.soort === 'idea' ? 'Bij een idee' : 'Bij een project', href: (n.soort === 'idea' ? '/intern/ideeen/' : '/intern/projecten/') + n.ref_id });
+    }
+    for (const i of q('SELECT i.id, i.titel, u.naam FROM ideas i JOIN users u ON u.id = i.eigenaar_id WHERE i.eigenaar_id != ? AND i.aangemaakt > ? ORDER BY i.aangemaakt DESC LIMIT 3', user.id, gezien)) lijst.push({ niveau: 'normaal', tekst: `Nieuw idee van ${i.naam}: ${i.titel}`, sub: 'Idee', href: '/intern/ideeen/' + i.id });
+    for (const pr of q('SELECT p.id, p.naam, u.naam AS wie FROM projects p JOIN users u ON u.id = p.eigenaar_id WHERE p.eigenaar_id != ? AND p.aangemaakt > ? ORDER BY p.aangemaakt DESC LIMIT 3', user.id, gezien)) lijst.push({ niveau: 'normaal', tekst: `Nieuw project van ${pr.wie}: ${pr.naam}`, sub: 'Project', href: '/intern/projecten/' + pr.id });
+  }
+  const nuAms = new Date(new Date().toLocaleString('en-US', { timeZone: agenda.ZONE }));
+  const werkdag = nuAms.getDay() >= 1 && nuAms.getDay() <= 5;
+  if (werkdag && nuAms.getHours() >= 16 && !q1('SELECT 1 AS x FROM uren WHERE user_id = ? AND datum = ?', user.id, vandaag)) lijst.push({ niveau: 'normaal', tekst: 'Je hebt vandaag nog geen uren geschreven', sub: 'Uren', href: '/intern/uren' });
+  if (!instelling('meld_mail_' + user.id)) lijst.push({ niveau: 'laag', tekst: 'Wil je een mail bij een nieuw idee of project?', sub: 'Vul je e-mailadres in onder Meldingen', href: '/intern/meldingen' });
+  const w = { hoog: 0, normaal: 1, laag: 2 };
+  return lijst.sort((a, b) => w[a.niveau] - w[b.niveau]);
+}
+
 async function intern(req, res, url, user) {
   const methode = req.method;
   const pad = url.pathname;
@@ -157,6 +189,7 @@ async function intern(req, res, url, user) {
   const bedrijf = BEDRIJVEN.includes(ck.bedrijf) ? ck.bedrijf : 'Alles';
   const gebruikers = q('SELECT id, naam FROM users ORDER BY id');
   const ctx = { user, bedrijf, gebruikers, pad, geenMeldadres: !instelling('meld_mail_' + user.id), BEDRIJVEN, FASEN, STATUSSEN, nieuweAanvragen: q1("SELECT COUNT(*) AS n FROM aanvragen WHERE status = 'Nieuw'").n };
+  if (pad === '/intern' || (methode === 'GET' && !/^\/intern\/(skillmatrix|workforce)/.test(pad))) ctx.aandacht = aandacht(user).filter((x) => x.niveau !== 'laag').length;
   const filter = bedrijf === 'Alles' ? ['1=1', []] : ['bedrijf = ?', [bedrijf]];
   const pagina = (titel, inhoud) => stuur(res, 200, v.app(ctx, titel, inhoud));
   let m;
@@ -174,7 +207,9 @@ async function intern(req, res, url, user) {
     const notes = q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id ORDER BY n.aangemaakt DESC LIMIT 6');
     const afspraken = q(`SELECT * FROM afspraken WHERE datum >= ? AND ${filter[0]} ORDER BY datum, begin LIMIT 4`, agenda.vandaag(), ...filter[1]);
     const urenWeek = q('SELECT user_id, SUM(minuten) AS minuten FROM uren WHERE datum >= ? AND datum <= ? GROUP BY user_id', U.maandag(agenda.vandaag()), U.plusDagen(U.maandag(agenda.vandaag()), 6));
-    return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes, afspraken, urenWeek }));
+    const aandachtLijst = aandacht(user);
+    zetInstelling('gezien_' + user.id, String(Date.now())); // volgende keer: wat is er nieuw sinds nu
+    return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes, afspraken, urenWeek, aandachtLijst }));
   }
 
   // Agenda

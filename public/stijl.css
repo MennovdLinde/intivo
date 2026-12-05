@@ -402,3 +402,6 @@ body.sm main.wrap { max-width: 1180px; padding-top: 14px; padding-bottom: 20px; 
 .uurregel .uur{font-size:20px;font-weight:800;color:var(--navy);min-width:56px}.uurregel .g{flex:1;min-width:0}.uurregel small{color:var(--zacht)}
 .tabelrand{overflow-x:auto}.uren-tabel{width:100%;border-collapse:collapse;font-size:15px}.uren-tabel th,.uren-tabel td{text-align:right;padding:9px 10px;border-bottom:1px solid rgba(10,30,90,.1)}
 .uren-tabel th:first-child,.uren-tabel td:first-child{text-align:left}.uren-tabel tfoot td{font-weight:800;border-top:2px solid rgba(10,30,90,.2);border-bottom:0}
+
+/* Wat vraagt aandacht */
+.aandacht{border-left:5px solid var(--blauw)}.aandacht .item.hoog{border-left:4px solid #c0392b}.aandacht h2 .teller{vertical-align:middle;margin-left:6px}
