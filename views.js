@@ -290,16 +290,67 @@ function inlog(fout) {
 </form></div></div></body></html>`;
 }
 
+const ICO = {
+  home: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+  mail: '<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>',
+  agenda: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  uren: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  aanvragen: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  projecten: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+  ideeen: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  skill: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  workforce: '<rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  bel: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  meer: '<line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>',
+  vouw: '<polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>',
+  uit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+};
+const ico = (n) => `<svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
+
 function app(ctx, titel, inhoud) {
-  const sm = Boolean(ctx.modus); // in een demo alleen de demo tonen: geen menu met ideeën, projecten enzovoort
-  const nav = sm ? '' : [['/intern', 'Overzicht' + (ctx.aandacht ? ` <span class="teller">${ctx.aandacht}</span>` : '')], ['/intern/mail', 'Mail' + (ctx.mailOngelezen ? ` <span class="teller">${ctx.mailOngelezen}</span>` : '')], ['/intern/aanvragen', 'Aanvragen' + (ctx.nieuweAanvragen ? ` <span class="teller">${ctx.nieuweAanvragen}</span>` : '')], ['/intern/ideeen', 'Ideeën'], ['/intern/projecten', 'Projecten'], ['/intern/agenda', 'Agenda'], ['/intern/uren', 'Uren']]
-    .map(([h, t]) => `<a href="${h}" class="${ctx.pad === h || (h !== '/intern' && ctx.pad.startsWith(h)) ? 'actief' : ''}">${t}</a>`).join('');
-  const schakel = ['Alles', ...ctx.BEDRIJVEN].map((b) => `<a href="/intern/bedrijf?b=${b}" class="${!sm && ctx.bedrijf === b ? 'actief' : ''}">${b}</a>`).join('') + `<a href="/intern/skillmatrix" class="${ctx.modus === 'skillmatrix' ? 'actief' : ''}">Skill matrix</a><a href="/intern/workforce" class="${ctx.modus === 'workforce' ? 'actief' : ''}">Workforce</a>`;
-  return kop(titel + ' – Intivo intern').replace('</head>', '<link rel="manifest" href="/public/manifest.webmanifest"><meta name="theme-color" content="#061638"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Intivo"><link rel="apple-touch-icon" href="/public/ring.png"></head>') + `<body class="app${sm ? ' sm' : ''}">
-<div class="balk"><div class="wrap"><img src="/public/woordmerk-donker.png" alt="Intivo">${nav ? `<nav>${nav}</nav>` : ''}
-<div class="schakel">${schakel}</div>
-<div class="wie">${esc(ctx.user.naam)} <a href="/intern/meldingen" style="color:var(--blauw)">meldingen</a><form method="post" action="/intern/uitloggen" style="display:inline"><button type="submit">uitloggen</button></form></div></div></div>
-<main class="wrap">${inhoud}</main></body></html>`;
+  const sm = Boolean(ctx.modus);
+  const teller = (n) => (n ? `<span class="teller">${n}</span>` : '');
+  const actief = (h) => (h === '/intern' ? ctx.pad === h : ctx.pad.startsWith(h));
+  const item = (h, t, i, n) => `<a href="${h}" class="${actief(h) ? 'actief' : ''}" title="${esc(t)}">${ico(i)}<span class="t">${esc(t)}</span>${teller(n)}</a>`;
+  const groepen = [
+    [null, [['/intern', 'Vandaag', 'home', ctx.aandacht]]],
+    ['Dagelijks', [['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]],
+    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen']]],
+    ["Demo's", [['/intern/skillmatrix', 'Skill matrix', 'skill'], ['/intern/workforce', 'Workforce', 'workforce']]],
+  ];
+  const nav = groepen.map(([naam, lijst]) => `${naam ? `<div class="zij-groep">${esc(naam)}</div>` : ''}${lijst.map((x) => item(...x)).join('')}`).join('');
+  const nieuw = [['/intern/uren', 'Uren schrijven'], ['/intern/ideeen/nieuw', 'Idee'], ['/intern/projecten/nieuw', 'Project'], ['/intern/agenda/nieuw', 'Afspraak'], ['/intern/mail/nieuw', 'Mail']];
+  const bedrijven = ['Alles', ...ctx.BEDRIJVEN];
+  const onder = [['/intern', 'Vandaag', 'home', ctx.aandacht], ['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]
+    .map(([h, t, i, n]) => `<a href="${h}" class="${actief(h) ? 'actief' : ''}">${ico(i)}<span>${t}</span>${teller(n)}</a>`).join('');
+  return kop(titel + ' – Intivo intern').replace('</head>', '<link rel="manifest" href="/public/manifest.webmanifest"><meta name="theme-color" content="#061638"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Intivo"><link rel="apple-touch-icon" href="/public/ring.png"></head>') + `<body class="app zijbalk${sm ? ' sm' : ''}">
+<script>try{if(localStorage.getItem('zij-in')==='1')document.body.className+=' zij-in'}catch(e){}</script>
+<aside class="zij" id="zij" aria-label="Hoofdmenu">
+  <div class="zij-top"><a href="/intern" class="zij-logo" aria-label="Naar Vandaag"><img class="wm" src="/public/woordmerk-wit.png" alt="Intivo"><img class="ring" src="/public/ring.png" alt="Intivo"></a><button type="button" class="zij-vouw" id="zijvouw" aria-label="Zijbalk in- of uitklappen" title="Zijbalk in- of uitklappen">${ico('vouw')}</button></div>
+  <label class="bv" title="Bedrijf: ${esc(ctx.bedrijf)}"><span class="bv-lbl">Bedrijf</span><select id="bvsel" onchange="location.href='/intern/bedrijf?b='+encodeURIComponent(this.value)">${bedrijven.map((b) => `<option ${b === ctx.bedrijf ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select><span class="bv-mini" aria-hidden="true">${esc(ctx.bedrijf.charAt(0))}</span></label>
+  <details class="nieuw" id="nieuw"><summary>${ico('plus')}<span class="t">Nieuw</span></summary><div class="nieuw-lijst">${nieuw.map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join('')}</div></details>
+  <nav class="zij-nav">${nav}</nav>
+  <div class="zij-voet">
+    <a href="/intern/meldingen" class="${ctx.pad.startsWith('/intern/meldingen') ? 'actief' : ''}" title="Meldingen">${ico('bel')}<span class="t">Meldingen</span></a>
+    <form method="post" action="/intern/uitloggen"><button type="submit" title="Uitloggen">${ico('uit')}<span class="t">Uitloggen · ${esc(ctx.user.naam)}</span></button></form>
+  </div>
+</aside>
+<div class="zij-schaduw" id="zijschaduw"></div>
+<div class="inhoud"><main class="wrap">${inhoud}</main></div>
+<nav class="onder" aria-label="Snelmenu">${onder}<button type="button" id="meer">${ico('meer')}<span>Meer</span></button></nav>
+<script>
+(function () {
+  var b = document.body;
+  function id(x) { return document.getElementById(x); }
+  id('zijvouw').onclick = function () { b.classList.toggle('zij-in'); try { localStorage.setItem('zij-in', b.classList.contains('zij-in') ? '1' : '0'); } catch (e) {} };
+  id('meer').onclick = function () { b.classList.toggle('zij-open'); };
+  id('zijschaduw').onclick = function () { b.classList.remove('zij-open'); };
+  document.querySelector('.bv-mini').onclick = function (e) { e.preventDefault(); b.classList.remove('zij-in'); try { localStorage.setItem('zij-in', '0'); } catch (x) {} };
+  document.addEventListener('click', function (e) { var n = id('nieuw'); if (n && n.open && !n.contains(e.target)) n.open = false; });
+})();
+</script>
+</body></html>`;
 }
 
 const notitieLijst = (notes) => notes.length
@@ -309,10 +360,9 @@ const notitieLijst = (notes) => notes.length
 const notitieForm = (actie) => `<form class="rij" method="post" action="${actie}"><textarea name="tekst" placeholder="Schrijf een notitie of reactie…" required></textarea><div><button class="knop klein" type="submit">Plaatsen</button></div></form>`;
 
 function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [], urenWeek = [], aandachtLijst = [] }) {
-  const snel = `<a class="knop klein" href="/intern/uren">+ Uren</a> <a class="knop klein licht" href="/intern/ideeen/nieuw">+ Idee</a> <a class="knop klein licht" href="/intern/projecten/nieuw">+ Project</a> <a class="knop klein licht" href="/intern/agenda/nieuw">+ Afspraak</a>`;
   const nu = aandachtLijst.filter((x) => x.niveau !== 'laag'), laag = aandachtLijst.filter((x) => x.niveau === 'laag');
   const aandacht = `<div class="paneel aandacht"><h2>Wat vraagt aandacht${nu.length ? ` <span class="teller">${nu.length}</span>` : ''}</h2>${nu.length ? nu.map((x) => `<a class="item ${x.niveau === 'hoog' ? 'hoog' : ''}" href="${esc(x.href)}"><b>${esc(x.tekst)}</b><small>${esc(x.sub)}</small></a>`).join('') : '<p class="leeg" style="margin:0">Niets dat nu aandacht nodig heeft. Fijn.</p>'}${laag.map((x) => `<a class="item" href="${esc(x.href)}"><b>${esc(x.tekst)}</b><small>${esc(x.sub)}</small></a>`).join('')}</div>`;
-  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1><div>${snel}</div></div>${aandacht}
+  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1></div>${aandacht}
 <div class="twee" style="align-items:start">
   <div>
     <div class="paneel"><h2>Lopende projecten</h2>${projecten.length ? projecten.map((p) => `<a class="item" href="/intern/projecten/${p.id}"><b>${esc(p.naam)}</b>${statusLabel(p.status)}${ctx.bedrijf === 'Alles' ? bedrijfLabel(p.bedrijf) : ''}<br><small>${p.klant ? esc(p.klant) + ' · ' : ''}${p.open} open ${p.open === 1 ? 'taak' : 'taken'}</small></a>`).join('') : '<p class="leeg">Geen lopende projecten.</p>'}</div>

@@ -439,3 +439,64 @@ body.sm main.wrap { max-width: 1180px; padding-top: 14px; padding-bottom: 20px; 
 .fb-antwoord{margin-top:8px}.fb-antwoord textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px;border:1px solid rgba(10,30,90,.2);border-radius:10px;margin-bottom:6px}
 .fb-leeg{color:var(--zacht);font-style:italic;font-size:14px}
 @media (max-width:1000px){.demo-lay{grid-template-columns:minmax(0,1fr)}.fb{height:auto;min-height:0;max-height:70vh}}
+
+/* ---------- Platform met zijbalk ---------- */
+body.zijbalk { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: 100vh; background: #f2f5fc; font-size: 16px; }
+.zij { position: sticky; top: 0; height: 100vh; background: var(--navy); color: #cfd8f5; display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px; z-index: 20; }
+.zij-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.zij-logo img { display: block; height: 26px; }
+.zij-logo .ring { display: none; height: 32px; width: 32px; object-fit: contain; }
+.zij-vouw { background: rgba(255,255,255,.08); border: 0; color: #cfd8f5; border-radius: 10px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.zij-vouw:hover { background: rgba(255,255,255,.16); }
+.zij .ic { flex: none; }
+.bv { position: relative; display: block; }
+.bv-lbl { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #7c89b5; margin: 0 4px 5px; }
+.bv select { width: 100%; font: inherit; font-size: 15px; font-weight: 700; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-radius: 12px; padding: 9px 12px; cursor: pointer; appearance: auto; }
+.bv select option { color: #101a38; }
+.bv-mini { display: none; width: 40px; height: 40px; margin: 0 auto; border-radius: 12px; background: rgba(255,255,255,.1); align-items: center; justify-content: center; font-weight: 800; color: #fff; cursor: pointer; }
+.nieuw { position: relative; }
+.nieuw summary { list-style: none; display: flex; align-items: center; gap: 10px; background: var(--blauw2); color: #fff; font-weight: 800; border-radius: 12px; padding: 10px 14px; cursor: pointer; }
+.nieuw summary::-webkit-details-marker { display: none; }
+.nieuw summary:hover { filter: brightness(1.1); }
+.nieuw-lijst { position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: #fff; border-radius: 14px; box-shadow: 0 14px 34px -8px rgba(6,22,56,.45); padding: 6px; z-index: 30; }
+.nieuw-lijst a { display: block; padding: 9px 12px; border-radius: 9px; color: var(--navy); text-decoration: none; font-weight: 700; font-size: 15px; }
+.nieuw-lijst a:hover { background: #eef2ff; }
+.zij-nav { flex: 1; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 2px; margin: 0 -4px; padding: 0 4px; }
+.zij-groep { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #7c89b5; margin: 12px 10px 4px; }
+.zij a, .zij-voet button { position: relative; display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 12px; color: #cfd8f5; text-decoration: none; font-size: 15.5px; font-weight: 700; background: none; border: 0; font-family: inherit; cursor: pointer; width: 100%; text-align: left; }
+.zij-nav a:hover, .zij-voet a:hover, .zij-voet button:hover { background: rgba(255,255,255,.08); color: #fff; }
+.zij-nav a.actief, .zij-voet a.actief { background: rgba(255,255,255,.14); color: #fff; }
+.zij .nieuw summary .t { color: #fff; }
+.zij .teller { margin-left: auto; background: var(--cyaan); color: var(--navy); }
+.zij-voet { border-top: 1px solid rgba(255,255,255,.1); padding-top: 10px; display: flex; flex-direction: column; gap: 2px; }
+.zij-voet form { margin: 0; }
+.inhoud { min-width: 0; }
+body.zijbalk main.wrap { max-width: 1180px; padding-top: 34px; padding-bottom: 70px; }
+body.zijbalk.sm main.wrap { max-width: 1500px; padding-top: 18px; padding-bottom: 20px; }
+body.zijbalk.sm .demo-frame, body.zijbalk.sm .fb { height: calc(100vh - 90px); }
+.zij-schaduw, .onder { display: none; }
+@media (min-width: 901px) {
+  body.zijbalk.zij-in { grid-template-columns: 76px minmax(0, 1fr); }
+  body.zij-in .zij { padding: 18px 10px; align-items: stretch; }
+  body.zij-in .zij .t, body.zij-in .zij-groep, body.zij-in .bv-lbl, body.zij-in .bv select, body.zij-in .zij-logo .wm { display: none; }
+  body.zij-in .zij-logo .ring { display: block; }
+  body.zij-in .zij-top { flex-direction: column; gap: 14px; }
+  body.zij-in .bv-mini { display: flex; }
+  body.zij-in .zij a, body.zij-in .zij-voet button, body.zij-in .nieuw summary { justify-content: center; padding: 11px 0; }
+  body.zij-in .zij .teller { position: absolute; top: 3px; right: 4px; margin: 0; min-width: 18px; padding: 0 4px; font-size: 11px; line-height: 18px; }
+  body.zij-in .zij-vouw svg { transform: rotate(180deg); }
+  body.zij-in .nieuw-lijst { left: calc(100% + 10px); right: auto; top: 0; width: 190px; }
+}
+@media (max-width: 900px) {
+  body.zijbalk { display: block; }
+  .zij { position: fixed; left: 0; top: 0; bottom: 0; width: 290px; transform: translateX(-102%); transition: transform .2s ease; }
+  body.zij-open .zij { transform: none; box-shadow: 10px 0 40px rgba(6,22,56,.35); }
+  body.zij-open .zij-schaduw { display: block; position: fixed; inset: 0; background: rgba(6,22,56,.5); z-index: 15; }
+  .zij-vouw { display: none; }
+  body.zijbalk main.wrap { padding-top: 20px; padding-bottom: 96px; padding-left: 16px; padding-right: 16px; }
+  .onder { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: #fff; border-top: 1px solid rgba(10,30,90,.12); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  .onder a, .onder button { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font: inherit; font-size: 12px; font-weight: 700; color: var(--zacht); text-decoration: none; background: none; border: 0; cursor: pointer; }
+  .onder a.actief { color: var(--blauw); }
+  .onder .teller { position: absolute; top: 0; left: 55%; margin: 0; min-width: 18px; padding: 0 4px; font-size: 11px; line-height: 18px; }
+  body.zijbalk.sm .demo-frame { height: calc(100vh - 170px); }
+}
