@@ -27,7 +27,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const DEMODIR = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'demo');
 const BONNEN = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'bonnen'); // bonnen en facturen bij boekingen (niet in git)
 const DEMOS = {
-  skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}', tabs: { start: 'Start', zoek: 'Zoeken', plan: 'Plannen', dag: 'Dagplanning', over: 'Overzicht' }, rollen: {} },
+  skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}', tabs: { start: 'Start', zoek: 'Zoeken', plan: 'Plannen', dag: 'Dagplanning', dek: 'Dekking', over: 'Overzicht' }, rollen: {} },
   workforce: { naam: 'Workforce', bestand: 'workforce.html', tabs: { overzicht: 'Overzicht', mensen: 'Medewerkers', docs: 'Documenten', planning: 'Planning', uren: 'Uren en facturen', rapport: 'Rapportage', marge: 'Marge en analyse', jur: 'Juridisch en IND', audit: 'Audit trail', mijn: 'Mijn werk', fin: 'Facturen en payroll' }, rollen: { beheer: 'Beheerder', klant: 'Opdrachtgever', fk: 'Flexkracht', accnl: 'Accountant NL', accpt: 'Accountant PT' }, css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
 };
 // Meldt het scherm waar je in de demo op staat aan het platform, zodat feedback daar automatisch aan gekoppeld wordt
