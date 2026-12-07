@@ -215,6 +215,8 @@ function aandacht(user) {
   if (mailbox.status.ongelezen > 0) lijst.push({ niveau: 'normaal', tekst: `${mailbox.status.ongelezen} ongelezen ${mailbox.status.ongelezen === 1 ? 'mail' : 'mails'} in info@intivo.nl`, sub: 'Mail', href: '/intern/mail' });
   const nuAms = new Date(new Date().toLocaleString('en-US', { timeZone: agenda.ZONE }));
   const werkdag = nuAms.getDay() >= 1 && nuAms.getDay() <= 5;
+  const fb = q1("SELECT COUNT(*) AS n FROM demo_feedback WHERE parent_id IS NULL AND status = 'open' AND user_id != ?", user.id);
+  if (fb && fb.n) lijst.push({ niveau: 'normaal', tekst: `${fb.n} ${fb.n === 1 ? 'opmerking' : 'opmerkingen'} van de ander wachten op afhandeling`, sub: 'Feedback', href: '/intern/alle-feedback' });
   const oud = q1("SELECT COUNT(*) AS n FROM boekingen WHERE soort = 'inkomst' AND betaald = 0 AND datum <= ?", U.plusDagen(vandaag, -30));
   if (oud && oud.n) lijst.push({ niveau: 'normaal', tekst: `${oud.n} ${oud.n === 1 ? 'factuur staat' : 'facturen staan'} al meer dan 30 dagen open`, sub: 'Boekhouding', href: '/intern/boekhouding?soort=inkomst' });
   const doelUren = Number(instelling('uren_doel_' + user.id)) || 0;
@@ -237,6 +239,7 @@ async function intern(req, res, url, user) {
   const ctx = { user, bedrijf, gebruikers, pad, geenMeldadres: !instelling('meld_mail_' + user.id), BEDRIJVEN, FASEN, STATUSSEN, nieuweAanvragen: q1("SELECT COUNT(*) AS n FROM aanvragen WHERE status = 'Nieuw'").n };
   if (pad === '/intern' || (methode === 'GET' && !/^\/intern\/(skillmatrix|workforce)/.test(pad))) ctx.aandacht = aandacht(user).filter((x) => x.niveau !== 'laag').length;
   ctx.mailNaam = mailbox.NAMEN[user.naam] || user.naam; ctx.mailOngelezen = mailbox.status.ongelezen;
+  ctx.feedbackOpen = q1("SELECT COUNT(*) AS n FROM demo_feedback WHERE parent_id IS NULL AND status = 'open'").n;
   const filter = bedrijf === 'Alles' ? ['1=1', []] : ['bedrijf = ?', [bedrijf]];
   const pagina = (titel, inhoud) => stuur(res, 200, v.app(ctx, titel, inhoud));
   let m;
@@ -592,6 +595,20 @@ async function intern(req, res, url, user) {
       await mail.verstuur({ onderwerp: 'Testmelding van Intivo intern', tekst: `Hoi ${user.naam},\n\nDit is een testmail van het interne platform. Komt deze aan, dan werken de meldingen.`, aan: adres, afzender: 'Intivo intern' });
       return naar(res, '/intern/meldingen?test=ok');
     } catch (e) { console.error('Testmail mislukt:', e.message); return naar(res, '/intern/meldingen?test=mislukt'); }
+  }
+
+  // Alle feedback bij elkaar (demo's en salesdecks)
+  if (pad === '/intern/alle-feedback' && methode === 'GET') {
+    const sp = url.searchParams, status = ['open', 'klaar'].includes(sp.get('status')) ? sp.get('status') : sp.get('status') === 'alle' ? 'alle' : 'open';
+    const bron = sp.get('bron') || '', wie = Number(sp.get('wie')) || 0;
+    const alle = q('SELECT f.*, u.naam AS wie FROM demo_feedback f JOIN users u ON u.id = f.user_id ORDER BY f.aangemaakt');
+    const bronnen = [...new Set(alle.map((f) => f.demo))].map((k) => ({ sleutel: k, naam: (DEMOS[k] ? DEMOS[k].naam : ((SALESDECKS.find((d) => 'deck-' + d.sleutel === k) || {}).naam || k)), soort: DEMOS[k] ? 'Demo' : 'Salesdeck', pad: DEMOS[k] ? '/intern/' + k : '/intern/salesdecks' }));
+    const info = Object.fromEntries(bronnen.map((b) => [b.sleutel, b]));
+    const tops = alle.filter((f) => !f.parent_id);
+    const tel = { open: tops.filter((f) => f.status === 'open').length, klaar: tops.filter((f) => f.status !== 'open').length, alle: tops.length };
+    const items = tops.filter((f) => (status === 'alle' || (status === 'open') === (f.status === 'open')) && (!bron || f.demo === bron) && (!wie || f.user_id === wie)).reverse()
+      .map((f) => ({ id: f.id, bron: info[f.demo], onderdeel: f.onderdeel, wie: f.wie, mijn: f.user_id === user.id, tekst: f.tekst, status: f.status, tijd: f.aangemaakt, reacties: alle.filter((x) => x.parent_id === f.id).map((x) => ({ id: x.id, wie: x.wie, mijn: x.user_id === user.id, tekst: x.tekst, tijd: x.aangemaakt })) }));
+    return pagina('Feedback', v.feedbackOverzicht(ctx, { items, status, bron, wie, bronnen, tel }));
   }
 
   // Feedback bij de demo's (opmerkingen per onderdeel, met reacties en "afgehandeld")

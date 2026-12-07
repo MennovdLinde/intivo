@@ -306,6 +306,7 @@ const ICO = {
   uit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
   deck: '<rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   boek: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
 };
 const ico = (n) => `<svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
@@ -318,7 +319,7 @@ function app(ctx, titel, inhoud) {
   const groepen = [
     [null, [['/intern', 'Vandaag', 'home', ctx.aandacht]]],
     ['Dagelijks', [['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]],
-    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen'], ['/intern/boekhouding', 'Boekhouding', 'boek'], ['/intern/salesdecks', 'Salesdecks', 'deck']]],
+    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen'], ['/intern/boekhouding', 'Boekhouding', 'boek'], ['/intern/salesdecks', 'Salesdecks', 'deck'], ['/intern/alle-feedback', 'Feedback', 'chat', ctx.feedbackOpen]]],
     ["Demo's", [['/intern/skillmatrix', 'Skill matrix', 'skill'], ['/intern/workforce', 'Workforce', 'workforce']]],
   ];
   const nav = groepen.map(([naam, lijst]) => `${naam ? `<div class="zij-groep">${esc(naam)}</div>` : ''}${lijst.map((x) => item(...x)).join('')}`).join('');
@@ -641,6 +642,40 @@ ${urenForm(ctx, projecten, null, null, vandaag > einde || vandaag < start ? star
 </div>`;
 }
 
+function feedbackOverzicht(ctx, { items, status, bron, wie, bronnen, tel }) {
+  const url = (o) => '/intern/alle-feedback?' + new URLSearchParams(Object.fromEntries(Object.entries({ status, bron, wie: wie || '', ...o }).filter(([, v2]) => v2))).toString();
+  const chip = (href, t, aan) => `<a href="${esc(href)}" class="${aan ? 'actief' : ''}">${t}</a>`;
+  const tijd = (ms) => new Date(ms).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+  const kaart = (f) => `<div class="fb-kaart ${f.status === 'klaar' ? 'klaar' : ''}" data-id="${f.id}" data-demo="${esc(f.bron.sleutel)}">
+    <div class="fb-meta"><b>${esc(f.wie)}</b> · ${esc(tijd(f.tijd))} · <a href="${esc(f.bron.pad)}">${esc(f.bron.soort)}: ${esc(f.bron.naam)}</a></div>
+    ${f.onderdeel ? `<span class="fb-ond">${esc(f.onderdeel)}</span>` : ''}
+    <p class="fb-tekst">${esc(f.tekst)}</p>
+    ${f.reacties.map((r) => `<div class="fb-kaart fb-reactie"><div class="fb-meta"><b>${esc(r.wie)}</b> · ${esc(tijd(r.tijd))}</div><p class="fb-tekst">${esc(r.tekst)}</p>${r.mijn ? `<div class="fb-act"><button type="button" data-doe="verwijder" data-id="${r.id}">Verwijderen</button></div>` : ''}</div>`).join('')}
+    <div class="fb-act"><button type="button" data-doe="reageer" data-id="${f.id}">Reageren</button><button type="button" data-doe="status" data-id="${f.id}">${f.status === 'klaar' ? 'Heropenen' : 'Afgehandeld'}</button><a href="${esc(f.bron.pad)}">Naar ${esc(f.bron.soort.toLowerCase())}</a>${f.mijn ? `<button type="button" data-doe="verwijder" data-id="${f.id}">Verwijderen</button>` : ''}</div></div>`;
+  return `<div class="kop"><h1>Feedback</h1></div>
+<div class="paneel"><p style="margin:0">Alle opmerkingen bij de demo's en salesdecks bij elkaar. Standaard zie je wat nog openstaat. Nieuwe feedback plaats je bij de demo of het deck zelf.</p></div>
+<div class="mailtabs">${chip(url({ status: 'open' }), `Open (${tel.open})`, status === 'open')}${chip(url({ status: 'klaar' }), `Afgehandeld (${tel.klaar})`, status === 'klaar')}${chip(url({ status: 'alle' }), `Alles (${tel.alle})`, status === 'alle')}</div>
+<div class="mailtabs">${chip(url({ bron: '' }), 'Alle bronnen', !bron)}${bronnen.map((b) => chip(url({ bron: b.sleutel }), esc(b.naam), bron === b.sleutel)).join('')}</div>
+<div class="mailtabs">${chip(url({ wie: '' }), 'Van iedereen', !wie)}${ctx.gebruikers.map((u) => chip(url({ wie: String(u.id) }), 'Van ' + esc(u.naam), wie === u.id)).join('')}</div>
+<div id="fballe">${items.length ? items.map(kaart).join('') : `<div class="paneel"><p class="leeg" style="margin:0">${status === 'open' ? 'Niets meer open. Alles is afgehandeld.' : 'Geen opmerkingen gevonden.'}</p></div>`}</div>
+<script>
+(function () {
+  function post(pad, body) { return fetch(pad, { method: 'POST', body: new URLSearchParams(body || {}) }).then(function (r) { if (!r.ok) return r.json().then(function (j) { throw new Error(j.fout || 'Mislukt'); }); return r.json(); }); }
+  document.getElementById('fballe').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-doe]'); if (!b) return; var id = b.dataset.id, doe = b.dataset.doe;
+    if (doe === 'status') post('/intern/feedback/' + id + '/status').then(function () { location.reload(); }).catch(function (x) { alert(x.message); });
+    else if (doe === 'verwijder') { if (confirm('Deze opmerking verwijderen?')) post('/intern/feedback/' + id + '/verwijder').then(function () { location.reload(); }).catch(function (x) { alert(x.message); }); }
+    else if (doe === 'reageer') {
+      var kaart = b.closest('.fb-kaart'), bestaand = kaart.querySelector('.fb-antwoord'); if (bestaand) { bestaand.remove(); return; }
+      var form = document.createElement('form'); form.className = 'fb-antwoord'; form.innerHTML = '<textarea rows="2" placeholder="Schrijf een reactie…" required></textarea><button class="knop klein" type="submit">Reageer</button>';
+      form.onsubmit = function (ev) { ev.preventDefault(); post('/intern/feedback', { demo: kaart.dataset.demo, tekst: form.querySelector('textarea').value, parent_id: id }).then(function () { location.reload(); }).catch(function (x) { alert(x.message); }); };
+      kaart.appendChild(form); form.querySelector('textarea').focus();
+    }
+  });
+})();
+</script>`;
+}
+
 function salesdecks(ctx, lijst) {
   const notitie = (t) => esc(t.replace(/^# .*\n?/, '')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split(/\n+/).filter(Boolean).map((r) => `<p style="margin:0 0 8px">${r}</p>`).join('');
   const dias = ['Algemeen', '1 Omslag', '2 Herkenning', '3 Platform', '4 Schermen', '5 AI-voorbeeld', '6 Werkwijze', '7 Volgende stap'];
@@ -845,4 +880,4 @@ ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<di
 </script>`;
 }
 
-module.exports = { salesdecks, urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+module.exports = { feedbackOverzicht, salesdecks, urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
