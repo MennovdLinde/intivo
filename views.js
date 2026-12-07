@@ -643,11 +643,62 @@ ${urenForm(ctx, projecten, null, null, vandaag > einde || vandaag < start ? star
 
 function salesdecks(ctx, lijst) {
   const notitie = (t) => esc(t.replace(/^# .*\n?/, '')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split(/\n+/).filter(Boolean).map((r) => `<p style="margin:0 0 8px">${r}</p>`).join('');
+  const dias = ['Algemeen', '1 Omslag', '2 Herkenning', '3 Platform', '4 Schermen', '5 AI-voorbeeld', '6 Werkwijze', '7 Volgende stap'];
   return `<div class="kop"><h1>Salesdecks</h1></div>
-<div class="paneel"><p style="margin:0">Eén deck per branche voor gesprekken met klanten: herkenbare knelpunten, het platform, voorbeeldschermen, een AI-voorbeeld, de werkwijze en de volgende stap. Alle schermen zijn voorbeelden met verzonnen gegevens, en er staan geen prijzen in. Bij elk deck staan gespreksnotities.</p></div>
+<div class="paneel"><p style="margin:0">Eén deck per branche voor gesprekken met klanten: herkenbare knelpunten, het platform, voorbeeldschermen, een AI-voorbeeld, de werkwijze en de volgende stap. Alle schermen zijn voorbeelden met verzonnen gegevens, en er staan geen prijzen in. Bij elk deck staan gespreksnotities en een feedbackveld: kies de dia waar het over gaat en schrijf wat er moet veranderen.</p></div>
 <div class="deckgrid">${lijst.map((d) => `<div class="paneel deckkaart"><h2 style="margin:0 0 6px">${esc(d.naam)}</h2><p style="margin:0 0 14px;color:var(--zacht)">${esc(d.tekst)}</p>
   ${d.pdf ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="knop klein" href="/intern/salesdecks/${d.sleutel}/bekijk" target="_blank" rel="noopener">Bekijk</a><a class="knop klein licht" href="/intern/salesdecks/${d.sleutel}/download">Download pdf</a></div>` : '<p class="leeg" style="margin:0">Dit deck staat nog niet op de server.</p>'}
-  ${d.notities ? `<details style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">Gespreksnotities</summary><div style="margin-top:10px;font-size:14.5px">${notitie(d.notities)}</div></details>` : ''}</div>`).join('')}</div>`;
+  ${d.notities ? `<details style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">Gespreksnotities</summary><div style="margin-top:10px;font-size:14.5px">${notitie(d.notities)}</div></details>` : ''}
+  <details class="deckfb" data-demo="deck-${d.sleutel}" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">Feedback <span class="fbn"></span></summary>
+    <form class="fb-form deckfb-form" style="margin-top:10px"><label>Welke dia?</label><select class="fbond">${dias.map((x) => `<option>${esc(x)}</option>`).join('')}</select><label>Wat moet er veranderen?</label><textarea rows="3" class="fbtekst" placeholder="Schrijf je opmerking…" required></textarea><div class="fb-acties"><button class="knop klein" type="submit">Plaatsen</button><span class="fb-meld"></span></div></form>
+    <div class="fb-filter"><label><input type="checkbox" class="fbklaar"> Ook afgehandelde</label></div><div class="fb-lijst"></div></details></div>`).join('')}</div>
+<script>
+(function () {
+  function el(t, k, tekst) { var e = document.createElement(t); if (k) e.className = k; if (tekst !== undefined) e.textContent = tekst; return e; }
+  function tijd(ms) { return new Date(ms).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  function post(pad, body) { return fetch(pad, { method: 'POST', body: new URLSearchParams(body || {}) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.fout || 'Mislukt'); return j; }); }); }
+  document.querySelectorAll('.deckfb').forEach(function (box) {
+    var DEMO = box.dataset.demo, data = [], antwoordOp = null, lijst = box.querySelector('.fb-lijst'), meld = box.querySelector('.fb-meld');
+    function actie(pad, body) { return post(pad, body).then(function (j) { data = j; teken(); }).catch(function (e) { meld.textContent = e.message; }); }
+    function kaart(f, kinderen) {
+      var c = el('div', 'fb-kaart' + (f.status === 'klaar' ? ' klaar' : ''));
+      var k = el('div', 'fb-meta'); k.appendChild(el('b', '', f.wie)); k.appendChild(el('span', '', ' · ' + tijd(f.tijd))); c.appendChild(k);
+      if (!f.parent && f.onderdeel) c.appendChild(el('span', 'fb-ond', f.onderdeel));
+      c.appendChild(el('p', 'fb-tekst', f.tekst));
+      var a = el('div', 'fb-act');
+      if (!f.parent) {
+        var r = el('button', '', 'Reageren'); r.type = 'button'; r.onclick = function () { antwoordOp = antwoordOp === f.id ? null : f.id; teken(); }; a.appendChild(r);
+        var s = el('button', '', f.status === 'klaar' ? 'Heropenen' : 'Afgehandeld'); s.type = 'button'; s.onclick = function () { actie('/intern/feedback/' + f.id + '/status'); }; a.appendChild(s);
+      }
+      if (f.mijn) { var d = el('button', '', 'Verwijderen'); d.type = 'button'; d.onclick = function () { if (confirm('Deze opmerking verwijderen?')) actie('/intern/feedback/' + f.id + '/verwijder'); }; a.appendChild(d); }
+      c.appendChild(a);
+      (kinderen || []).forEach(function (x) { var rr = kaart(x); rr.classList.add('fb-reactie'); c.appendChild(rr); });
+      if (antwoordOp === f.id) {
+        var form = el('form', 'fb-antwoord'), ta = el('textarea'); ta.rows = 2; ta.placeholder = 'Schrijf een reactie…'; ta.required = true;
+        var b = el('button', 'knop klein', 'Reageer'); b.type = 'submit'; form.appendChild(ta); form.appendChild(b);
+        form.onsubmit = function (e) { e.preventDefault(); antwoordOp = null; actie('/intern/feedback', { demo: DEMO, tekst: ta.value, parent_id: f.id }); };
+        c.appendChild(form); setTimeout(function () { ta.focus(); }, 0);
+      }
+      return c;
+    }
+    function teken() {
+      lijst.textContent = '';
+      var top = data.filter(function (f) { return !f.parent; }), open = top.filter(function (f) { return f.status === 'open'; }).length;
+      box.querySelector('.fbn').textContent = open ? '(' + open + ')' : '';
+      var toon = top.filter(function (f) { return box.querySelector('.fbklaar').checked || f.status === 'open'; }).reverse();
+      toon.forEach(function (f) { lijst.appendChild(kaart(f, data.filter(function (x) { return x.parent === f.id; }))); });
+      if (!toon.length) lijst.appendChild(el('p', 'fb-leeg', top.length ? 'Alles is afgehandeld.' : 'Nog geen feedback bij dit deck.'));
+    }
+    function laad() { return fetch('/intern/feedback?demo=' + DEMO).then(function (r) { return r.json(); }).then(function (j) { data = j; teken(); }); }
+    box.querySelector('.deckfb-form').onsubmit = function (e) {
+      e.preventDefault(); meld.textContent = '';
+      post('/intern/feedback', { demo: DEMO, onderdeel: box.querySelector('.fbond').value, tekst: box.querySelector('.fbtekst').value }).then(function (j) { data = j; box.querySelector('.fbtekst').value = ''; meld.textContent = 'Geplaatst.'; setTimeout(function () { meld.textContent = ''; }, 2500); teken(); }).catch(function (er) { meld.textContent = er.message; });
+    };
+    box.querySelector('.fbklaar').onchange = teken;
+    laad();
+  });
+})();
+</script>`;
 }
 
 function demo(ctx, sleutel, naam, bestand, bestaat) {

@@ -595,23 +595,26 @@ async function intern(req, res, url, user) {
   }
 
   // Feedback bij de demo's (opmerkingen per onderdeel, met reacties en "afgehandeld")
+  // Feedback kan bij een demo (sleutel = naam van de demo) en bij een salesdeck (sleutel = 'deck-' en de naam van het deck)
+  const feedbackDoel = (k) => (DEMOS[k] ? { naam: 'de demo ' + DEMOS[k].naam, pad: '/intern/' + k } : (/^deck-/.test(k) && SALESDECKS.find((d) => 'deck-' + d.sleutel === k)) ? { naam: 'het salesdeck ' + SALESDECKS.find((d) => 'deck-' + d.sleutel === k).naam, pad: '/intern/salesdecks' } : null);
   const feedbackLijst = (demoSleutel) => q('SELECT f.*, u.naam AS wie FROM demo_feedback f JOIN users u ON u.id = f.user_id WHERE f.demo = ? ORDER BY f.aangemaakt', demoSleutel).map((f) => ({ id: f.id, onderdeel: f.onderdeel, wie: f.wie, mijn: f.user_id === user.id, tekst: f.tekst, status: f.status, parent: f.parent_id, tijd: f.aangemaakt }));
   const jsonUit = (data, status = 200) => stuur(res, status, JSON.stringify(data), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   if (pad === '/intern/feedback' && methode === 'GET') {
     const d = url.searchParams.get('demo');
-    if (!DEMOS[d]) return jsonUit({ fout: 'Onbekende demo' }, 400);
+    if (!feedbackDoel(d)) return jsonUit({ fout: 'Onbekend onderdeel' }, 400);
     return jsonUit(feedbackLijst(d));
   }
   if (pad === '/intern/feedback' && methode === 'POST') {
     const f = await leesBody(req);
-    if (!DEMOS[f.demo]) return jsonUit({ fout: 'Onbekende demo' }, 400);
+    const doel = feedbackDoel(f.demo);
+    if (!doel) return jsonUit({ fout: 'Onbekend onderdeel' }, 400);
     const tekst = schoon(f.tekst, 3000), onderdeel = schoon(f.onderdeel, 80);
     if (!tekst) return jsonUit({ fout: 'Schrijf eerst wat er moet veranderen.' }, 400);
     let parent = null, ond = onderdeel;
     if (f.parent_id) { const p = q1('SELECT id, demo, onderdeel FROM demo_feedback WHERE id = ? AND parent_id IS NULL', Number(f.parent_id)); if (!p || p.demo !== f.demo) return jsonUit({ fout: 'Opmerking niet gevonden' }, 404); parent = p.id; ond = p.onderdeel; }
     const nu = Date.now();
     run('INSERT INTO demo_feedback (demo,onderdeel,user_id,tekst,parent_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?)', f.demo, ond, user.id, tekst, parent, nu, nu);
-    meld(user, req, `${parent ? 'Reactie' : 'Feedback'} van ${user.naam} op ${DEMOS[f.demo].naam}${ond ? ' (' + ond + ')' : ''}`, [`${user.naam} schreef ${parent ? 'een reactie' : 'feedback'} bij de demo ${DEMOS[f.demo].naam}${ond ? ', onderdeel ' + ond : ''}:`, '', kort(tekst)], '/intern/' + f.demo);
+    meld(user, req, `${parent ? 'Reactie' : 'Feedback'} van ${user.naam} op ${doel.naam}${ond ? ' (' + ond + ')' : ''}`, [`${user.naam} schreef ${parent ? 'een reactie' : 'feedback'} bij ${doel.naam}${ond ? ', onderdeel ' + ond : ''}:`, '', kort(tekst)], doel.pad);
     return jsonUit(feedbackLijst(f.demo));
   }
   if ((m = pad.match(/^\/intern\/feedback\/(\d+)\/(status|verwijder)$/)) && methode === 'POST') {

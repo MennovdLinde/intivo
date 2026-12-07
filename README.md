@@ -97,3 +97,4 @@ Als het platform op het beginscherm staat (iPhone vanaf iOS 16.4, Android) krijg
 
 ## Salesdecks in het platform
 Onder Werk, "Salesdecks": per branche een pdf (bekijken in een nieuw tabblad of downloaden) en de gespreksnotities. Bestanden staan in `data/salesdecks/` (niet in git; `<naam>.pdf` en `<naam>.md` voor facilitaire-diensten, flex-en-detachering, bouw-en-groenvoorziening en vakantieverhuur) en worden op de server gezet naar `/opt/intivo/data/salesdecks/`. Een nieuwe versie van een deck: pdf vervangen op de server, de pagina hoeft niet te veranderen. Bronnen en bewerkbare versies: `Intivo/8 Salesdecks/`.
+- Feedback bij salesdecks: elk deck heeft een Feedback-veld (kies de dia, schrijf wat er moet veranderen, reageren en afhandelen); werkt via dezelfde tabel en routes als de demo-feedback, sleutel 'deck-<naam>'.
