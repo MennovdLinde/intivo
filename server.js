@@ -8,6 +8,7 @@ const v = require('./views');
 const taalEn = require('./taal-en');
 const U = require('./uren');
 const BH = require('./boekhouding');
+const CT = require('./contract');
 const boekViews = require('./boek-views');
 const mail = require('./mail');
 const agenda = require('./agenda');
@@ -374,6 +375,57 @@ async function intern(req, res, url, user) {
     } catch (e) {
       console.error('Mail:', e.message);
       return toon('Mail', mailViews.probleem(ctx, e.message), 502);
+    }
+  }
+
+  // Contracten: invullen via velden, bekijken en afdrukken als pdf, en ondertekenen door beide aandeelhouders
+  const SIGKEY = { Menno: 'menno', 'C.J.': 'cj' };
+  const contractHand = (cid) => { const h = {}; for (const r of q('SELECT h.*, u.naam FROM handtekeningen h JOIN users u ON u.id = h.user_id WHERE h.contract_id = ?', cid)) if (SIGKEY[r.naam]) h[SIGKEY[r.naam]] = { png: r.png, tijd: r.tijd, ip: r.ip, hash: r.hash, naam: r.naam, user_id: r.user_id }; return h; };
+  if (pad === '/intern/contracten' && methode === 'GET') {
+    if (CT.sjabloonBestaat() && !q1("SELECT 1 AS x FROM contracten WHERE sleutel = 'samenwerking'")) run("INSERT INTO contracten (sleutel,titel,velden,aangemaakt,gewijzigd) VALUES ('samenwerking','Samenwerkingsovereenkomst Intivo B.V.',?,?,?)", JSON.stringify(CT.standaardVelden()), Date.now(), Date.now());
+    return pagina('Contracten', v.contractenLijst(ctx, q('SELECT c.*, (SELECT COUNT(*) FROM handtekeningen h WHERE h.contract_id = c.id) AS getekend FROM contracten c ORDER BY c.id'), CT.sjabloonBestaat()));
+  }
+  if ((m = pad.match(/^\/intern\/contracten\/(\d+)(?:\/(document|velden|teken|wis))?$/))) {
+    const cid = Number(m[1]), c = q1('SELECT * FROM contracten WHERE id = ?', cid);
+    if (!c || !CT.sjabloonBestaat()) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit contract bestaat niet of het sjabloon staat niet op de server.</p><p><a href="/intern/contracten">Terug naar de contracten</a></p>'));
+    const velden = JSON.parse(c.velden || '{}'), hand = contractHand(cid);
+    const klaar = hand.menno && hand.cj;
+    const toon = (fout) => stuur(res, fout ? 400 : 200, v.app(ctx, c.titel, v.contractPagina(ctx, c, { velden, velddef: CT.VELDEN, doc: CT.rendeer(velden, hand), hand, ik: SIGKEY[user.naam] || '', fout, klaar: Boolean(klaar), ok: url.searchParams.get('ok') })));
+    if (!m[2] && methode === 'GET') return toon('');
+    if (m[2] === 'document' && methode === 'GET') {
+      const doc = CT.rendeer(velden, hand);
+      const html = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>${v.esc(c.titel)}</title><meta name="robots" content="noindex"><style>${v.contractCss}</style></head><body class="afdruk"><main class="papier">${doc.html}</main>${url.searchParams.get('print') === '1' ? '<script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>' : ''}</body></html>`;
+      return stuur(res, 200, html, { 'Cache-Control': 'no-store' });
+    }
+    if (m[2] === 'velden' && methode === 'POST') {
+      if (Object.keys(hand).length || c.status === 'ondertekend') return toon('Er is al een handtekening gezet. Wis eerst de handtekeningen om de gegevens te wijzigen.');
+      const f = await leesBody(req), nieuw = {};
+      for (const d of CT.VELDEN) nieuw[d.key] = schoon(f[d.key], 120).replace(/[{}§]/g, '');
+      run('UPDATE contracten SET velden = ?, gewijzigd = ? WHERE id = ?', JSON.stringify(nieuw), Date.now(), cid);
+      return naar(res, `/intern/contracten/${cid}?ok=opgeslagen`);
+    }
+    if (m[2] === 'wis' && methode === 'POST') {
+      if (c.status === 'ondertekend') return toon('Dit contract is volledig ondertekend en kan niet meer worden gewijzigd. Maak een nieuw contract voor een wijziging.');
+      run('DELETE FROM handtekeningen WHERE contract_id = ?', cid); run("UPDATE contracten SET status = 'concept', hash = '', gewijzigd = ? WHERE id = ?", Date.now(), cid);
+      return naar(res, `/intern/contracten/${cid}?ok=gewist`);
+    }
+    if (m[2] === 'teken' && methode === 'POST') {
+      const sk = SIGKEY[user.naam];
+      if (!sk) return toon('Alleen Menno en C.J. kunnen dit contract ondertekenen.');
+      if (hand[sk]) return toon('Je hebt dit contract al ondertekend.');
+      const f = await leesBody(req), png = String(f.png || '');
+      if (f.akkoord !== '1') return toon('Vink aan dat je de overeenkomst hebt gelezen en wilt ondertekenen.');
+      if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png) || png.length > 150000 || Buffer.from(png.slice(22), 'base64').subarray(0, 4).toString('latin1') !== '\x89PNG') return toon('De handtekening is niet gelukt. Teken opnieuw.');
+      const leeg = CT.VELDEN.filter((d) => !String(velden[d.key] || '').trim());
+      if (leeg.length) return toon('Vul eerst alle gegevens in: ' + leeg.map((d) => d.label).join(', ') + '.');
+      const doc = CT.rendeer(velden, hand);
+      run('INSERT INTO handtekeningen (contract_id,user_id,png,tijd,ip,agent,hash) VALUES (?,?,?,?,?,?,?)', cid, user.id, png, Date.now(), clientIp(req), String(req.headers['user-agent'] || '').slice(0, 200), doc.hash);
+      const nu2 = contractHand(cid);
+      if (nu2.menno && nu2.cj) run("UPDATE contracten SET status = 'ondertekend', hash = ?, gewijzigd = ? WHERE id = ?", doc.hash, Date.now(), cid);
+      else run("UPDATE contracten SET status = 'in ondertekening', gewijzigd = ? WHERE id = ?", Date.now(), cid);
+      const ander = gebruikers.find((u) => u.id !== user.id);
+      if (ander) meld(user, req, `${user.naam} heeft ${c.titel} ondertekend`, [`${user.naam} heeft de ${c.titel} ondertekend in het platform.${nu2.menno && nu2.cj ? ' Beide handtekeningen staan er nu op.' : ' Jouw handtekening ontbreekt nog.'}`], `/intern/contracten/${cid}`);
+      return naar(res, `/intern/contracten/${cid}?ok=getekend`);
     }
   }
 

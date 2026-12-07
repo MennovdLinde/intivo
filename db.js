@@ -66,6 +66,14 @@ CREATE TABLE IF NOT EXISTS boekingen (
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, aangemaakt INTEGER NOT NULL, gewijzigd INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS boekingen_datum ON boekingen (datum);
+CREATE TABLE IF NOT EXISTS contracten (
+  id INTEGER PRIMARY KEY, sleutel TEXT UNIQUE NOT NULL, titel TEXT NOT NULL, velden TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'concept',
+  hash TEXT DEFAULT '', aangemaakt INTEGER NOT NULL, gewijzigd INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS handtekeningen (
+  id INTEGER PRIMARY KEY, contract_id INTEGER NOT NULL REFERENCES contracten(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id),
+  png TEXT NOT NULL, tijd INTEGER NOT NULL, ip TEXT DEFAULT '', agent TEXT DEFAULT '', hash TEXT NOT NULL, UNIQUE (contract_id, user_id)
+);
 CREATE INDEX IF NOT EXISTS uren_datum ON uren (datum);
 CREATE TABLE IF NOT EXISTS notes (
   id INTEGER PRIMARY KEY, soort TEXT NOT NULL, ref_id INTEGER NOT NULL,

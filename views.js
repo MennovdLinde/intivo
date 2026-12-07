@@ -307,6 +307,7 @@ const ICO = {
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
   deck: '<rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
   boek: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
 };
 const ico = (n) => `<svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
@@ -319,7 +320,7 @@ function app(ctx, titel, inhoud) {
   const groepen = [
     [null, [['/intern', 'Vandaag', 'home', ctx.aandacht]]],
     ['Dagelijks', [['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]],
-    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen'], ['/intern/boekhouding', 'Boekhouding', 'boek'], ['/intern/salesdecks', 'Salesdecks', 'deck'], ['/intern/alle-feedback', 'Feedback', 'chat', ctx.feedbackOpen]]],
+    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen'], ['/intern/boekhouding', 'Boekhouding', 'boek'], ['/intern/salesdecks', 'Salesdecks', 'deck'], ['/intern/contracten', 'Contracten', 'doc'], ['/intern/alle-feedback', 'Feedback', 'chat', ctx.feedbackOpen]]],
     ["Demo's", [['/intern/skillmatrix', 'Skill matrix', 'skill'], ['/intern/workforce', 'Workforce', 'workforce']]],
   ];
   const nav = groepen.map(([naam, lijst]) => `${naam ? `<div class="zij-groep">${esc(naam)}</div>` : ''}${lijst.map((x) => item(...x)).join('')}`).join('');
@@ -676,6 +677,50 @@ function feedbackOverzicht(ctx, { items, status, bron, wie, bronnen, tel }) {
 </script>`;
 }
 
+const contractCss = `.papier{background:#fff;color:#111;font:11pt/1.5 Calibri,Arial,sans-serif;padding:22mm 20mm;max-width:210mm;margin:0 auto;box-sizing:border-box}.papier h1{font-size:22pt;color:#061638;margin:0 0 4px;letter-spacing:0}.papier .sub{color:#5d6a8c;margin:0 0 18px}.papier h2{font-size:16pt;color:#061638;margin:22px 0 8px}.papier h3{font-size:12.5pt;color:#061638;margin:20px 0 6px;letter-spacing:0}.papier p{margin:0 0 7px}.papier p.cl{display:flex;gap:10px}.papier p.cl b{flex:none;min-width:34px}.papier ol,.papier ul{margin:0 0 8px;padding-left:22px}.papier table{border-collapse:collapse;width:100%;margin:10px 0 14px;font-size:10pt}.papier th,.papier td{border:1px solid #c9d1e6;padding:6px 8px;vertical-align:top;text-align:left}.papier th{background:#eef2ff}.papier .hand{max-height:60px;max-width:100%;display:block}.papier .pagina{break-after:page;height:0}@page{size:A4;margin:0}body.afdruk{margin:0;background:#fff}@media print{.papier{padding:18mm 20mm}}`;
+function contractenLijst(ctx, lijst, sjabloon) {
+  const status = (c) => (c.status === 'ondertekend' ? '<span class="label groen">ondertekend door beiden</span>' : c.status === 'in ondertekening' ? `<span class="label oranje">${c.getekend} van 2 handtekeningen</span>` : '<span class="label grijs">concept</span>');
+  return `<div class="kop"><h1>Contracten</h1></div>
+<div class="paneel"><p style="margin:0">Contracten die je in het platform kunt invullen, bekijken, afdrukken als pdf en ondertekenen. Menno en C.J. tekenen allebei in het platform. De handtekening, het tijdstip en een controlecijfer van de tekst worden vastgelegd. Na de tweede handtekening staat het contract vast.</p></div>
+${lijst.length ? lijst.map((c) => `<a class="item" href="/intern/contracten/${c.id}"><b>${esc(c.titel)}</b>${status(c)}</a>`).join('') : `<div class="paneel"><p class="leeg" style="margin:0">${sjabloon ? 'Nog geen contracten.' : 'Het sjabloon van het contract staat nog niet op de server. Zet <code>data/contracten/samenwerkingsovereenkomst.md</code> op de server.'}</p></div>`}`;
+}
+function contractPagina(ctx, c, { velden, velddef, doc, hand, ik, fout, klaar, ok }) {
+  const groepen = [...new Set(velddef.map((d) => d.groep))];
+  const vergrendeld = Object.keys(hand).length > 0;
+  const naam = { menno: 'Menno van de Linde', cj: 'C.J. Kam' };
+  const tijd = (ms) => new Date(ms).toLocaleString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+  const rij = (k) => (hand[k] ? `<div class="item" style="cursor:default"><b>${esc(naam[k])}</b><span class="label groen">ondertekend</span><br><small>${esc(tijd(hand[k].tijd))}</small></div>` : `<div class="item" style="cursor:default"><b>${esc(naam[k])}</b><span class="label oranje">nog niet ondertekend</span></div>`);
+  const meldingen = { opgeslagen: 'De gegevens zijn opgeslagen.', getekend: 'Je handtekening is vastgelegd.', gewist: 'De handtekeningen zijn gewist. Je kunt de gegevens weer wijzigen.' };
+  return `<style>${contractCss}.sigpad{border:2px dashed #b9c4e6;border-radius:12px;background:#fff;touch-action:none;width:100%;height:190px;display:block}.veldgroep{margin-bottom:16px}.veldgroep h3{font-size:15px;margin:0 0 8px}.papierwrap{background:#e9edf8;border-radius:16px;padding:14px;overflow-x:auto}.papierwrap .papier{box-shadow:0 6px 24px -8px rgba(6,22,56,.35)}@media(max-width:800px){.papier{padding:14px}}</style>
+<div class="kop"><div><h1>${esc(c.titel)}</h1>${c.status === 'ondertekend' ? '<span class="label groen">ondertekend door beiden</span>' : c.status === 'in ondertekening' ? '<span class="label oranje">in ondertekening</span>' : '<span class="label grijs">concept</span>'}</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="knop klein" href="/intern/contracten/${c.id}/document?print=1" target="_blank" rel="noopener">Opslaan als pdf</a><a class="knop klein licht" href="/intern/contracten/${c.id}/document" target="_blank" rel="noopener">Openen in nieuw tabblad</a></div></div>
+${ok && meldingen[ok] ? `<div class="paneel"><b>${esc(meldingen[ok])}</b></div>` : ''}${fout ? `<div class="paneel"><b>${esc(fout)}</b></div>` : ''}
+<div class="paneel"><h2 style="margin-top:0">Gegevens invullen</h2>${vergrendeld ? `<p class="note" style="margin:0 0 10px">Er staat al een handtekening onder dit contract. Daarom zijn de gegevens vergrendeld.${c.status === 'ondertekend' ? ' Beide partijen hebben getekend; het contract staat vast.' : ''}</p>` : '<p class="note" style="margin:0 0 10px">Pas hier de gegevens aan. Het contract hieronder past zich aan na het opslaan. Zodra iemand tekent, worden de gegevens vergrendeld.</p>'}
+<form method="post" action="/intern/contracten/${c.id}/velden" class="rij">${groepen.map((g) => `<div class="veldgroep"><h3>${esc(g)}</h3><div class="twee">${velddef.filter((d) => d.groep === g).map((d) => `<div><label for="v_${d.key}">${esc(d.label)}</label><input type="text" id="v_${d.key}" name="${d.key}" value="${esc(velden[d.key] ?? d.standaard)}" ${vergrendeld ? 'readonly' : ''} maxlength="120"></div>`).join('')}</div></div>`).join('')}
+${vergrendeld ? '' : '<div><button class="knop" type="submit">Gegevens opslaan</button></div>'}</form></div>
+<div class="paneel"><h2 style="margin-top:0">Ondertekenen</h2>${rij('menno')}${rij('cj')}
+${ik && !hand[ik] ? `<form method="post" action="/intern/contracten/${c.id}/teken" id="tekenform" style="margin-top:14px"><label>Teken hier met je vinger of muis</label><canvas id="sigpad" class="sigpad" aria-label="Veld voor je handtekening"></canvas><input type="hidden" name="png" id="sigpng"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><button type="button" class="knop klein licht" id="sigwis">Opnieuw tekenen</button><label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" name="akkoord" value="1" style="width:auto" required> Ik heb de overeenkomst hieronder gelezen en onderteken deze.</label></div><p style="margin:12px 0 0"><button class="knop" type="submit">Ondertekenen</button></p><p class="note" style="margin:8px 0 0">Je handtekening wordt bewaard met het tijdstip en een controlecijfer van de tekst. Dit is een eenvoudige elektronische handtekening.</p></form>` : ''}
+${ik && hand[ik] ? '<p class="note" style="margin:12px 0 0">Jij hebt getekend.</p>' : ''}
+${vergrendeld && c.status !== 'ondertekend' ? `<form method="post" action="/intern/contracten/${c.id}/wis" onsubmit="return confirm('Alle handtekeningen wissen? Beiden moeten dan opnieuw tekenen.')" style="margin-top:12px"><button class="knop klein licht" type="submit">Handtekeningen wissen en opnieuw beginnen</button></form>` : ''}
+${klaar ? `<details style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">Controlegegevens</summary><div style="font-size:13px;margin-top:8px;overflow-wrap:anywhere"><p style="margin:0 0 6px">Controlecijfer van de tekst (sha256): <code>${esc(c.hash)}</code></p>${['menno', 'cj'].map((k) => `<p style="margin:0 0 6px">${esc(naam[k])}: ${esc(tijd(hand[k].tijd))}, vanaf ${esc(hand[k].ip)}</p>`).join('')}<p class="note" style="margin:0">Het controlecijfer is voor beide handtekeningen hetzelfde: ze zijn onder exact dezelfde tekst gezet.</p></div></details>` : ''}</div>
+<div class="paneelwrap"><h2>Het contract</h2><div class="papierwrap"><main class="papier">${doc.html}</main></div></div>
+<script>
+(function () {
+  var c = document.getElementById('sigpad'); if (!c) return;
+  var ctx = c.getContext('2d'), tekent = false, getekend = false;
+  function maat() { var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); ctx.scale(d, d); ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0a1f52'; }
+  maat();
+  function pos(e) { var r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  c.addEventListener('pointerdown', function (e) { tekent = true; c.setPointerCapture(e.pointerId); var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); e.preventDefault(); });
+  c.addEventListener('pointermove', function (e) { if (!tekent) return; var p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); getekend = true; e.preventDefault(); });
+  function stop() { tekent = false; }
+  c.addEventListener('pointerup', stop); c.addEventListener('pointercancel', stop);
+  document.getElementById('sigwis').onclick = function () { ctx.clearRect(0, 0, c.width, c.height); getekend = false; };
+  document.getElementById('tekenform').onsubmit = function (e) { if (!getekend) { e.preventDefault(); alert('Zet eerst je handtekening.'); return; } var t = document.createElement('canvas'); t.width = 600; t.height = Math.round(600 * c.height / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); document.getElementById('sigpng').value = t.toDataURL('image/png'); };
+})();
+</script>`;
+}
+
 function salesdecks(ctx, lijst) {
   const notitie = (t) => esc(t.replace(/^# .*\n?/, '')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split(/\n+/).filter(Boolean).map((r) => `<p style="margin:0 0 8px">${r}</p>`).join('');
   const dias = ['Algemeen', '1 Omslag', '2 Herkenning', '3 Platform', '4 Schermen', '5 AI-voorbeeld', '6 Werkwijze', '7 Volgende stap'];
@@ -880,4 +925,4 @@ ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<di
 </script>`;
 }
 
-module.exports = { feedbackOverzicht, salesdecks, urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+module.exports = { esc, contractCss, contractenLijst, contractPagina, feedbackOverzicht, salesdecks, urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };

@@ -99,3 +99,10 @@ Als het platform op het beginscherm staat (iPhone vanaf iOS 16.4, Android) krijg
 Onder Werk, "Salesdecks": per branche een pdf (bekijken in een nieuw tabblad of downloaden) en de gespreksnotities. Bestanden staan in `data/salesdecks/` (niet in git; `<naam>.pdf` en `<naam>.md` voor facilitaire-diensten, flex-en-detachering, bouw-en-groenvoorziening en vakantieverhuur) en worden op de server gezet naar `/opt/intivo/data/salesdecks/`. Een nieuwe versie van een deck: pdf vervangen op de server, de pagina hoeft niet te veranderen. Bronnen en bewerkbare versies: `Intivo/8 Salesdecks/`.
 - Feedback bij salesdecks: elk deck heeft een Feedback-veld (kies de dia, schrijf wat er moet veranderen, reageren en afhandelen); werkt via dezelfde tabel en routes als de demo-feedback, sleutel 'deck-<naam>'.
 - Feedback-overzicht: Werk, Feedback (/intern/alle-feedback): alle opmerkingen bij demo's en salesdecks, filter op open/afgehandeld, bron en persoon; reageren en afhandelen; teller in het menu en een regel bij 'Wat vraagt aandacht'.
+
+## Contracten (samenwerkingsovereenkomst met velden en ondertekenen)
+- Menu Werk, Contracten (`/intern/contracten`). Het contract staat als tekst in `data/contracten/samenwerkingsovereenkomst.md` (niet in git, bevat adressen en geboortedatums) met invulvelden `{{naam}}`. De velden staan in `contract.js`.
+- Gegevens invullen op de pagina, het contract hieronder werkt direct mee. Pdf maken: knop "Opslaan als pdf" (printweergave, kies Opslaan als pdf).
+- Ondertekenen: Menno en C.J. tekenen elk met vinger of muis. Vastgelegd worden de tekening, tijd, IP, browser en een controlecijfer (sha256) van de tekst. Na de eerste handtekening zijn de gegevens vergrendeld; wissen kan tot beiden getekend hebben. Daarna is het contract definitief.
+- Het is een eenvoudige elektronische handtekening. De kolom van Intivo B.V. blijft leeg tot de BV is opgericht.
+- Op de server: `data/contracten/samenwerkingsovereenkomst.md` zelf kopiëren naar `/opt/intivo/data/contracten/`.
