@@ -28,7 +28,7 @@ const DEMODIR = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'
 const BONNEN = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'bonnen'); // bonnen en facturen bij boekingen (niet in git)
 const DEMOS = {
   skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}', tabs: { start: 'Start', zoek: 'Zoeken', plan: 'Plannen', dag: 'Dagplanning', dek: 'Dekking', over: 'Overzicht' }, rollen: {} },
-  workforce: { naam: 'Workforce', bestand: 'workforce.html', tabs: { overzicht: 'Overzicht', mensen: 'Medewerkers', docs: 'Documenten', planning: 'Planning', uren: 'Uren en facturen', rapport: 'Rapportage', marge: 'Marge en analyse', jur: 'Juridisch en IND', audit: 'Audit trail', mijn: 'Mijn werk', fin: 'Facturen en payroll' }, rollen: { beheer: 'Beheerder', klant: 'Opdrachtgever', fk: 'Flexkracht', accnl: 'Accountant NL', accpt: 'Accountant PT' }, css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
+  workforce: { naam: 'Workforce', bestand: 'workforce.html', tabs: { overzicht: 'Overzicht', mensen: 'Medewerkers', docs: 'Documenten', planning: 'Planning', opdr: 'Opdrachten', uren: 'Uren en facturen', rapport: 'Rapportage', marge: 'Marge en analyse', jur: 'Juridisch en IND', audit: 'Logboek', mijn: 'Mijn werk', fin: 'Payroll', fact: 'Facturen', kosten: 'Kosten en bonnen', gb: 'Grootboek', btw: 'Btw-aangifte', boek: 'Boekhouding' }, rollen: { beheer: 'Beheerder', klant: 'Opdrachtgever', fk: 'Flexkracht', accnl: 'Accountant NL', accpt: 'Accountant PT' }, css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
 };
 // Meldt het scherm waar je in de demo op staat aan het platform, zodat feedback daar automatisch aan gekoppeld wordt
 const onderdeelScript = (d) => `<script>(function(){var T=${JSON.stringify(d.tabs)},R=${JSON.stringify(d.rollen)},laatste='';function lees(){var b=document.querySelector('#tabs button.on');var m=b&&(b.getAttribute('onclick')||'').match(/\\('([a-z]+)'\\)/);var naam=m&&T[m[1]]?T[m[1]]:(b?b.textContent.trim():'');var r=document.querySelector('select.rol');if(r&&R[r.value])naam=R[r.value]+' · '+naam;if(naam&&naam!==laatste){laatste=naam;try{parent.postMessage({intivoOnderdeel:naam},location.origin)}catch(e){}}}new MutationObserver(lees).observe(document.body,{childList:true,subtree:true});lees()})()</script>`;
@@ -132,10 +132,14 @@ function agendaToken() {
   if (!r) { run("INSERT INTO instellingen (sleutel, waarde) VALUES ('agenda_token', ?)", crypto.randomBytes(24).toString('hex')); r = q1("SELECT waarde FROM instellingen WHERE sleutel = 'agenda_token'"); }
   return r.waarde;
 }
+// Voor wie is een afspraak? Leeg = voor allebei, anders de gekozen gebruikers (komma-gescheiden id's).
+const doetMee = (a, uid) => { const d = String(a.deelnemers || '').split(',').filter(Boolean).map(Number); return !d.length || d.includes(uid); };
+function leesDeelnemers(f, gebruikers) { const g = gebruikers.filter((u) => f['deel_' + u.id] === '1').map((u) => u.id); return { n: g.length, tekst: g.length === 0 || g.length === gebruikers.length ? '' : g.join(',') }; }
 function agendaFeed(req, res, token) {
   const echt = Buffer.from(agendaToken()), kandidaat = Buffer.from(token);
   if (echt.length !== kandidaat.length || !crypto.timingSafeEqual(echt, kandidaat)) return stuur(res, 404, 'Niet gevonden');
-  const rijen = q('SELECT * FROM afspraken ORDER BY datum, begin');
+  const voor = Number(new URL(req.url, 'http://x').searchParams.get('voor')) || 0; // eigen link: alleen afspraken waar je bij hoort
+  const rijen = q('SELECT * FROM afspraken ORDER BY datum, begin').filter((a) => !voor || doetMee(a, voor));
   const body = agenda.maakIcs(rijen);
   res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff', ...(SECURE ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}) });
   res.end(req.method === 'HEAD' ? '' : body);
@@ -173,7 +177,7 @@ function aandacht(user) {
     const dagen = Math.floor((Date.now() - nieuweAanvragen[0].aangemaakt) / 864e5);
     lijst.push({ niveau: 'hoog', tekst: `${nieuweAanvragen.length} nieuwe ${nieuweAanvragen.length === 1 ? 'aanvraag' : 'aanvragen'} via de website`, sub: nieuweAanvragen.slice(0, 3).map((a) => a.bedrijf || a.naam).join(', ') + (dagen >= 1 ? ` · oudste wacht al ${dagen} ${dagen === 1 ? 'dag' : 'dagen'}` : ''), href: '/intern/aanvragen' });
   }
-  for (const a of q('SELECT id, titel, datum, begin FROM afspraken WHERE datum IN (?, ?) ORDER BY datum, begin', vandaag, morgen)) {
+  for (const a of q('SELECT id, titel, datum, begin, deelnemers FROM afspraken WHERE datum IN (?, ?) ORDER BY datum, begin', vandaag, morgen).filter((x) => doetMee(x, user.id))) {
     lijst.push({ niveau: a.datum === vandaag ? 'hoog' : 'normaal', tekst: `${a.datum === vandaag ? 'Vandaag' : 'Morgen'}${a.begin ? ' ' + a.begin : ''}: ${a.titel}`, sub: 'Afspraak', href: `/intern/agenda/${a.id}/bewerken` });
   }
   for (const pr of q("SELECT id, naam, deadline FROM projects WHERE status != 'Afgerond' AND deadline != '' AND deadline <= ? ORDER BY deadline", over7)) {
@@ -227,7 +231,7 @@ async function intern(req, res, url, user) {
     const ideeen = q(`SELECT * FROM ideas WHERE ${filter[0]} AND fase NOT IN ('Gestart','Geparkeerd') ORDER BY gewijzigd DESC LIMIT 8`, ...filter[1]);
     const taken = q(`SELECT t.*, p.naam AS project FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.klaar = 0 AND t.eigenaar_id = ? AND ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY t.id`, user.id, ...filter[1]);
     const notes = q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id ORDER BY n.aangemaakt DESC LIMIT 6');
-    const eigen = q(`SELECT * FROM afspraken WHERE datum >= ? AND ${filter[0]} ORDER BY datum, begin LIMIT 6`, agenda.vandaag(), ...filter[1]);
+    const eigen = q(`SELECT * FROM afspraken WHERE datum >= ? AND ${filter[0]} ORDER BY datum, begin LIMIT 20`, agenda.vandaag(), ...filter[1]).filter((x) => doetMee(x, user.id)).slice(0, 6);
     const ext = bedrijf === 'Alles' ? q('SELECT e.*, u.naam AS wie FROM externe_afspraken e JOIN users u ON u.id = e.user_id WHERE e.datum >= ? ORDER BY e.datum, e.begin LIMIT 6', agenda.vandaag()).map((e) => ({ ...e, extern: true, bedrijf: '' })) : [];
     const afspraken = [...eigen, ...ext].sort((a, b) => (a.datum + (a.begin || '00:00')).localeCompare(b.datum + (b.begin || '00:00'))).slice(0, 5);
     const urenWeek = q('SELECT user_id, SUM(minuten) AS minuten FROM uren WHERE datum >= ? AND datum <= ? GROUP BY user_id', U.maandag(agenda.vandaag()), U.plusDagen(U.maandag(agenda.vandaag()), 6));
@@ -242,7 +246,7 @@ async function intern(req, res, url, user) {
     const vandaag = agenda.vandaag();
     const afspraken = q(`SELECT * FROM afspraken WHERE ${alle ? '1=1' : 'datum >= ?'} AND ${filter[0]} ORDER BY datum ${alle ? 'DESC' : ''}, begin`, ...(alle ? [] : [vandaag]), ...filter[1]);
     const host = req.headers.host || 'localhost';
-    const feedUrl = `${SECURE ? 'https' : 'http'}://${host}/agenda/${agendaToken()}.ics`;
+    const feedUrl = `${SECURE ? 'https' : 'http'}://${host}/agenda/${agendaToken()}.ics?voor=${user.id}`;
     const extern = bedrijf === 'Alles' ? q(`SELECT e.*, u.naam AS wie FROM externe_afspraken e JOIN users u ON u.id = e.user_id WHERE e.datum ${alle ? '<' : '>='} ? ORDER BY e.datum ${alle ? 'DESC' : ''}, e.begin`, vandaag) : [];
     return pagina('Agenda', v.agendaLijst(ctx, afspraken, { alle, feedUrl, webcalUrl: feedUrl.replace(/^https?:/, 'webcal:'), vandaag, extern, bron: agImp.status(user.id), bronMelding: url.searchParams.get('bron') }));
   }
@@ -263,12 +267,12 @@ async function intern(req, res, url, user) {
   }
   if (pad === '/intern/agenda' && methode === 'POST') {
     const f = await leesBody(req);
-    const r = agenda.leesAfspraak(f, schoon);
-    if (r.fout) return stuur(res, 400, v.app(ctx, 'Nieuwe afspraak', v.afspraakForm(ctx, { ...f }, r.fout)));
+    const r = agenda.leesAfspraak(f, schoon), dl = leesDeelnemers(f, gebruikers);
+    if (r.fout || !dl.n) return stuur(res, 400, v.app(ctx, 'Nieuwe afspraak', v.afspraakForm(ctx, { ...f, deelnemers: dl.tekst }, r.fout || 'Kies voor wie de afspraak is.')));
     const nu = Date.now(), w = r.waarden;
-    run('INSERT INTO afspraken (uid,titel,datum,begin,eind,locatie,notities,bedrijf,user_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-      crypto.randomUUID(), w.titel, w.datum, w.begin, w.eind, w.locatie, w.notities, kies(f.bedrijf, BEDRIJVEN, 'Intivo'), user.id, nu, nu);
-    push.naarAnderen(user.id, { titel: 'Nieuwe afspraak van ' + user.naam, tekst: `${w.titel} · ${w.datum}${w.begin ? ' ' + w.begin : ''}`, url: '/intern/agenda' }).catch(pushFout);
+    run('INSERT INTO afspraken (uid,titel,datum,begin,eind,locatie,notities,bedrijf,deelnemers,user_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      crypto.randomUUID(), w.titel, w.datum, w.begin, w.eind, w.locatie, w.notities, kies(f.bedrijf, BEDRIJVEN, 'Intivo'), dl.tekst, user.id, nu, nu);
+    push.naarGebruikers(gebruikers.filter((u) => u.id !== user.id && doetMee({ deelnemers: dl.tekst }, u.id)).map((u) => u.id), { titel: 'Nieuwe afspraak van ' + user.naam, tekst: `${w.titel} · ${w.datum}${w.begin ? ' ' + w.begin : ''}`, url: '/intern/agenda' }).catch(pushFout);
     return naar(res, '/intern/agenda');
   }
   if ((m = pad.match(/^\/intern\/agenda\/(\d+)\/(bewerken|verwijder)$/))) {
@@ -281,10 +285,11 @@ async function intern(req, res, url, user) {
       else {
         const f = await leesBody(req);
         const r = agenda.leesAfspraak(f, schoon);
-        if (r.fout) return stuur(res, 400, v.app(ctx, 'Afspraak bewerken', v.afspraakForm(ctx, { ...a, ...f, id }, r.fout)));
+        const dl = leesDeelnemers(f, gebruikers);
+        if (r.fout || !dl.n) return stuur(res, 400, v.app(ctx, 'Afspraak bewerken', v.afspraakForm(ctx, { ...a, ...f, id, deelnemers: dl.tekst }, r.fout || 'Kies voor wie de afspraak is.')));
         const w = r.waarden;
-        run('UPDATE afspraken SET titel=?, datum=?, begin=?, eind=?, locatie=?, notities=?, bedrijf=?, gewijzigd=? WHERE id=?',
-          w.titel, w.datum, w.begin, w.eind, w.locatie, w.notities, kies(f.bedrijf, BEDRIJVEN, a.bedrijf), Date.now(), id);
+        run('UPDATE afspraken SET titel=?, datum=?, begin=?, eind=?, locatie=?, notities=?, bedrijf=?, deelnemers=?, gewijzigd=? WHERE id=?',
+          w.titel, w.datum, w.begin, w.eind, w.locatie, w.notities, kies(f.bedrijf, BEDRIJVEN, a.bedrijf), dl.tekst, Date.now(), id);
       }
       return naar(res, '/intern/agenda');
     }
@@ -783,7 +788,7 @@ function tik() {
     run("DELETE FROM instellingen WHERE sleutel LIKE 'gepusht_%' AND sleutel NOT LIKE ?", '%' + vandaag + '%');
     for (const a of q("SELECT * FROM afspraken WHERE datum = ? AND begin != ''", vandaag)) {
       const [h, m] = a.begin.split(':').map(Number), d = h * 60 + m - min, k = `gepusht_afspraak_${a.id}_${a.begin}_${vandaag}`;
-      if (d > 0 && d <= 30 && !instelling(k)) { zetInstelling(k, '1'); push.naarIedereen({ titel: `Over ${d} ${d === 1 ? 'minuut' : 'minuten'}: ${a.titel}`, tekst: a.locatie || a.bedrijf, url: `/intern/agenda/${a.id}/bewerken`, tag: 'afspraak-' + a.id }).catch(pushFout); }
+      if (d > 0 && d <= 30 && !instelling(k)) { zetInstelling(k, '1'); push.naarGebruikers(q('SELECT id FROM users').map((u) => u.id).filter((id) => doetMee(a, id)), { titel: `Over ${d} ${d === 1 ? 'minuut' : 'minuten'}: ${a.titel}`, tekst: a.locatie || a.bedrijf, url: `/intern/agenda/${a.id}/bewerken`, tag: 'afspraak-' + a.id }).catch(pushFout); }
     }
     if (nu.getDay() >= 1 && nu.getDay() <= 5 && min >= 17 * 60 && min < 17 * 60 + 30) {
       for (const u of q('SELECT id FROM users')) {

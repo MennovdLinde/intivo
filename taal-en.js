@@ -7,7 +7,7 @@ const T = {
   'Uw operatie,': 'Your operation,', 'overzichtelijk': 'clear', 'op één plek.': 'and in one place.',
   'Intivo ontwerpt en bouwt software voor organisaties die planning, personeel en administratie samen willen brengen, zonder losse systemen en handwerk.': 'Intivo designs and builds software for organisations that want to bring planning, staff and administration together, without scattered systems and manual work.',
   'Plan een kennismaking': 'Book an introduction', 'Onze werkwijze': 'How we work', 'Kies uw branche': 'Choose your industry',
-  'Schoonmaak': 'Cleaning', 'Workforce': 'Workforce', 'Bouw en groen': 'Construction and landscaping', 'Verhuur': 'Rentals',
+  'Schoonmaak': 'Cleaning', 'Workforce': 'Workforce', 'Bouw en groen': 'Construction and landscaping', 'Verhuur': 'Rentals', 'Facilitaire diensten': 'Facility services', 'Flex en detachering': 'Staffing and secondment', 'Bouw en groenvoorziening': 'Construction and landscaping', 'Vakantieverhuur': 'Vacation rentals', 'Flex en detachering · planning en marge': 'Staffing and secondment · planning and margin', 'Bouw en groenvoorziening · projecten': 'Construction and landscaping · projects', 'Vakantieverhuur · woningen': 'Vacation rentals · properties',
   'Kantoor · bedrijfsdashboard': 'Office · business dashboard', 'Goedemorgen': 'Good morning',
   'Omzet deze maand': 'Revenue this month', '▲ 6% t.o.v. vorige maand': '▲ 6% vs. last month',
   'Gemiddelde marge': 'Average margin', '▼ 2 opdrachten onder 15%': '▼ 2 jobs below 15%',
@@ -102,7 +102,7 @@ const T = {
 const ATTR = {
   'Intivo bouwt software die planning, personeel en administratie van uw organisatie samenbrengt in één platform.': 'Intivo builds software that brings your organisation’s planning, staff and administration together in one platform.',
   'Voorbeeldschermen van het platform': 'Example screens of the platform', 'Kies uw branche': 'Choose your industry',
-  'Schoonmaak': 'Cleaning', 'Workforce': 'Workforce', 'Bouw en groen': 'Construction and landscaping', 'Verhuur': 'Rentals',
+  'Schoonmaak': 'Cleaning', 'Workforce': 'Workforce', 'Bouw en groen': 'Construction and landscaping', 'Verhuur': 'Rentals', 'Facilitaire diensten': 'Facility services', 'Flex en detachering': 'Staffing and secondment', 'Bouw en groenvoorziening': 'Construction and landscaping', 'Vakantieverhuur': 'Vacation rentals', 'Flex en detachering · planning en marge': 'Staffing and secondment · planning and margin', 'Bouw en groenvoorziening · projecten': 'Construction and landscaping · projects', 'Vakantieverhuur · woningen': 'Vacation rentals · properties',
   'Vorig voorbeeld': 'Previous example', 'Volgend voorbeeld': 'Next example',
   'Bedrijfsdashboard|Klantportaal|Medewerkersapp': 'Business dashboard|Client portal|Employee app',
   'Planning en marge|Portaal voor opdrachtgevers|App voor flexkrachten': 'Planning and margin|Client portal|App for flex workers',

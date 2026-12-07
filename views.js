@@ -42,7 +42,7 @@ function website(apiBase = '') {
   const dTijd = (titel, dagen, rijen) => `<div class="grafiekkaart"><div class="grafiek-kop"><span>${titel}</span><span class="tl-legenda"><i class="airbnb"></i>Airbnb <i class="booking"></i>Booking <i class="eigen"></i>Eigen</span></div><div class="tijdlijn"><div class="tl-rij tl-kop"><span></span><div class="tl-vak">${dagen.map((d) => `<i>${d}</i>`).join('')}</div></div>${rijen.map(([n, bl]) => `<div class="tl-rij"><span>${n}</span><div class="tl-vak">${bl.map(([x, y, k, t]) => `<b class="${k}" style="grid-column:${x}/${y}">${t}</b>`).join('')}</div></div>`).join('')}</div></div>`;
   const dia = (...delen) => `<div class="glaskaart dia">${delen.join('')}</div>`;
   const SETS = [
-    { id: 'schoonmaak', naam: 'Schoonmaak', labels: ['Bedrijfsdashboard', 'Klantportaal', 'Medewerkersapp'], slides: `        <div class="glaskaart dia"><div class="dia-kop"><span class="dia-label">Kantoor · bedrijfsdashboard</span><small>Goedemorgen</small></div>
+    { id: 'schoonmaak', naam: 'Facilitaire diensten', labels: ['Bedrijfsdashboard', 'Klantportaal', 'Medewerkersapp'], slides: `        <div class="glaskaart dia"><div class="dia-kop"><span class="dia-label">Kantoor · bedrijfsdashboard</span><small>Goedemorgen</small></div>
           <div class="kpi">
             <div><small>Omzet deze maand</small><b>€ 38.420</b><em class="op">▲ 6% t.o.v. vorige maand</em></div>
             <div><small>Gemiddelde marge</small><b>27%</b><em class="neer">▼ 2 opdrachten onder 15%</em></div>
@@ -82,8 +82,8 @@ function website(apiBase = '') {
           <div class="regel"><span></span>Mijn uren deze week<em>31:30 ›</em></div>
           <div class="regel"><span></span>Verlof aanvragen<em>›</em></div>
         </div>` },
-    { id: 'workforce', naam: 'Workforce', labels: ['Planning en marge', 'Portaal voor opdrachtgevers', 'App voor flexkrachten'], slides: [
-      dia(dKop('Workforce · planning en marge', 'Week 49'),
+    { id: 'workforce', naam: 'Flex en detachering', labels: ['Planning en marge', 'Portaal voor opdrachtgevers', 'App voor flexkrachten'], slides: [
+      dia(dKop('Flex en detachering · planning en marge', 'Week 49'),
         dKpi([['Bezetting', '94%', 'neer', '2 diensten open'], ['Uren te factureren', '3.420', 'op', 'klaar voor factuur'], ['Bruto marge', '21%', 'neer', '1 inlener onder 15%']]),
         dStaven('Bezetting per dag · deze week', [96, 98, 92, 84, 94], ['Ma', 'Di', 'Wo', 'Do', 'Vr'], 3),
         dInzicht('Donderdag mist u 2 mensen met een heftruckcertificaat. 4 beschikbare flexkrachten hebben dat wel.', 'Voorstel: stuur hen een aanbod met één klik. <b>Bekijk →</b>')),
@@ -96,8 +96,8 @@ function website(apiBase = '') {
         dRegel('Nieuw aanbod: di 14:00 · heftruck', 'Bekijk'), dRegel('Beschikbaarheid volgende week', 'Doorgegeven'), dRegel('Mijn uren deze week', '28:30 ›'),
         dVoortgang('Mijn documenten', '4 van 5', 80), dRegel('Certificaat VCA', 'Geldig tot mrt')),
     ].join('') },
-    { id: 'bouw', naam: 'Bouw en groen', labels: ['Projectdashboard', 'Klantportaal opdrachtgever', 'Bouwplaats-app'], slides: [
-      dia(dKop('Bouw en groen · projecten', 'Vandaag'),
+    { id: 'bouw', naam: 'Bouw en groenvoorziening', labels: ['Projectdashboard', 'Klantportaal opdrachtgever', 'Bouwplaats-app'], slides: [
+      dia(dKop('Bouw en groenvoorziening · projecten', 'Vandaag'),
         dKpi([['Lopende projecten', '9', '', '3 opleveren in december'], ['Uren t.o.v. begroting', '96%', 'op', 'binnen budget'], ['Meerwerk open', '€ 4.250', 'neer', '2 nog niet gefactureerd']]),
         dBalken('Uren t.o.v. begroting per project', [['Rijnstraat', 78, '78%', 'op'], ['Haven', 100, '112%', 'neer'], ['Schutting Zuid', 64, '64%', 'op'], ['Dakrenovatie', 91, '91%', '']]),
         dInzicht('Project Haven zit op 112% van de begrote uren. 14 uur meerwerk is nog niet doorberekend.', 'Voorstel: meerwerk nu factureren. <b>Bekijk →</b>')),
@@ -111,8 +111,8 @@ function website(apiBase = '') {
         dRegel('Minigraver', 'Gereserveerd'), dRegel('Toolbox en VCA', 'In orde'), dRegel('Regen verwacht om 14:00', 'Taak verplaatsen?'),
         dVoortgang('Dagrapport', '3 van 5', 60), dRegel('Meerwerk melden', '›')),
     ].join('') },
-    { id: 'verhuur', naam: 'Verhuur', labels: ['Boekingen en bezetting', 'Eigenaarsportaal', 'App voor schoonmaak en beheer'], slides: [
-      dia(dKop('Verhuur · woningen', 'Deze week'),
+    { id: 'verhuur', naam: 'Vakantieverhuur', labels: ['Boekingen en bezetting', 'Eigenaarsportaal', 'App voor schoonmaak en beheer'], slides: [
+      dia(dKop('Vakantieverhuur · woningen', 'Deze week'),
         dKpi([['Bezetting', '78%', 'op', '▲ 6 punten'], ['Boekingen', '14', '', '3 nieuw'], ['Omzet', '€ 6.840', 'op', 'na kosten € 5.910']]),
         dTijd('Boekingen per woning · alle kanalen', ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'], [['Strand', [[1, 4, 'airbnb', '3 nachten'], [5, 8, 'booking', '3 nachten']]], ['Duin', [[1, 3, 'booking', '2 nachten'], [3, 6, 'airbnb', '3 nachten'], [6, 8, 'eigen', 'Eigen']]], ['Bos', [[2, 5, 'airbnb', '3 nachten'], [6, 8, 'booking', '2 nachten']]]]),
         dInzicht('Eind februari staan 9 nachten leeg tussen twee boekingen.', 'Voorstel: weekendprijs 8% verlagen. <b>Bekijk →</b>')),
@@ -501,7 +501,7 @@ function agendaLijst(ctx, afspraken, { alle, feedUrl, webcalUrl, vandaag, extern
   const lijst = dagen.map(([datum, rijen]) => `<div class="paneel"><h2>${datum === vandaag ? 'Vandaag · ' : ''}${esc(new Date(datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h2>
     ${rijen.sort((x, y) => (x.begin || '').localeCompare(y.begin || '')).map((a) => a.extern
       ? `<div class="item extern"><b>${tijdTekst(a)}${esc(a.titel)}</b><span class="label grijs">Agenda van ${esc(a.wie)}</span>${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}</div>`
-      : `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${tijdTekst(a)}${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}${a.notities ? `<br><small>${esc(a.notities.slice(0, 140))}</small>` : ''}</a>`).join('')}</div>`).join('');
+      : `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${tijdTekst(a)}${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}${a.deelnemers ? `<span class="label grijs">Alleen ${esc(ctx.gebruikers.filter((u) => String(a.deelnemers).split(',').map(Number).includes(u.id)).map((u) => u.naam).join(' en '))}</span>` : ''}${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}${a.notities ? `<br><small>${esc(a.notities.slice(0, 140))}</small>` : ''}</a>`).join('')}</div>`).join('');
   const meld = { ok: 'Je agenda is ingelezen.', fout: 'Het inlezen is niet gelukt: ' + (bron.fout || 'onbekende fout'), link: 'Deze link wordt niet herkend. Gebruik de privé-link (iCal) van Google Agenda, iCloud of Outlook.', weg: 'Je agenda is losgekoppeld en de ingelezen afspraken zijn verwijderd.' }[bronMelding];
   const laatst = bron.laatst ? new Date(bron.laatst).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' }) : '';
   return `<div class="kop"><h1>Agenda</h1><div><a class="knop klein" href="/intern/agenda/nieuw">+ Afspraak</a></div></div>
@@ -546,6 +546,7 @@ ${fout ? `<div class="paneel"><b>${esc(fout)}</b></div>` : ''}
     <div><label for="eind">Tot</label><input type="time" id="eind" name="eind" value="${esc(a?.eind)}"></div>
   </div>
   <div><label><input type="checkbox" name="hele_dag" value="1" ${a && !a.begin ? 'checked' : ''} style="width:auto"> Hele dag (tijden dan leeg laten)</label></div>
+  <div><label>Voor wie is deze afspraak?</label><div class="seg2" style="margin-top:6px">${ctx.gebruikers.map((u) => { const d = String(a?.deelnemers || '').split(',').filter(Boolean).map(Number); return `<label><input type="checkbox" name="deel_${u.id}" value="1" ${!d.length || d.includes(u.id) ? 'checked' : ''}> ${esc(u.naam)}</label>`; }).join('')}</div><small style="color:var(--zacht)">Beiden aangevinkt: voor jullie allebei. Alleen één naam: alleen die persoon krijgt de melding en ziet hem op Vandaag.</small></div>
   <div><label for="locatie">Locatie</label><input type="text" id="locatie" name="locatie" value="${esc(a?.locatie)}"></div>
   <div><label for="notities">Notities</label><textarea id="notities" name="notities">${esc(a?.notities)}</textarea></div>
   <div><button class="knop" type="submit">Opslaan</button> <a class="knop licht" href="/intern/agenda">Annuleren</a></div>
