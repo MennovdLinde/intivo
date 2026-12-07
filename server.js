@@ -18,6 +18,19 @@ if (process.argv[2] === 'zet-wachtwoord') {
   console.log('Wachtwoord gewijzigd voor ' + process.argv[3]);
   process.exit(0);
 }
+// Idee uit een bestand toevoegen (zonder het bestand zelf in het platform te zetten): node server.js idee-toevoegen <bestand.json>
+if (process.argv[2] === 'idee-toevoegen') {
+  init();
+  const o = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+  const gebruiker = db.prepare('SELECT id FROM users WHERE naam = ? COLLATE NOCASE').get(o.eigenaar || 'Menno');
+  if (!gebruiker) { console.error('Onbekende eigenaar: ' + o.eigenaar); process.exit(1); }
+  const nu = Date.now();
+  const id = db.prepare('INSERT INTO ideas (bedrijf,titel,samenvatting,fase,probleem,doelgroep,verdienmodel,volgende_stap,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .run(['Intivo', 'Wijntje'].includes(o.bedrijf) ? o.bedrijf : 'Intivo', String(o.titel).slice(0, 200), o.samenvatting || '', ['Nieuw', 'Uitwerken', 'Valideren', 'Gestart', 'Geparkeerd'].includes(o.fase) ? o.fase : 'Nieuw', o.probleem || '', o.doelgroep || '', o.verdienmodel || '', o.volgende_stap || '', gebruiker.id, nu, nu).lastInsertRowid;
+  (o.notities || []).forEach((tekst, i) => db.prepare("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('idea',?,?,?,?)").run(id, gebruiker.id, String(tekst), nu + i));
+  console.log(`Idee toegevoegd (nummer ${id}) met ${(o.notities || []).length} notities.`);
+  process.exit(0);
+}
 init();
 
 const PORT = Number(process.env.PORT) || 3100;
