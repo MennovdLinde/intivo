@@ -60,12 +60,12 @@ function naarHtml(md) {
 }
 
 // Vult de velden in en maakt de pagina. `hand`: { menno: {png, tijd}, cj: {...} }
-function rendeer(velden, hand = {}) {
+function rendeer(velden, hand = {}, bron = '') {
   const v = { ...standaardVelden(), ...velden };
   const datum = (ms) => new Date(ms).toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Amsterdam' }).replace(/\//g, '-');
   const laatste = Math.max(0, ...Object.values(hand).map((h) => h.tijd));
   const alle = hand.menno && hand.cj;
-  let md = sjabloon();
+  let md = bron || sjabloon();
   md = md.replace(/\{\{(\w+)\}\}/g, (m, k) => (k === 'datum_ondertekening' ? (alle ? datum(laatste) : '____________________') : k === 'status_tekst' ? (alle ? 'Ondertekend in het platform op ' + datum(laatste) : 'Concept, nog niet volledig ondertekend') : (v[k] !== undefined && String(v[k]).trim() ? String(v[k]).replace(/\n/g, ' ') : '____________________')));
   // tekstversie voor het controlecijfer: zonder de handtekeningen zelf
   const tekst = md.replace(/§\w+§/g, '').replace(/Ondertekend in het platform op [\d-]+|Concept, nog niet volledig ondertekend/g, '').replace(/ondertekend te (.*?) op (?:[\d-]+|_+)\./g, 'ondertekend te $1.');
@@ -75,4 +75,23 @@ function rendeer(velden, hand = {}) {
   return { html, hash: crypto.createHash('sha256').update(tekst.replace(/\s+/g, ' ').trim()).digest('hex') };
 }
 
-module.exports = { VELDEN, standaardVelden, sjabloonBestaat, rendeer };
+// Artikelen: de bron wordt gesplitst bij elke regel die met ### begint. Sectie 0 is de titelkop.
+const secties = (bron) => (bron || sjabloon()).split(/^(?=### )/m);
+const sectieNaam = (t, i) => (i === 0 ? 'Titel en ondertitel' : (t.match(/^### (.*)$/m) || [, 'Onderdeel ' + i])[1]);
+// Zet de nieuwe tekst van één artikel in de bron. Geeft { bron } of { fout }.
+function wijzigSectie(bron, nr, tekst) {
+  const delen = secties(bron);
+  if (!(nr >= 0 && nr < delen.length)) return { fout: 'Dit artikel bestaat niet.' };
+  tekst = String(tekst || '').replace(/\r\n?/g, '\n').replace(/\s+$/, '') + '\n\n';
+  if (tekst.length > 20000) return { fout: 'De tekst is te lang.' };
+  if (nr === 0 && !/^---\n[\s\S]*?\n---\n/.test(tekst)) return { fout: 'De titelkop moet tussen twee regels --- blijven staan.' };
+  if (nr > 0 && (!tekst.startsWith('### ') || /\n### /.test(tekst))) return { fout: 'Een artikel begint met één kopregel die met ### begint, en bevat geen tweede kopregel met ###.' };
+  const oud = delen[nr]; delen[nr] = nr === 0 ? tekst : tekst;
+  const nieuw = delen.join('');
+  for (const tk of ['§HAND_MENNO§', '§HAND_CJ§', '§DATUM_MENNO§', '§DATUM_CJ§']) if (nieuw.split(tk).length !== 2) return { fout: `De code ${tk} voor de handtekeningen moet precies één keer in het contract blijven staan.` };
+  const onbekend = [...nieuw.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).filter((k) => !VELDEN.some((d) => d.key === k) && !['datum_ondertekening', 'status_tekst'].includes(k));
+  if (onbekend.length) return { fout: `Onbekend veld {{${onbekend[0]}}}. Gebruik alleen velden uit het lijstje.` };
+  return { bron: nieuw, gewijzigd: oud.trim() !== tekst.trim() };
+}
+
+module.exports = { VELDEN, standaardVelden, sjabloonBestaat, sjabloon, rendeer, secties, sectieNaam, wijzigSectie };

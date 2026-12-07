@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS notes (
 
 try { db.exec("ALTER TABLE afspraken ADD COLUMN deelnemers TEXT NOT NULL DEFAULT ''"); } catch (e) { /* kolom bestaat al */ }
 try { db.exec('ALTER TABLE boekingen ADD COLUMN btw_cent INTEGER'); } catch (e) { /* kolom bestaat al */ }
+try { db.exec("ALTER TABLE contracten ADD COLUMN bron TEXT NOT NULL DEFAULT ''"); } catch (e) { /* kolom bestaat al */ }
 
 function hashWachtwoord(ww) {
   const salt = crypto.randomBytes(16);
