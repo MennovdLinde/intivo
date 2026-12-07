@@ -305,6 +305,7 @@ const ICO = {
   vouw: '<polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>',
   uit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  deck: '<rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
   boek: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
 };
 const ico = (n) => `<svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
@@ -317,7 +318,7 @@ function app(ctx, titel, inhoud) {
   const groepen = [
     [null, [['/intern', 'Vandaag', 'home', ctx.aandacht]]],
     ['Dagelijks', [['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]],
-    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen'], ['/intern/boekhouding', 'Boekhouding', 'boek']]],
+    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen'], ['/intern/boekhouding', 'Boekhouding', 'boek'], ['/intern/salesdecks', 'Salesdecks', 'deck']]],
     ["Demo's", [['/intern/skillmatrix', 'Skill matrix', 'skill'], ['/intern/workforce', 'Workforce', 'workforce']]],
   ];
   const nav = groepen.map(([naam, lijst]) => `${naam ? `<div class="zij-groep">${esc(naam)}</div>` : ''}${lijst.map((x) => item(...x)).join('')}`).join('');
@@ -640,6 +641,15 @@ ${urenForm(ctx, projecten, null, null, vandaag > einde || vandaag < start ? star
 </div>`;
 }
 
+function salesdecks(ctx, lijst) {
+  const notitie = (t) => esc(t.replace(/^# .*\n?/, '')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split(/\n+/).filter(Boolean).map((r) => `<p style="margin:0 0 8px">${r}</p>`).join('');
+  return `<div class="kop"><h1>Salesdecks</h1></div>
+<div class="paneel"><p style="margin:0">Eén deck per branche voor gesprekken met klanten: herkenbare knelpunten, het platform, voorbeeldschermen, een AI-voorbeeld, de werkwijze en de volgende stap. Alle schermen zijn voorbeelden met verzonnen gegevens, en er staan geen prijzen in. Bij elk deck staan gespreksnotities.</p></div>
+<div class="deckgrid">${lijst.map((d) => `<div class="paneel deckkaart"><h2 style="margin:0 0 6px">${esc(d.naam)}</h2><p style="margin:0 0 14px;color:var(--zacht)">${esc(d.tekst)}</p>
+  ${d.pdf ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="knop klein" href="/intern/salesdecks/${d.sleutel}/bekijk" target="_blank" rel="noopener">Bekijk</a><a class="knop klein licht" href="/intern/salesdecks/${d.sleutel}/download">Download pdf</a></div>` : '<p class="leeg" style="margin:0">Dit deck staat nog niet op de server.</p>'}
+  ${d.notities ? `<details style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">Gespreksnotities</summary><div style="margin-top:10px;font-size:14.5px">${notitie(d.notities)}</div></details>` : ''}</div>`).join('')}</div>`;
+}
+
 function demo(ctx, sleutel, naam, bestand, bestaat) {
   if (!bestaat) return `<div class="paneel"><h2>${esc(naam)}</h2><p>De demo staat nog niet op deze server. Zet <code>data/demo/${esc(bestand)}</code> op de server.</p></div>`;
   return `<div class="demo-kop"><span>${esc(naam)} · voorbeeld met verzonnen gegevens</span><span><button type="button" class="fb-knop" id="fbtoon">Feedback <b id="fbteller"></b></button> <a href="/intern/${sleutel}/demo" target="_blank" rel="noopener">Op volledig scherm openen</a></span></div>
@@ -784,4 +794,4 @@ ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<di
 </script>`;
 }
 
-module.exports = { urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+module.exports = { salesdecks, urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };

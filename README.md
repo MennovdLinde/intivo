@@ -94,3 +94,6 @@ Bovenaan Boekhouding staat "Kosten toevoegen": bedrag incl. btw, waarvoor, datum
 
 ## Cijfertje bij het app-icoon
 Als het platform op het beginscherm staat (iPhone vanaf iOS 16.4, Android) krijgt het icoon een cijfer: het aantal punten bij "Wat vraagt aandacht" (hetzelfde getal als bij Vandaag in het menu). De pagina zet het cijfer bij elke keer openen en elke 2 minuten (`/intern/teller`); de service worker (`public/sw.js`) zet het bij elke pushmelding (de server stuurt per ontvanger `badge` mee, zie `badgeVoor` in `server.js`). Voorwaarden: de app is via Safari "Zet op beginscherm" toegevoegd nadat het manifest er stond, en op dat toestel zijn pushmeldingen aangezet onder Meldingen.
+
+## Salesdecks in het platform
+Onder Werk, "Salesdecks": per branche een pdf (bekijken in een nieuw tabblad of downloaden) en de gespreksnotities. Bestanden staan in `data/salesdecks/` (niet in git; `<naam>.pdf` en `<naam>.md` voor facilitaire-diensten, flex-en-detachering, bouw-en-groenvoorziening en vakantieverhuur) en worden op de server gezet naar `/opt/intivo/data/salesdecks/`. Een nieuwe versie van een deck: pdf vervangen op de server, de pagina hoeft niet te veranderen. Bronnen en bewerkbare versies: `Intivo/8 Salesdecks/`.

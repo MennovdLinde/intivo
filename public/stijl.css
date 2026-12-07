@@ -526,3 +526,6 @@ body.zijbalk.sm .demo-frame, body.zijbalk.sm .fb { height: calc(100vh - 90px); }
 .snel-kop{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}.snel-kop a{font-size:14px}
 .snel-velden{display:grid;grid-template-columns:150px minmax(0,1fr) 170px 100px;gap:12px;align-items:end}.snel-velden .breed{grid-column:span 2}.snel-velden label{display:block;font-size:13px;font-weight:700;margin-bottom:3px}.snel-velden input,.snel-velden select{width:100%;font:inherit;padding:9px 11px;border:1px solid rgba(10,30,90,.2);border-radius:10px;background:#fff}.snel-knop{display:flex;align-items:end}
 @media (max-width:900px){.snel-velden{grid-template-columns:1fr 1fr}.snel-velden .breed{grid-column:1/-1}}
+
+/* Salesdecks */
+.deckgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}.deckkaart{margin:0}

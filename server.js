@@ -39,6 +39,14 @@ const PUBLIC = path.join(__dirname, 'public');
 // Demo's die alleen na inloggen te zien zijn. De bestanden staan in de datamap (niet in git) en worden op de server gezet.
 const DEMODIR = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'demo');
 const BONNEN = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'bonnen'); // bonnen en facturen bij boekingen (niet in git)
+// Salesdecks per branche (pdf en gespreksnotities), niet in git
+const SALESDIR = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'salesdecks');
+const SALESDECKS = [
+  { sleutel: 'facilitaire-diensten', naam: 'Facilitaire diensten', tekst: 'Schoonmaak en andere facilitaire dienstverlening: planning, medewerkers, klantportaal en marge.' },
+  { sleutel: 'flex-en-detachering', naam: 'Flex en detachering', tekst: 'Uitzend- en detacheringsbureaus: bezetting, documenten, uren van opdrachtgevers en marge.' },
+  { sleutel: 'bouw-en-groenvoorziening', naam: 'Bouw en groenvoorziening', tekst: 'Bouw en hoveniers: projecten tegenover begroting, meerwerk, bouwplaats-app en klantportaal.' },
+  { sleutel: 'vakantieverhuur', naam: 'Vakantieverhuur', tekst: 'Beheer van vakantiewoningen: boekingen over alle kanalen, eigenaarsportaal en schoonmaak.' },
+];
 const DEMOS = {
   skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}', tabs: { start: 'Start', zoek: 'Zoeken', plan: 'Plannen', dag: 'Dagplanning', dek: 'Dekking', over: 'Overzicht' }, rollen: {} },
   workforce: { naam: 'Workforce', bestand: 'workforce.html', tabs: { overzicht: 'Overzicht', mensen: 'Medewerkers', docs: 'Documenten', planning: 'Planning', opdr: 'Opdrachten', uren: 'Uren en facturen', rapport: 'Rapportage', marge: 'Marge en analyse', jur: 'Juridisch en IND', audit: 'Logboek', mijn: 'Mijn werk', fin: 'Payroll', fact: 'Facturen', kosten: 'Kosten en bonnen', gb: 'Grootboek', btw: 'Btw-aangifte', boek: 'Boekhouding' }, rollen: { beheer: 'Beheerder', klant: 'Opdrachtgever', fk: 'Flexkracht', accnl: 'Accountant NL', accpt: 'Accountant PT' }, css: 'header img,header .sep,footer{display:none!important}.shell{padding-top:0}' }, // de keuzeschakelaars in de kop blijven staan
@@ -364,6 +372,19 @@ async function intern(req, res, url, user) {
       console.error('Mail:', e.message);
       return toon('Mail', mailViews.probleem(ctx, e.message), 502);
     }
+  }
+
+  // Salesdecks (pdf's en gespreksnotities voor gesprekken met klanten)
+  if (pad === '/intern/salesdecks' && methode === 'GET') {
+    const lijst = SALESDECKS.map((d) => ({ ...d, pdf: fs.existsSync(path.join(SALESDIR, d.sleutel + '.pdf')), notities: fs.existsSync(path.join(SALESDIR, d.sleutel + '.md')) ? fs.readFileSync(path.join(SALESDIR, d.sleutel + '.md'), 'utf8') : '' }));
+    return pagina('Salesdecks', v.salesdecks(ctx, lijst));
+  }
+  if ((m = pad.match(/^\/intern\/salesdecks\/([a-z-]+)\/(bekijk|download)$/)) && methode === 'GET') {
+    const d = SALESDECKS.find((x) => x.sleutel === m[1]), f = d ? path.join(SALESDIR, d.sleutel + '.pdf') : '';
+    if (!d || !fs.existsSync(f)) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit salesdeck staat nog niet op de server.</p><p><a href="/intern/salesdecks">Terug naar de salesdecks</a></p>'));
+    const data = fs.readFileSync(f);
+    res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `${m[2] === 'download' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent('Salesdeck Intivo - ' + d.naam.toLowerCase() + '.pdf')}`, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', 'Content-Length': data.length });
+    return res.end(data);
   }
 
   // Boekhouding: inkomsten en kosten met btw, bonnen, export voor de boekhouder
