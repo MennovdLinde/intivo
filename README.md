@@ -107,3 +107,8 @@ Onder Werk, "Salesdecks": per branche een pdf (bekijken in een nieuw tabblad of 
 - Het is een eenvoudige elektronische handtekening. De kolom van Intivo B.V. blijft leeg tot de BV is opgericht.
 - Op de server: `data/contracten/samenwerkingsovereenkomst.md` zelf kopiëren naar `/opt/intivo/data/contracten/`.
 - Artikelen aanpassen: op de contractpagina klapt elk artikel open als tekstveld. Je kunt cijfers en zinnen wijzigen en clausules toevoegen of schrappen, met `{{veld}}` voor invulvelden. De aangepaste tekst staat per contract in de database (kolom `bron`), het sjabloonbestand blijft ongewijzigd. "Terugzetten naar origineel" haalt één artikel terug. Na de eerste handtekening is alles vergrendeld. De codes voor de handtekeningen (`§HAND_MENNO§` enzovoort) moeten blijven staan.
+
+## Flexstand-demo opnieuw ingericht (8 december)
+- `data/demo/workforce.html` is nu de nieuwe Flexstand-demo (bron en bouwbestand in `Intivo/7 Demo Flexstand/`, bestand `Flexstand platform demo.html`, in de stijl van hun website). De oude demo staat nog in dezelfde map als `Workforce management demo.html`.
+- Indeling volgens C.J.: Dashboard, Mail, Medewerkers (Excel-opmaak met hun kolommen), Klanten, Documenten, Finance, Operatie, plus Planning, Logboek en Rechten. Rollen: Admin, Beheerder, Medewerker (inlog met ID-nummer), Accountant.
+- Het platform leest de onderdelen nu ook uit het zijmenu (`#zij`) voor de feedback-koppeling.
