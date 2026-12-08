@@ -9,6 +9,7 @@ const taalEn = require('./taal-en');
 const U = require('./uren');
 const BH = require('./boekhouding');
 const CT = require('./contract');
+const DOCS = require('./docs');
 const boekViews = require('./boek-views');
 const mail = require('./mail');
 const agenda = require('./agenda');
@@ -231,6 +232,32 @@ function aandacht(user) {
   return lijst.sort((a, b) => w[a.niveau] - w[b.niveau]);
 }
 
+const DOC_NAMEN = { menno: 'Menno van de Linde', cj: 'C.J. Kam' };
+const docHand = (id) => { const h = {}; for (const r of q('SELECT * FROM doc_handtekeningen WHERE doc_id = ?', id)) h[r.partij] = { png: r.png, tijd: r.tijd, naam: r.naam, ip: r.ip, hash: r.hash }; return h; };
+const pngOk = (png) => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png) && png.length <= 150000 && Buffer.from(png.slice(22), 'base64').subarray(0, 4).toString('latin1') === '\x89PNG';
+const docStatusLabel = (d, h) => (d.status === 'ondertekend' ? { k: 'groen', t: 'ondertekend' } : d.status === 'verstuurd' ? { k: 'oranje', t: 'verstuurd, wacht op klant' } : (h.menno || h.cj) ? { k: 'oranje', t: 'door Intivo getekend' } : { k: 'grijs', t: 'concept' });
+// Ondertekenen door de klant via de geheime link (zonder inloggen)
+async function ondertekenPubliek(req, res, token) {
+  const d = q1("SELECT * FROM documenten WHERE token = ? AND token != ''", token);
+  if (!d) return stuur(res, 404, v.website404());
+  const data = JSON.parse(d.data), hand = docHand(d.id);
+  const pagina = (fout) => stuur(res, fout ? 400 : 200, v.publiekDocument(d, data, hand, { fout }), { 'Cache-Control': 'no-store' });
+  if (req.method === 'GET') return pagina('');
+  if (req.method !== 'POST') return stuur(res, 405, 'Niet toegestaan');
+  const taalNl = data.taal !== 'en';
+  if (hand.klant) return pagina(taalNl ? 'Dit document is al ondertekend.' : 'This document has already been signed.');
+  const f = await leesBody(req), naam = schoon(f.naam, 80), png = String(f.png || '');
+  if (naam.length < 2) return pagina(taalNl ? 'Vul je naam in.' : 'Please enter your name.');
+  if (f.akkoord !== '1') return pagina(taalNl ? 'Vink aan dat je akkoord gaat.' : 'Please confirm that you agree.');
+  if (!pngOk(png)) return pagina(taalNl ? 'De handtekening is niet gelukt. Teken opnieuw.' : 'The signature failed. Please sign again.');
+  const eerste = hand.menno || hand.cj, doc = DOCS.rendeer(d, data, hand);
+  if (!eerste || eerste.hash !== doc.hash || String(f.hash || '') !== doc.hash) return pagina(taalNl ? 'Het document is gewijzigd. Vraag Intivo om een nieuwe link.' : 'The document has changed. Please ask Intivo for a new link.');
+  run('INSERT INTO doc_handtekeningen (doc_id,partij,naam,png,tijd,ip,agent,hash) VALUES (?,?,?,?,?,?,?,?)', d.id, 'klant', naam, png, Date.now(), clientIp(req), String(req.headers['user-agent'] || '').slice(0, 200), doc.hash);
+  run("UPDATE documenten SET status = 'ondertekend', hash = ?, gewijzigd = ? WHERE id = ?", doc.hash, Date.now(), d.id);
+  push.naarIedereen({ titel: `${data.klant || naam} heeft ${data.titel} ondertekend`, tekst: `Ondertekend door ${naam}. Open het document in het platform.`, url: '/intern/documenten/' + d.id, tag: 'doc-' + d.id }).catch(pushFout);
+  return naar(res, '/ondertekenen/' + token);
+}
+
 async function intern(req, res, url, user) {
   const methode = req.method;
   const pad = url.pathname;
@@ -383,7 +410,11 @@ async function intern(req, res, url, user) {
   const contractHand = (cid) => { const h = {}; for (const r of q('SELECT h.*, u.naam FROM handtekeningen h JOIN users u ON u.id = h.user_id WHERE h.contract_id = ?', cid)) if (SIGKEY[r.naam]) h[SIGKEY[r.naam]] = { png: r.png, tijd: r.tijd, ip: r.ip, hash: r.hash, naam: r.naam, user_id: r.user_id }; return h; };
   if (pad === '/intern/contracten' && methode === 'GET') {
     if (CT.sjabloonBestaat() && !q1("SELECT 1 AS x FROM contracten WHERE sleutel = 'samenwerking'")) run("INSERT INTO contracten (sleutel,titel,velden,aangemaakt,gewijzigd) VALUES ('samenwerking','Samenwerkingsovereenkomst Intivo B.V.',?,?,?)", JSON.stringify(CT.standaardVelden()), Date.now(), Date.now());
-    return pagina('Contracten', v.contractenLijst(ctx, q('SELECT c.*, (SELECT COUNT(*) FROM handtekeningen h WHERE h.contract_id = c.id) AS getekend FROM contracten c ORDER BY c.id'), CT.sjabloonBestaat()));
+    const items = [];
+    for (const c of q('SELECT c.*, (SELECT COUNT(*) FROM handtekeningen h WHERE h.contract_id = c.id) AS getekend FROM contracten c')) items.push({ href: '/intern/contracten/' + c.id, titel: c.titel, soort: 'Samenwerking', gewijzigd: c.gewijzigd, status: c.status === 'ondertekend' ? { k: 'groen', t: 'ondertekend door beiden' } : c.status === 'in ondertekening' ? { k: 'oranje', t: c.getekend + ' van 2 handtekeningen' } : { k: 'grijs', t: 'concept' } });
+    for (const d of q('SELECT * FROM documenten')) items.push({ href: '/intern/documenten/' + d.id, titel: d.titel + (d.klant ? ' · ' + d.klant : ''), soort: DOCS.SOORTEN[d.soort] ? DOCS.SOORTEN[d.soort].label : d.soort, gewijzigd: d.gewijzigd, status: docStatusLabel(d, docHand(d.id)) });
+    items.sort((x, y) => y.gewijzigd - x.gewijzigd);
+    return pagina('Contracten', v.contractenLijst(ctx, items, CT.sjabloonBestaat()));
   }
   if ((m = pad.match(/^\/intern\/contracten\/(\d+)(?:\/(document|velden|artikel|teken|wis))?$/))) {
     const cid = Number(m[1]), c = q1('SELECT * FROM contracten WHERE id = ?', cid);
@@ -436,6 +467,86 @@ async function intern(req, res, url, user) {
       const ander = gebruikers.find((u) => u.id !== user.id);
       if (ander) meld(user, req, `${user.naam} heeft ${c.titel} ondertekend`, [`${user.naam} heeft de ${c.titel} ondertekend in het platform.${nu2.menno && nu2.cj ? ' Beide handtekeningen staan er nu op.' : ' Jouw handtekening ontbreekt nog.'}`], `/intern/contracten/${cid}`);
       return naar(res, `/intern/contracten/${cid}?ok=getekend`);
+    }
+  }
+
+  // Nieuw document (+ op de contractenpagina): offerte, overeenkomst, geheimhouding, leeg document
+  if (pad === '/intern/contracten/nieuw' && methode === 'GET') return pagina('Nieuw document', v.nieuwDocument(ctx, url.searchParams.get('soort') || ''));
+  if (pad === '/intern/contracten/nieuw' && methode === 'POST') {
+    const f = await leesBody(req), soort = kies(f.soort, Object.keys(DOCS.SOORTEN), 'vrij'), taal = f.taal === 'en' ? 'en' : 'nl', klant = schoon(f.klant, 120).replace(/[{}§]/g, '');
+    if (!klant) return naar(res, '/intern/contracten/nieuw?soort=' + soort);
+    const jaar = new Date().getFullYear(), aantal = q1('SELECT COUNT(*) AS n FROM documenten WHERE soort = ?', soort).n + 1;
+    const data = DOCS.maak(soort, taal, klant, (soort === 'offerte' ? '' : 'DOC-') + jaar + '-' + String(aantal).padStart(3, '0'));
+    const info = run('INSERT INTO documenten (soort,titel,klant,data,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?)', soort, data.titel, klant, JSON.stringify(data), Date.now(), Date.now());
+    return naar(res, '/intern/documenten/' + Number(info.lastInsertRowid));
+  }
+  if ((m = pad.match(/^\/intern\/documenten\/(\d+)(?:\/(document|opslaan|regels|artikelen|teken|versturen|concept|verwijder))?$/))) {
+    const did = Number(m[1]), d = q1('SELECT * FROM documenten WHERE id = ?', did);
+    if (!d || !DOCS.SOORTEN[d.soort]) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit document bestaat niet.</p><p><a href="/intern/contracten">Terug naar de contracten</a></p>'));
+    const S = DOCS.SOORTEN[d.soort], data = JSON.parse(d.data), hand = docHand(did), vergrendeld = Object.keys(hand).length > 0, ik = SIGKEY[user.naam] || '';
+    const link = d.token ? `${SECURE ? 'https' : 'http'}://${req.headers.host}/ondertekenen/${d.token}` : '';
+    const toon = (fout) => stuur(res, fout ? 400 : 200, v.app(ctx, data.titel, v.documentPagina(ctx, d, data, { hand, ik, fout, link, ok: url.searchParams.get('ok') })));
+    const bewaar = (nieuw, ok) => { run('UPDATE documenten SET titel = ?, klant = ?, data = ?, gewijzigd = ? WHERE id = ?', nieuw.titel, nieuw.klant, JSON.stringify(nieuw), Date.now(), did); return naar(res, `/intern/documenten/${did}?ok=${ok}`); };
+    const net = (x, max) => schoon(x, max).replace(/[{}§]/g, '');
+    if (!m[2] && methode === 'GET') return toon('');
+    if (m[2] === 'document' && methode === 'GET') {
+      const doc = DOCS.rendeer(d, data, hand);
+      const html = `<!doctype html><html lang="${data.taal}"><head><meta charset="utf-8"><title>${v.esc(data.titel)}</title><meta name="robots" content="noindex"><style>${v.contractCss}${v.docCss}</style></head><body class="afdruk"><main class="papier">${doc.html}</main>${url.searchParams.get('print') === '1' ? '<script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>' : ''}</body></html>`;
+      return stuur(res, 200, html, { 'Cache-Control': 'no-store' });
+    }
+    if (methode !== 'POST' || !m[2]) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
+    if (['opslaan', 'regels', 'artikelen'].includes(m[2]) && vergrendeld) return toon('Er staat al een handtekening onder dit document. Ga terug naar concept om het aan te passen.');
+    if (m[2] === 'opslaan') {
+      const f = await leesBody(req), nieuw = { ...data, velden: { ...data.velden } };
+      nieuw.titel = net(f.titel, 160) || data.titel; nieuw.klant = net(f.klant, 120); nieuw.email = net(f.email, 120);
+      for (const x of S.velden) { let w = net(f[x.key], 120); if (x.type === 'date' && w && !/^\d{4}-\d{2}-\d{2}$/.test(w)) w = ''; nieuw.velden[x.key] = w; }
+      return bewaar(nieuw, 'opgeslagen');
+    }
+    if (m[2] === 'regels') {
+      const f = await leesBody(req), regels = [];
+      for (let i = 0; i < 40; i++) { const o = net(f['r' + i + '_o'], 160); if (!o) continue; regels.push({ o, aantal: net(f['r' + i + '_n'], 20), eenheid: net(f['r' + i + '_e'], 40), prijs: net(f['r' + i + '_p'], 20), soort: kies(f['r' + i + '_s'], ['eenmalig', 'maandelijks', 'variabel'], 'eenmalig') }); }
+      return bewaar({ ...data, regels }, 'regels');
+    }
+    if (m[2] === 'artikelen') {
+      const f = await leesBody(req); let art = [];
+      for (let i = 0; i < 40 && f['a' + i + '_t'] !== undefined; i++) art.push({ i, weg: f['a' + i + '_d'] === '1', t: net(f['a' + i + '_t'], 160), x: String(f['a' + i + '_x'] || '').replace(/\r\n?/g, '\n').replace(/§/g, '').slice(0, 6000), type: f['a' + i + '_y'] === 'prijs' ? 'prijs' : '' });
+      art = art.filter((a) => !a.weg);
+      const act = String(f.actie || ''), mm = act.match(/^(up|down)(\d+)$/);
+      if (mm) { const pos = art.findIndex((a) => a.i === Number(mm[2])), nw = pos + (mm[1] === 'up' ? -1 : 1); if (pos >= 0 && nw >= 0 && nw < art.length) [art[pos], art[nw]] = [art[nw], art[pos]]; }
+      if (act === 'nieuw') art.push({ i: 99, t: 'Nieuw artikel', x: '', type: '' });
+      return bewaar({ ...data, artikelen: art.map(({ t, x, type }) => ({ t, x, type })) }, 'artikelen');
+    }
+    if (m[2] === 'teken') {
+      if (!ik) return toon('Alleen Menno en C.J. kunnen namens Intivo ondertekenen.');
+      if (hand[ik]) return toon('Je hebt dit document al ondertekend.');
+      const f = await leesBody(req), png = String(f.png || '');
+      if (f.akkoord !== '1') return toon('Vink aan dat je het document hebt gelezen en wilt ondertekenen.');
+      if (!pngOk(png)) return toon('De handtekening is niet gelukt. Teken opnieuw.');
+      const missen = DOCS.leeg(d, data);
+      if (missen.length) return toon('Vul eerst alles in: ' + missen.join(', ') + '.');
+      const doc = DOCS.rendeer(d, data, {});
+      run('INSERT INTO doc_handtekeningen (doc_id,partij,naam,png,tijd,ip,agent,hash) VALUES (?,?,?,?,?,?,?,?)', did, ik, DOC_NAMEN[ik], png, Date.now(), clientIp(req), String(req.headers['user-agent'] || '').slice(0, 200), doc.hash);
+      run('UPDATE documenten SET hash = ?, gewijzigd = ? WHERE id = ?', doc.hash, Date.now(), did);
+      const ander = gebruikers.find((u) => u.id !== user.id);
+      if (ander) meld(user, req, `${user.naam} heeft ${data.titel} ondertekend`, [`${user.naam} heeft ${data.titel} (${data.klant}) ondertekend namens Intivo.`], `/intern/documenten/${did}`);
+      return naar(res, `/intern/documenten/${did}?ok=getekend`);
+    }
+    if (m[2] === 'versturen') {
+      if (!(hand.menno || hand.cj)) return toon('Onderteken eerst namens Intivo, daarna maak je de link.');
+      const missen = DOCS.leeg(d, data);
+      if (missen.length) return toon('Vul eerst alles in: ' + missen.join(', ') + '.');
+      run("UPDATE documenten SET token = ?, status = 'verstuurd', gewijzigd = ? WHERE id = ?", d.token || crypto.randomBytes(16).toString('hex'), Date.now(), did);
+      return naar(res, `/intern/documenten/${did}?ok=verstuurd`);
+    }
+    if (m[2] === 'concept') {
+      if (d.status === 'ondertekend') return toon('Dit document is door beide partijen ondertekend en kan niet meer worden gewijzigd. Maak een nieuw document voor een wijziging.');
+      run('DELETE FROM doc_handtekeningen WHERE doc_id = ?', did); run("UPDATE documenten SET status = 'concept', token = '', hash = '', gewijzigd = ? WHERE id = ?", Date.now(), did);
+      return naar(res, `/intern/documenten/${did}?ok=concept`);
+    }
+    if (m[2] === 'verwijder') {
+      if (vergrendeld || d.status !== 'concept') return toon('Alleen een concept zonder handtekeningen kan worden verwijderd.');
+      run('DELETE FROM documenten WHERE id = ?', did);
+      return naar(res, '/intern/contracten');
     }
   }
 
@@ -843,6 +954,9 @@ const server = http.createServer(async (req, res) => {
       const o = req.headers.origin;
       if (o && new URL(o).host !== req.headers.host) return stuur(res, 403, 'Niet toegestaan');
     }
+
+    let ot;
+    if ((ot = pad.match(/^\/ondertekenen\/([a-f0-9]{32})$/))) return await ondertekenPubliek(req, res, ot[1]);
 
     if (pad === '/intern-sw.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Service-Worker-Allowed': '/intern', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });

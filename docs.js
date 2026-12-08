@@ -1,0 +1,159 @@
+'use strict';
+// Documenten naast de samenwerkingsovereenkomst: offertes, overeenkomsten, geheimhouding en vrije documenten.
+// Elk document heeft velden, artikelen (tekst met {{velden}}), bij een offerte ook prijsregels, en wordt ondertekend door Intivo en de klant.
+const crypto = require('node:crypto');
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const A = (tn, xn, te, xe, type) => ({ t: { nl: tn, en: te }, x: { nl: xn, en: xe }, type: type || '' });
+
+const AVG = A('Gegevens en AVG', 'Partijen verwerken persoonsgegevens alleen voor de uitvoering van deze afspraken en volgens de AVG. Voor het in gebruik nemen sluiten zij een verwerkersovereenkomst. Toegang tot gegevens is beperkt per rol en wijzigingen worden vastgelegd in een logboek.', 'Data and GDPR', 'Parties process personal data only to carry out these arrangements and in line with the GDPR. Before go-live they sign a data processing agreement. Access to data is limited per role and changes are recorded in a log.');
+const RECHT = A('Toepasselijk recht', 'Op deze afspraken is Nederlands recht van toepassing. Geschillen worden voorgelegd aan de bevoegde rechter.', 'Governing law', 'These arrangements are governed by Dutch law. Disputes are submitted to the competent court.');
+
+const SOORTEN = {
+  offerte: {
+    label: 'Offerte', uitleg: 'Prijsvoorstel met prijsregels, fasering en voorwaarden. De klant tekent voor akkoord.', regels: true,
+    velden: [
+      { key: 'nummer', label: 'Offertenummer' }, { key: 'datum', label: 'Datum', type: 'date' }, { key: 'geldig_dagen', label: 'Geldig (dagen)' },
+      { key: 'contact', label: 'Contactpersoon klant' }, { key: 'start', label: 'Gewenste startdatum', type: 'date' }, { key: 'betaal_dagen', label: 'Betaaltermijn (dagen)' },
+      { key: 'opzeg', label: 'Opzegtermijn maandabonnement (maanden)' }, { key: 'ai_opslag', label: 'Opslag op AI-kosten (%)' }, { key: 'btw', label: 'Btw (%)' }],
+    verplicht: ['nummer', 'datum', 'geldig_dagen', 'betaal_dagen', 'btw'],
+    standaard: (nr) => ({ nummer: nr, datum: vandaag(), geldig_dagen: '30', contact: '', start: '', betaal_dagen: '14', opzeg: '3', ai_opslag: '', btw: '21' }),
+    tpl: (taal) => ({
+      titel: taal === 'en' ? 'Quote: workforce management platform' : 'Offerte: workforce management platform',
+      artikelen: [
+        A('Inleiding', 'Dank voor het gesprek over een workforce management platform voor {{klant}}. Deze offerte beschrijft wat wij bouwen, in welke fasen en wat het kost. Intivo bouwt het platform zelf en blijft er na oplevering verantwoordelijk voor.', 'Introduction', 'Thank you for the conversation about a workforce management platform for {{klant}}. This quote describes what we will build, in which phases and what it costs. Intivo builds the platform itself and remains responsible for it after delivery.'),
+        A('Wat u krijgt', '- Medewerkersdossier: alle gegevens en documenten per medewerker op één plek, met een eigen ID-nummer waarmee de medewerker kan inloggen.\n- Aanmelden met paspoort- en bankpasscan: de gegevens worden uitgelezen en het contract wordt automatisch opgesteld.\n- Documentbewaking met waarschuwingen vóór het verlopen, instelbaar per documenttype, en vooraf ingevulde formulieren (Form 52, IND).\n- Contracten met medewerkers en klanten, digitaal ondertekenen en een contractlog die vanzelf wordt bijgewerkt, met een herinnering drie maanden voor verlenging.\n- Klantenbeheer: actieve projecten, leads en inactieve klanten, registreren via het KvK-nummer, samenwerkingsovereenkomsten en het overplaatsen van medewerkers tussen klanten.\n- Finance: facturen per project, herinneringen voor openstaande facturen, bankafschrift uploaden met betaalbewijs per medewerker via het IBAN, koppeling met TOConline en een ontvangstadres voor de accountants.\n- Operatie: auto\'s en verzekeringen, wie rijdt waarin.\n- Planning met open plekken en suggesties, rechten per rol (4 admins en 2 beheerders) en een platform in het Nederlands en Engels.', 'What you get', '- Employee file: all details and documents per employee in one place, with a unique ID number the employee can log in with.\n- Onboarding with passport and bank card scan: the details are read out and the contract is drafted automatically.\n- Document monitoring with alerts before expiry, configurable per document type, and pre-filled forms (Form 52, IND).\n- Contracts with employees and clients, digital signing and a contract log that updates itself, with a reminder three months before renewal.\n- Client management: active projects, leads and inactive clients, registration via the chamber of commerce number, cooperation agreements and transferring employees between clients.\n- Finance: invoices per project, reminders for pending invoices, bank statement upload with proof of payment per employee via the IBAN, a connection with TOConline and a receiving address for the accountants.\n- Operations: cars and insurance, who drives what.\n- Planning with open spots and suggestions, permissions per role (4 admins and 2 managers) and a platform in Dutch and English.'),
+        A('Fasering', '- Fase 1: kernplatform met medewerkers, documenten met waarschuwingen, contracten en digitaal ondertekenen, klanten en rechten.\n- Fase 2: finance (facturen, bankafschrift en betaalbewijzen, TOConline), operatie en planning.\n- Fase 3: uitbreidingen zoals payroll-voorbereiding, extra landen en een app voor medewerkers.\n\nDe inhoud van de fasen kan in overleg worden aangepast.', 'Phases', '- Phase 1: core platform with employees, documents with alerts, contracts and digital signing, clients and permissions.\n- Phase 2: finance (invoices, bank statements and proof of payment, TOConline), operations and planning.\n- Phase 3: extensions such as payroll preparation, extra countries and an app for employees.\n\nThe content of the phases can be adjusted in consultation.'),
+        A('Prijsopbouw', 'Alle bedragen zijn exclusief btw. Het maandbedrag omvat hosting, beveiliging, onderhoud en ondersteuning. Extra medewerker-accounts en extra landen worden per maand doorberekend.', 'Pricing', 'All amounts exclude VAT. The monthly fee covers hosting, security, maintenance and support. Extra employee accounts and extra countries are charged per month.', 'prijs'),
+        A('Voorwaarden', 'Betaling: de eenmalige bedragen worden in twee delen gefactureerd, de helft bij start en de helft bij oplevering. Het maandbedrag wordt per maand vooraf gefactureerd. Facturen zijn te betalen binnen {{betaal_dagen}} dagen.\n\nGeldigheid: deze offerte is {{geldig_dagen}} dagen geldig vanaf {{datum}}, dus tot {{geldig_tot}}.\n\nOpzegging: het maandabonnement kan worden opgezegd met een termijn van {{opzeg}} maanden.\n\nAI-gebruik: kosten voor het uitlezen van documenten en andere AI-functies worden apart gefactureerd op basis van verbruik, tegen kostprijs plus {{ai_opslag}}%.\n\nWijzigingen: wijzigingen buiten deze offerte worden apart geoffreerd.', 'Terms', 'Payment: the one-time amounts are invoiced in two parts, half at the start and half at delivery. The monthly fee is invoiced monthly in advance. Invoices are payable within {{betaal_dagen}} days.\n\nValidity: this quote is valid for {{geldig_dagen}} days from {{datum}}, until {{geldig_tot}}.\n\nTermination: the monthly subscription can be cancelled with a notice period of {{opzeg}} months.\n\nAI usage: costs for reading documents and other AI functions are invoiced separately based on usage, at cost plus {{ai_opslag}}%.\n\nChanges: changes outside this quote are quoted separately.'),
+        AVG,
+        A('Akkoord', 'Door ondertekening gaat {{klant}} akkoord met deze offerte en de voorwaarden hierboven.', 'Acceptance', 'By signing, {{klant}} accepts this quote and the terms above.')],
+      regels: [
+        { o: taal === 'en' ? 'Development of the platform (core and phases)' : 'Ontwikkeling van het platform (kern en fasen)', aantal: '1', eenheid: taal === 'en' ? 'one-time' : 'eenmalig', prijs: '', soort: 'eenmalig' },
+        { o: taal === 'en' ? 'Implementation and set-up' : 'Implementatie en inrichting', aantal: '1', eenheid: taal === 'en' ? 'one-time' : 'eenmalig', prijs: '', soort: 'eenmalig' },
+        { o: taal === 'en' ? 'Platform subscription (hosting, maintenance, support)' : 'Platformabonnement (hosting, onderhoud, ondersteuning)', aantal: '1', eenheid: taal === 'en' ? 'month' : 'maand', prijs: '', soort: 'maandelijks' },
+        { o: taal === 'en' ? 'Extra employee accounts' : 'Extra medewerker-accounts', aantal: '0', eenheid: taal === 'en' ? 'account / month' : 'account / maand', prijs: '', soort: 'maandelijks' },
+        { o: taal === 'en' ? 'Extra country (legislation and rules)' : 'Extra land (wetgeving en regels)', aantal: '0', eenheid: taal === 'en' ? 'country / month' : 'land / maand', prijs: '', soort: 'maandelijks' },
+        { o: taal === 'en' ? 'AI usage (invoiced separately on usage)' : 'AI-gebruik (apart gefactureerd op verbruik)', aantal: '', eenheid: taal === 'en' ? 'on usage' : 'op verbruik', prijs: '', soort: 'variabel' }],
+    }),
+  },
+  overeenkomst: {
+    label: 'Dienstverleningsovereenkomst', uitleg: 'Overeenkomst voor het gebruik en onderhoud van het platform door een klant.', regels: false,
+    velden: [{ key: 'nummer', label: 'Referentie' }, { key: 'datum', label: 'Datum', type: 'date' }, { key: 'start', label: 'Startdatum', type: 'date' }, { key: 'looptijd', label: 'Looptijd (maanden)' }, { key: 'opzeg', label: 'Opzegtermijn (maanden)' }, { key: 'betaal_dagen', label: 'Betaaltermijn (dagen)' }, { key: 'plaats', label: 'Plaats' }, { key: 'contact', label: 'Contactpersoon klant' }],
+    verplicht: ['datum', 'start', 'looptijd', 'opzeg', 'betaal_dagen', 'plaats'],
+    standaard: (nr) => ({ nummer: nr, datum: vandaag(), start: '', looptijd: '12', opzeg: '3', betaal_dagen: '14', plaats: 'Haarlem', contact: '' }),
+    tpl: (taal) => ({
+      titel: taal === 'en' ? 'Service agreement platform' : 'Dienstverleningsovereenkomst platform',
+      artikelen: [
+        A('Partijen', 'Intivo (B.V. in oprichting), hierna "Intivo", en {{klant}}, vertegenwoordigd door {{contact}}, hierna "de Klant".', 'Parties', 'Intivo (B.V. in formation), hereinafter "Intivo", and {{klant}}, represented by {{contact}}, hereinafter "the Client".'),
+        A('Dienstverlening', 'Intivo stelt het afgesproken platform ter beschikking aan de Klant en zorgt voor hosting, beveiliging, onderhoud en ondersteuning.', 'Services', 'Intivo makes the agreed platform available to the Client and takes care of hosting, security, maintenance and support.'),
+        A('Vergoeding en betaling', 'De Klant betaalt de vergoeding uit de bijbehorende offerte. Facturen zijn te betalen binnen {{betaal_dagen}} dagen na factuurdatum.', 'Fees and payment', 'The Client pays the fees from the accompanying quote. Invoices are payable within {{betaal_dagen}} days of the invoice date.'),
+        A('Eigendom en gebruik', 'De software blijft eigendom van Intivo. De Klant krijgt een niet-exclusief gebruiksrecht voor de duur van deze overeenkomst. De gegevens van de Klant blijven van de Klant.', 'Ownership and use', 'The software remains the property of Intivo. The Client receives a non-exclusive right of use for the term of this agreement. The Client\'s data remains the Client\'s.'),
+        AVG,
+        A('Aansprakelijkheid', 'De aansprakelijkheid van Intivo is beperkt tot het bedrag dat in het betreffende geval onder haar verzekering wordt uitgekeerd, en voor zover dat niet geldt tot de vergoeding van de afgelopen 12 maanden.', 'Liability', 'Intivo\'s liability is limited to the amount paid out in the relevant case under its insurance and, where that does not apply, to the fees of the past 12 months.'),
+        A('Duur en opzegging', 'Deze overeenkomst gaat in op {{start}} en loopt {{looptijd}} maanden. Daarna wordt zij stilzwijgend verlengd met dezelfde periode. Opzeggen kan schriftelijk met een termijn van {{opzeg}} maanden voor het einde van de looptijd.', 'Term and termination', 'This agreement starts on {{start}} and runs for {{looptijd}} months. It is then renewed tacitly for the same period. It can be terminated in writing with a notice period of {{opzeg}} months before the end of the term.'),
+        RECHT],
+      regels: [] }),
+  },
+  nda: {
+    label: 'Geheimhouding (NDA)', uitleg: 'Wederzijdse geheimhoudingsverklaring voor gesprekken en het delen van gegevens.', regels: false,
+    velden: [{ key: 'datum', label: 'Datum', type: 'date' }, { key: 'looptijd', label: 'Looptijd (jaren)' }, { key: 'plaats', label: 'Plaats' }, { key: 'contact', label: 'Contactpersoon klant' }],
+    verplicht: ['datum', 'looptijd', 'plaats'],
+    standaard: () => ({ datum: vandaag(), looptijd: '2', plaats: 'Haarlem', contact: '' }),
+    tpl: (taal) => ({
+      titel: taal === 'en' ? 'Non-disclosure agreement' : 'Geheimhoudingsverklaring',
+      artikelen: [
+        A('Partijen', 'Intivo (B.V. in oprichting) en {{klant}}, vertegenwoordigd door {{contact}}, delen op {{datum}} vertrouwelijke informatie met elkaar met het oog op een mogelijke samenwerking.', 'Parties', 'Intivo (B.V. in formation) and {{klant}}, represented by {{contact}}, share confidential information with each other on {{datum}} in view of a possible cooperation.'),
+        A('Vertrouwelijke informatie', 'Alle informatie die een partij aan de ander verstrekt en die niet openbaar is, zoals bedrijfsgegevens, prijzen, software, ontwerpen en persoonsgegevens, is vertrouwelijk.', 'Confidential information', 'All information that one party provides to the other and that is not public, such as business data, prices, software, designs and personal data, is confidential.'),
+        A('Geheimhouding en gebruik', 'Partijen houden vertrouwelijke informatie geheim, gebruiken die alleen voor het doel van de samenwerking en delen die alleen met medewerkers en adviseurs die haar nodig hebben en ook tot geheimhouding verplicht zijn.', 'Secrecy and use', 'Parties keep confidential information secret, use it only for the purpose of the cooperation and share it only with employees and advisers who need it and are also bound to secrecy.'),
+        A('Duur', 'De geheimhouding geldt vanaf ondertekening en blijft gelden tot {{looptijd}} jaar na het einde van de gesprekken of de samenwerking.', 'Term', 'The secrecy applies from signing and remains in force until {{looptijd}} years after the end of the talks or the cooperation.'),
+        A('Teruggave', 'Op verzoek verwijderen of retourneren partijen de vertrouwelijke informatie, behalve wat zij wettelijk moeten bewaren.', 'Return', 'On request parties delete or return the confidential information, except what they must retain by law.'),
+        RECHT],
+      regels: [] }),
+  },
+  vrij: {
+    label: 'Leeg document', uitleg: 'Een leeg document met een titel en eigen artikelen, voor andere vormen.', regels: false,
+    velden: [{ key: 'datum', label: 'Datum', type: 'date' }, { key: 'plaats', label: 'Plaats' }, { key: 'contact', label: 'Contactpersoon klant' }],
+    verplicht: ['datum'],
+    standaard: () => ({ datum: vandaag(), plaats: 'Haarlem', contact: '' }),
+    tpl: (taal) => ({ titel: taal === 'en' ? 'Document' : 'Document', artikelen: [A('Onderwerp', 'Schrijf hier de tekst. Gebruik {{klant}} en andere velden om gegevens in de tekst te zetten.', 'Subject', 'Write the text here. Use {{klant}} and other fields to insert details in the text.')], regels: [] }),
+  },
+};
+
+function vandaag() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' }); }
+const geldig = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s));
+
+// Nieuw document met de standaardopzet in de gekozen taal
+function maak(soort, taal, klant, nr) {
+  const S = SOORTEN[soort], tl = taal === 'en' ? 'en' : 'nl', tp = S.tpl(tl);
+  return { taal: tl, titel: tp.titel, klant: klant || '', email: '', velden: S.standaard(nr), artikelen: tp.artikelen.map((a) => ({ t: a.t[tl], x: a.x[tl], type: a.type })), regels: tp.regels };
+}
+
+const TEKST = {
+  nl: { aan: 'Aan', van: 'Van', datum: 'Datum', nummer: 'Nummer', geldigTot: 'Geldig tot', omschr: 'Omschrijving', aantal: 'Aantal', eenheid: 'Eenheid', prijs: 'Prijs', totaal: 'Totaal', eenmalig: 'Eenmalig', maandelijks: 'Per maand', variabel: 'Op basis van verbruik', excl: 'Totaal excl. btw', btw: 'Btw', incl: 'Totaal incl. btw', ta: 't.a.v.', akkoord: 'Voor akkoord', concept: 'Concept', ter: 'Ter ondertekening', ondertekend: 'Ondertekend', op: 'op', loc: 'nl-NL', dl: 'nl-NL' },
+  en: { aan: 'To', van: 'From', datum: 'Date', nummer: 'Number', geldigTot: 'Valid until', omschr: 'Description', aantal: 'Qty', eenheid: 'Unit', prijs: 'Price', totaal: 'Total', eenmalig: 'One-time', maandelijks: 'Per month', variabel: 'Based on usage', excl: 'Total excl. VAT', btw: 'VAT', incl: 'Total incl. VAT', ta: 'attn.', akkoord: 'Agreed', concept: 'Draft', ter: 'For signature', ondertekend: 'Signed', op: 'on', loc: 'en-GB', dl: 'en-GB' },
+};
+const datumTekst = (iso, taal) => (geldig(iso) ? new Date(iso + 'T12:00:00Z').toLocaleDateString(TEKST[taal].dl, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
+const getal = (s) => { const x = String(s ?? '').replace(/\s|€/g, ''); if (!x) return 0; const n = Number(/,/.test(x) ? x.replace(/\./g, '').replace(',', '.') : x); return Number.isFinite(n) ? n : 0; };
+const geld = (n, taal) => '€ ' + Number(n).toLocaleString(TEKST[taal].loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function totalen(data) {
+  const pct = getal(data.velden.btw) || 0, som = (soort) => (data.regels || []).filter((r) => r.soort === soort).reduce((s, r) => s + getal(r.aantal) * getal(r.prijs), 0);
+  const een = som('eenmalig'), mnd = som('maandelijks');
+  return { pct, een, eenBtw: een * pct / 100, eenIncl: een * (1 + pct / 100), mnd, mndBtw: mnd * pct / 100, mndIncl: mnd * (1 + pct / 100) };
+}
+
+function geldigTot(v) { if (!geldig(v.datum)) return ''; const d = new Date(v.datum + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (parseInt(v.geldig_dagen, 10) || 30)); return d.toISOString().slice(0, 10); }
+
+// tekst met **vet**, bullets (- ) en {{velden}} omzetten naar html
+function blok(tekst, ctx) {
+  const vul = (s) => esc(s).replace(/\{\{(\w+)\}\}/g, (m, k) => { const w = ctx(k); return `<span class="veld">${esc(w || '…')}</span>`; }).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  let uit = '', lijst = false;
+  for (const regel of String(tekst || '').split('\n')) {
+    const t = regel.trim();
+    if (t.startsWith('- ')) { if (!lijst) { uit += '<ul>'; lijst = true; } uit += `<li>${vul(t.slice(2))}</li>`; continue; }
+    if (lijst) { uit += '</ul>'; lijst = false; }
+    if (t) uit += `<p>${vul(t)}</p>`;
+  }
+  return uit + (lijst ? '</ul>' : '');
+}
+
+// Het document als pagina. hand: { menno, cj, klant } met { png, tijd, naam }.
+function rendeer(d, data, hand = {}) {
+  const taal = data.taal === 'en' ? 'en' : 'nl', T = TEKST[taal], S = SOORTEN[d.soort], v = data.velden || {};
+  const ctx = (k) => (k === 'klant' ? data.klant : k === 'geldig_tot' ? datumTekst(geldigTot(v), taal) : k === 'datum' || k === 'start' ? datumTekst(v[k], taal) : v[k]);
+  const intivo = hand.menno || hand.cj, klant = hand.klant, tot = totalen(data);
+  const status = intivo && klant ? T.ondertekend : d.status === 'verstuurd' ? T.ter : T.concept;
+  let h = `<h1>${esc(data.titel)}</h1><p class="sub">${esc(status)}${v.nummer ? ' · ' + T.nummer + ' ' + esc(v.nummer) : ''} · ${esc(datumTekst(v.datum, taal))}${d.soort === 'offerte' ? ' · ' + T.geldigTot + ' ' + esc(datumTekst(geldigTot(v), taal)) : ''}</p>`;
+  if (d.soort === 'offerte') h += `<table class="aan"><tbody><tr><th>${T.aan}</th><td><b>${esc(data.klant || '…')}</b>${v.contact ? '<br>' + T.ta + ' ' + esc(v.contact) : ''}</td><th>${T.van}</th><td><b>Intivo</b><br>info@intivo.nl</td></tr></tbody></table>`;
+  (data.artikelen || []).forEach((a, i) => {
+    h += `<h3>${i + 1}. ${esc(a.t)}</h3>${blok(a.x, ctx)}`;
+    if (a.type === 'prijs') {
+      const rij = (data.regels || []).map((r) => { const som = getal(r.aantal) * getal(r.prijs), vari = r.soort === 'variabel'; return `<tr><td>${esc(r.o)}<br><small>${T[r.soort] || ''}</small></td><td class="r">${esc(r.aantal)}</td><td>${esc(r.eenheid)}</td><td class="r">${vari && !getal(r.prijs) ? '–' : geld(getal(r.prijs), taal)}</td><td class="r">${vari ? '–' : geld(som, taal)}</td></tr>`; }).join('');
+      h += `<table class="prijs"><thead><tr><th>${T.omschr}</th><th class="r">${T.aantal}</th><th>${T.eenheid}</th><th class="r">${T.prijs}</th><th class="r">${T.totaal}</th></tr></thead><tbody>${rij}</tbody></table>`;
+      const blokTot = (titel, ex, bt, inc) => `<tr><th colspan="2">${titel}</th><th class="r">${T.excl}</th><th class="r">${T.btw} ${tot.pct}%</th><th class="r">${T.incl}</th></tr><tr><td colspan="2"></td><td class="r">${geld(ex, taal)}</td><td class="r">${geld(bt, taal)}</td><td class="r"><b>${geld(inc, taal)}</b></td></tr>`;
+      h += `<table class="prijs totalen"><tbody>${blokTot(T.eenmalig, tot.een, tot.eenBtw, tot.eenIncl)}${blokTot(T.maandelijks, tot.mnd, tot.mndBtw, tot.mndIncl)}</tbody></table>`;
+    }
+  });
+  const regelHand = (x, naam) => `<div><small>${naam}</small>${x ? `<img class="hand" src="${esc(x.png)}" alt=""><small>${esc(x.naam)}${x.tijd ? ' · ' + esc(new Date(x.tijd).toLocaleDateString(TEKST[taal].dl, { timeZone: 'Europe/Amsterdam' })) : ''}</small>` : '<div style="height:52px"></div><small>&nbsp;</small>'}</div>`;
+  h += `<h3>${T.akkoord}</h3><div class="sigdoc">${regelHand(intivo, 'Intivo')}${regelHand(klant, data.klant || '…')}</div>`;
+  // controlecijfer: de inhoud zonder handtekeningen
+  const inhoud = JSON.stringify({ taal, titel: data.titel, klant: data.klant, velden: v, artikelen: (data.artikelen || []).map((a) => [a.t, a.x, a.type]), regels: (data.regels || []).map((r) => [r.o, r.aantal, r.eenheid, r.prijs, r.soort]) });
+  void S;
+  return { html: h, hash: crypto.createHash('sha256').update(inhoud).digest('hex'), totalen: tot };
+}
+
+// Wat nog ingevuld moet worden voordat er ondertekend of verstuurd kan worden
+function leeg(d, data) {
+  const S = SOORTEN[d.soort], uit = [];
+  if (!String(data.klant || '').trim()) uit.push('Klant');
+  for (const k of S.verplicht) if (!String((data.velden || {})[k] || '').trim()) uit.push(S.velden.find((x) => x.key === k).label);
+  if (S.regels) {
+    const regels = data.regels || [];
+    if (!regels.length) uit.push('Prijsregels');
+    for (const r of regels) if (r.soort !== 'variabel' && !getal(r.prijs)) uit.push('Prijs bij "' + r.o.slice(0, 40) + '"');
+  }
+  return uit;
+}
+
+module.exports = { SOORTEN, maak, rendeer, leeg, totalen, getal, geldigTot, datumTekst, vandaag, esc };
