@@ -57,7 +57,7 @@ const SOORTEN = {
       regels: [] }),
   },
   rcassa: {
-    label: 'Overeenkomst platform R. Cassa', uitleg: 'Contract voor het bouwen en gebruiken van het platform door R. Cassa (pakket 3). Concept 1 van 9 december 2026.', regels: false,
+    verborgen: true, label: 'Overeenkomst platform R. Cassa', uitleg: 'Contract voor het bouwen en gebruiken van het platform door R. Cassa (pakket 3). Concept 1 van 9 december 2026.', regels: false,
     velden: [{ key: 'nummer', label: 'Referentie' }, { key: 'datum', label: 'Datum', type: 'date' }, { key: 'adres_intivo', label: 'Adres Intivo' }, { key: 'kvk_intivo', label: 'KvK-nummer Intivo' },
       { key: 'adres_klant', label: 'Adres R. Cassa' }, { key: 'kvk_klant', label: 'KvK-nummer R. Cassa' }, { key: 'contact', label: 'Vertegenwoordigd door (naam en functie)' },
       { key: 'accounts', label: 'Aantal medewerker-accounts' }, { key: 'betaalwijze', label: 'Betaalwijze (A, B of C)' }, { key: 'start', label: 'Startdatum maandkosten', type: 'date' },

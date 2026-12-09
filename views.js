@@ -600,8 +600,8 @@ const sigScript = () => `<script>(function(){var c=document.getElementById('sigp
 
 function nieuwDocument(ctx, soort) {
   const S = DOC.SOORTEN[soort];
-  if (!S) return `<div class="kop"><h1>Nieuw document</h1></div><div class="paneel"><p style="margin:0">Kies wat je wilt maken.</p></div>
-${Object.entries(DOC.SOORTEN).map(([k, x]) => `<a class="item" href="/intern/contracten/nieuw?soort=${k}" style="display:block"><b>${esc(x.label)}</b><br><span style="color:var(--zacht,#5d6a8c);font-size:14px">${esc(x.uitleg)}</span></a>`).join('')}
+  if (!S || S.verborgen) return `<div class="kop"><h1>Nieuw document</h1></div><div class="paneel"><p style="margin:0">Kies wat je wilt maken.</p></div>
+${Object.entries(DOC.SOORTEN).filter(([, x]) => !x.verborgen).map(([k, x]) => `<a class="item" href="/intern/contracten/nieuw?soort=${k}" style="display:block"><b>${esc(x.label)}</b><br><span style="color:var(--zacht,#5d6a8c);font-size:14px">${esc(x.uitleg)}</span></a>`).join('')}
 <p><a href="/intern/contracten">Terug naar de contracten</a></p>`;
   return `<div class="kop"><h1>Nieuw: ${esc(S.label)}</h1></div>
 <form method="post" action="/intern/contracten/nieuw" class="paneel"><input type="hidden" name="soort" value="${soort}">

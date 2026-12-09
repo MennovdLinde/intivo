@@ -473,7 +473,7 @@ async function intern(req, res, url, user) {
   // Nieuw document (+ op de contractenpagina): offerte, overeenkomst, geheimhouding, leeg document
   if (pad === '/intern/contracten/nieuw' && methode === 'GET') return pagina('Nieuw document', v.nieuwDocument(ctx, url.searchParams.get('soort') || ''));
   if (pad === '/intern/contracten/nieuw' && methode === 'POST') {
-    const f = await leesBody(req), soort = kies(f.soort, Object.keys(DOCS.SOORTEN), 'vrij'), taal = f.taal === 'en' ? 'en' : 'nl', klant = schoon(f.klant, 120).replace(/[{}§]/g, '');
+    const f = await leesBody(req), soort = kies(f.soort, Object.keys(DOCS.SOORTEN).filter((k) => !DOCS.SOORTEN[k].verborgen), 'vrij'), taal = f.taal === 'en' ? 'en' : 'nl', klant = schoon(f.klant, 120).replace(/[{}§]/g, '');
     if (!klant) return naar(res, '/intern/contracten/nieuw?soort=' + soort);
     const jaar = new Date().getFullYear(), aantal = q1('SELECT COUNT(*) AS n FROM documenten WHERE soort = ?', soort).n + 1;
     const data = DOCS.maak(soort, taal, klant, (soort === 'offerte' ? '' : 'DOC-') + jaar + '-' + String(aantal).padStart(3, '0'));
