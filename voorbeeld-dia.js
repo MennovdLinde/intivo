@@ -50,7 +50,7 @@ const flex = [
       ${rij('Lisa', [['ok', '14–22'], ['ok', '14–22'], ['', ''], ['ok', '14–22'], ['concept', '14–22']])}
       ${rij('Samir', [['ok', '06–14'], ['', ''], ['ok', '06–14'], ['ok', '06–14'], ['ok', '06–14']])}
       ${rij('Noor', [['concept', '08–16'], ['ok', '08–16'], ['ok', '08–16'], ['', ''], ['ok', '08–16']])}
-      ${rij('Open', [['', ''], ['', ''], ['', ''], ['open', '2× heftruck'], ['', '']])}</div>`,
+      ${rij('Open', [['', ''], ['', ''], ['', ''], ['open', '2 open'], ['', '']])}</div>`,
     `<div class="rooster-leg"><i class="ok"></i>Goedgekeurd <i class="concept"></i>Concept <i class="ruil"></i>Ruil <i class="open"></i>Open</div>`,
     inzicht('Donderdag mist u 2 mensen met een heftruckcertificaat. 4 beschikbare flexkrachten hebben dat wel.', 'Voorstel: stuur hen een aanbod met één klik. <b>Bekijk →</b>')),
   dia(kop('Portaal voor opdrachtgevers', 'Voorbeeld Logistiek'),
@@ -79,7 +79,7 @@ const gantt = (naam, van, tot, klaar, c, tekst) => `<div class="gantt-rij"><span
 const bouw = [
   dia(kop('Bouw en groenvoorziening · planning', 'December'),
     `<div class="bw-tegels"><div><b>9</b><small>Lopende projecten</small></div><div><b>96%</b><small>Uren t.o.v. begroting</small></div><div class="let"><b>€ 4.250</b><small>Meerwerk open</small></div></div>`,
-    `<div class="gantt"><div class="gantt-kop"><span></span><div><u>wk 49</u><u>wk 50</u><u>wk 51</u><u>wk 52</u><u>wk 2</u><u>wk 3</u></div></div>
+    `<div class="gantt"><div class="gantt-kop"><span>Week</span><div><u>49</u><u>50</u><u>51</u><u>52</u><u>2</u><u>3</u></div></div>
       ${gantt('Rijnstraat', 0, 72, 68, '', '68%')}
       ${gantt('Haven', 8, 52, 100, 'slecht', '112%')}
       ${gantt('Schutting Zuid', 30, 80, 25, '', '25%')}
@@ -106,7 +106,7 @@ const verhuur = [
   dia(kop('Vakantieverhuur · kalender', 'Deze week'),
     `<div class="vh-chips"><div><b>78%</b><small>Bezetting</small></div><div><b>14</b><small>Boekingen</small></div><div><b>€ 6.840</b><small>Omzet</small></div><div><b>€ 152</b><small>Gem. per nacht</small></div></div>`,
     `<div class="kal"><div class="kal-rij kal-kop"><span></span><div class="kal-vak"><u>Ma</u><u>Di</u><u>Wo</u><u>Do</u><u>Vr</u><u>Za</u><u>Zo</u></div></div>
-      <div class="kal-rij kal-prijs"><span>Prijs</span><div class="kal-vak"><u>€ 135</u><u>€ 135</u><u>€ 140</u><u>€ 150</u><u>€ 175</u><u>€ 185</u><u>€ 160</u></div></div>
+      <div class="kal-rij kal-prijs"><span>Prijs</span><div class="kal-vak"><u>€135</u><u>€135</u><u>€140</u><u>€150</u><u>€175</u><u>€185</u><u>€160</u></div></div>
       ${kRij('Strand', [vk(1, 4, 'airbnb', 'Airbnb'), vk(4, 5, 'gat', ''), vk(5, 8, 'booking', 'Booking')])}
       ${kRij('Duin', [vk(1, 3, 'booking', 'Booking'), vk(3, 6, 'airbnb', 'Airbnb'), vk(6, 8, 'eigen', 'Eigen')])}
       ${kRij('Bos', [vk(1, 2, 'gat', ''), vk(2, 5, 'airbnb', 'Airbnb'), vk(5, 6, 'gat', ''), vk(6, 8, 'booking', 'Booking')])}</div>`,
@@ -119,11 +119,11 @@ const verhuur = [
     `<div class="vh-onder"><span>Bezetting 81% ▲ 4 punten</span><span>Gastbeoordeling 4,8 ★</span></div>`,
     knop('Eigen verblijf blokkeren', true)),
   dia(kop('App voor schoonmaak en beheer', 'Op de telefoon'),
-    tel(`<div class="tel-groet"><small>Hoi, Sanne</small><b>Vandaag 3 wissels</b></div>`,
+    tel(`<div class="tel-groet"><small>Hoi, Sanne</small><b>Vandaag 3 checkouts</b></div>`,
       `<div class="wissel"><div class="w-rij nu"><i></i><div><b>11:00 · Strand</b><small>Uitchecken, dan schoonmaken</small></div>${chip('Bezig', 'groen')}</div>
         <div class="w-rij"><i></i><div><b>15:00 · Duin</b><small>Nieuwe gasten om 16:00</small></div>${chip('Daarna')}</div>
         <div class="w-rij"><i></i><div><b>17:30 · Bos</b><small>Gasten om 19:00</small></div>${chip('Daarna')}</div></div>`,
-      knop('Start wissel Woning Strand'),
+      knop('Start checkout Woning Strand'),
       `<div class="vd-paneel klein"><div class="paneel-kop">Checklist Woning Strand <em>4 van 7</em></div><div class="voortgang"><i style="width:57%"></i></div></div>`,
       `<div class="tel-rij"><div class="tel-knop">Schade melden</div><div class="tel-knop warn">Linnen bijna op</div></div>`)),
 ].join('');
