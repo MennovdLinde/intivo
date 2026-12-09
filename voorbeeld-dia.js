@@ -5,7 +5,7 @@ const kop = (label, sub) => `<div class="dia-kop"><span class="dia-label">${labe
 const dia = (...delen) => `<div class="glaskaart dia">${delen.join('')}</div>`;
 const tel = (...delen) => `<div class="tel"><i class="tel-streep"></i>${delen.join('')}</div>`;
 const inzicht = (t, v) => `<div class="inzicht"><span class="inzicht-kop">AI-inzicht</span><p>${t}</p><p class="voorstel">${v}</p></div>`;
-const ring = (p, t, c) => `<div class="ring${c ? ' ' + c : ''}" style="--p:${p}"><b>${t}</b></div>`;
+const ring = (p, t, c) => `<div class="vd-ring${c ? ' ' + c : ''}" style="--p:${p}"><b>${t}</b></div>`;
 const knop = (t, licht) => `<div class="app-knop${licht ? ' licht' : ''}">${t}</div>`;
 const chip = (t, c) => `<span class="chip${c ? ' ' + c : ''}">${t}</span>`;
 
@@ -17,7 +17,7 @@ const schoonmaak = [
       <div><small>Gemiddelde marge</small><b>27%</b><em class="neer">2 opdrachten onder 15%</em></div>
       <div><small>Openstaand</small><b>€ 6.180</b><em class="neer">3 facturen te laat</em></div>
       <div><small>Inspectiescore</small><b>4,5 / 5</b><em class="op">18 inspecties</em></div></div>`,
-    `<div class="paneel"><div class="paneel-kop">Kwaliteit per locatie · laatste 4 weken</div>
+    `<div class="vd-paneel"><div class="paneel-kop">Kwaliteit per locatie · laatste 4 weken</div>
       <div class="ringen">
         <div>${ring(94, '94%')}<span>Noord</span></div>
         <div>${ring(88, '88%')}<span>Zuid</span></div>
@@ -26,7 +26,7 @@ const schoonmaak = [
     inzicht('Locatie Oost scoort 71%: de pantry wordt drie keer op rij gemist bij de inspectie.', 'Voorstel: extra controle op maandag en donderdag. <b>Bekijk details →</b>')),
   dia(kop('Klantportaal', 'Welkom terug, Voorbeeld BV'),
     `<div class="sm-score">${ring(92, '4,6', 'groot')}<div><b>Kwaliteitsscore oktober</b><span>18 inspecties, geen afkeur</span><em>Rapport delen met uw team →</em></div></div>`,
-    `<div class="paneel"><div class="paneel-kop">Bewijs van uitgevoerd werk · vandaag</div>
+    `<div class="vd-paneel"><div class="paneel-kop">Bewijs van uitgevoerd werk · vandaag</div>
       <div class="fotos"><div class="foto f1"><span>Pantry · 07:42 ✓</span></div><div class="foto f2"><span>Toiletten · 07:58 ✓</span></div><div class="foto f3"><span>Entree · 08:10 ✓</span></div></div></div>`,
     `<div class="regel"><span></span>Planning komende week<em>Bevestigd</em></div>`,
     `<div class="regel"><span></span>Factuur november<em>Betaald</em></div>`,
@@ -34,13 +34,13 @@ const schoonmaak = [
   dia(kop('Medewerkersapp', 'Op de telefoon'),
     tel(`<div class="tel-groet"><small>Goedemorgen, Sanne</small><b>08:00 – 16:30</b></div>`,
       knop('Inklokken met tag'),
-      `<div class="paneel klein"><div class="paneel-kop">Checklist Locatie Noord <em>3 van 5</em></div>
+      `<div class="vd-paneel klein"><div class="paneel-kop">Checklist Locatie Noord <em>3 van 5</em></div>
         <ul class="vink"><li class="klaar">Entree en balie</li><li class="klaar">Toiletten</li><li class="klaar">Vloeren hal</li><li>Pantry</li><li>Afval en glas</li></ul></div>`,
       `<div class="tel-rij"><div class="tel-knop">+ Foto</div><div class="tel-knop">QR scannen</div><div class="tel-knop">Verlof</div></div>`)),
 ].join('');
 
 // ---------- Flex en detachering: donker indigo, rooster en kanban met statuskleuren ----------
-const cel = (c, t) => `<i class="${c || 'leeg'}">${t || ''}</i>`;
+const cel = (c, t) => `<i class="${c || 'vrij'}">${t || ''}</i>`;
 const rij = (n, cellen) => `<div class="rooster-rij"><span>${n}</span>${cellen.map(([c, t]) => cel(c, t)).join('')}</div>`;
 const flex = [
   dia(kop('Flex en detachering · rooster', 'Week 49'),
@@ -54,23 +54,23 @@ const flex = [
     `<div class="rooster-leg"><i class="ok"></i>Goedgekeurd <i class="concept"></i>Concept <i class="ruil"></i>Ruil <i class="open"></i>Open</div>`,
     inzicht('Donderdag mist u 2 mensen met een heftruckcertificaat. 4 beschikbare flexkrachten hebben dat wel.', 'Voorstel: stuur hen een aanbod met één klik. <b>Bekijk →</b>')),
   dia(kop('Portaal voor opdrachtgevers', 'Voorbeeld Logistiek'),
-    `<div class="kanban">
+    `<div class="vd-bord">
       <div class="kol"><h4>Voorgesteld <em>2</em></h4>
-        <div class="kaart"><span class="av a1">MJ</span><div><b>Mila J.</b><small>Orderpicker</small></div></div>
-        <div class="kaart"><span class="av a2">TK</span><div><b>Tarik K.</b><small>Orderpicker · VCA</small></div></div></div>
+        <div class="vd-kaart"><span class="av a1">MJ</span><div><b>Mila J.</b><small>Orderpicker</small></div></div>
+        <div class="vd-kaart"><span class="av a2">TK</span><div><b>Tarik K.</b><small>Orderpicker · VCA</small></div></div></div>
       <div class="kol"><h4>Bevestigd <em>3</em></h4>
-        <div class="kaart"><span class="av a3">DV</span><div><b>Daan V.</b><small>Heftruck</small></div></div>
-        <div class="kaart"><span class="av a4">LB</span><div><b>Lisa B.</b><small>Orderpicker</small></div></div></div>
+        <div class="vd-kaart"><span class="av a3">DV</span><div><b>Daan V.</b><small>Heftruck</small></div></div>
+        <div class="vd-kaart"><span class="av a4">LB</span><div><b>Lisa B.</b><small>Orderpicker</small></div></div></div>
       <div class="kol"><h4>Uren te keuren <em>86</em></h4>
-        <div class="kaart uren"><div><b>Week 48</b><small>12 briefjes</small></div>${chip('Nieuw', 'geel')}</div>
-        <div class="kaart uren"><div><b>Week 47</b><small>Betaald</small></div>${chip('Klaar', 'groen')}</div></div></div>`,
+        <div class="vd-kaart uren"><div><b>Week 48</b><small>12 briefjes</small></div>${chip('Nieuw', 'geel')}</div>
+        <div class="vd-kaart uren"><div><b>Week 47</b><small>Betaald</small></div>${chip('Klaar', 'groen')}</div></div></div>`,
     `<div class="regel"><span></span>Aanvraag: 4 orderpickers ma–vr<em>3 van 4 ingevuld</em></div>`,
     knop('Alle uren goedkeuren (86)'), knop('+ Nieuwe aanvraag plaatsen', true)),
   dia(kop('App voor flexkrachten', 'Op de telefoon'),
     tel(`<div class="tel-groet"><small>Hoi, Daan · volgende dienst</small><b>Ma 06:00 – 14:30</b></div>`,
       `<div class="aanbod"><div><b>Di 14:00 · Heftruck</b><small>Venlo · € 19,80 per uur</small></div><div class="claim">Claim</div></div>`,
       `<div class="aanbod"><div><b>Do 06:00 · Orderpicker</b><small>Tilburg · € 17,40 per uur</small></div><div class="claim">Claim</div></div>`,
-      `<div class="paneel klein"><div class="paneel-kop">Mijn uren deze week <em>28:30 van 32:00</em></div><div class="voortgang geel"><i style="width:89%"></i></div></div>`,
+      `<div class="vd-paneel klein"><div class="paneel-kop">Mijn uren deze week <em>28:30 van 32:00</em></div><div class="voortgang geel"><i style="width:89%"></i></div></div>`,
       `<div class="tel-rij"><div class="tel-knop">Beschikbaar</div><div class="tel-knop">Documenten 4/5</div></div>`)),
 ].join('');
 
@@ -87,8 +87,8 @@ const bouw = [
       <i class="vandaag"><u>vandaag</u></i></div>`,
     inzicht('Project Haven zit op 112% van de begrote uren. 14 uur meerwerk is nog niet doorberekend.', 'Voorstel: meerwerk nu factureren. <b>Bekijk →</b>')),
   dia(kop('Klantportaal opdrachtgever', 'Familie Voorbeeld · tuinaanleg Rijnstraat'),
-    `<div class="stappen"><div class="klaar"><i>✓</i><span>Ontwerp</span></div><div class="klaar"><i>✓</i><span>Grondwerk</span></div><div class="nu"><i>3</i><span>Aanleg</span></div><div><i>4</i><span>Oplevering 12 jan</span></div></div>`,
-    `<div class="paneel"><div class="paneel-kop">Werkfoto’s deze week <em>Nieuw</em></div><div class="fotos"><div class="foto b1"><span>Ma · Grondwerk</span></div><div class="foto b2"><span>Wo · Terras</span></div><div class="foto b3"><span>Do · Schutting</span></div></div></div>`,
+    `<div class="vd-fases"><div class="klaar"><i>✓</i><span>Ontwerp</span></div><div class="klaar"><i>✓</i><span>Grondwerk</span></div><div class="nu"><i>3</i><span>Aanleg</span></div><div><i>4</i><span>Oplevering 12 jan</span></div></div>`,
+    `<div class="vd-paneel"><div class="paneel-kop">Werkfoto’s deze week <em>Nieuw</em></div><div class="fotos"><div class="foto b1"><span>Ma · Grondwerk</span></div><div class="foto b2"><span>Wo · Terras</span></div><div class="foto b3"><span>Do · Schutting</span></div></div></div>`,
     `<div class="meerwerk"><div><b>Meerwerk: schutting extra 6 m</b><small>€ 1.380 excl. btw · wacht op uw akkoord</small></div><div class="mw-knoppen"><span class="ja">Akkoord</span><span>Vraag stellen</span></div></div>`),
   dia(kop('Bouwplaats-app', 'Op de telefoon'),
     tel(`<div class="tel-groet"><small>Goedemorgen, Mark · Rijnstraat</small><b>07:00 – 16:00</b></div>`,
@@ -124,7 +124,7 @@ const verhuur = [
         <div class="w-rij"><i></i><div><b>15:00 · Duin</b><small>Nieuwe gasten om 16:00</small></div>${chip('Daarna')}</div>
         <div class="w-rij"><i></i><div><b>17:30 · Bos</b><small>Gasten om 19:00</small></div>${chip('Daarna')}</div></div>`,
       knop('Start wissel Woning Strand'),
-      `<div class="paneel klein"><div class="paneel-kop">Checklist Woning Strand <em>4 van 7</em></div><div class="voortgang"><i style="width:57%"></i></div></div>`,
+      `<div class="vd-paneel klein"><div class="paneel-kop">Checklist Woning Strand <em>4 van 7</em></div><div class="voortgang"><i style="width:57%"></i></div></div>`,
       `<div class="tel-rij"><div class="tel-knop">Schade melden</div><div class="tel-knop warn">Linnen bijna op</div></div>`)),
 ].join('');
 
