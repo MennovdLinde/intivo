@@ -7,9 +7,9 @@ const bedrijfLabel = (b) => `<span class="label ${b === 'Wijntje' ? 'wijntje' : 
 const statusKleur = { Lopend: 'groen', 'Wacht op klant': 'oranje', Gepauzeerd: 'grijs', Afgerond: 'grijs', Verkennen: '' };
 const statusLabel = (s) => `<span class="label ${statusKleur[s] || ''}">${esc(s)}</span>`;
 
-function kop(titel, beschrijving) {
+function kop(titel, beschrijving, indexeerbaar) {
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(titel)}</title>${beschrijving ? `<meta name="description" content="${esc(beschrijving)}">` : ''}
+<title>${esc(titel)}</title>${indexeerbaar ? '' : '<meta name="robots" content="noindex, nofollow">'}${beschrijving ? `<meta name="description" content="${esc(beschrijving)}">` : ''}
 <link rel="icon" href="/public/ring.png"><link rel="stylesheet" href="/public/stijl.css"></head>`;
 }
 
@@ -31,14 +31,16 @@ function website(apiBase = '') {
     grow: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-5M12 20v-9M17 20V6"/></svg>',
   };
 
+  const seo = require('./seo');
   const SETS = require('./voorbeeld-dia'); // voorbeeldschermen per branche
   const proces = (i, t, d) => `<div class="proces"><div class="icoon klein">${ico[i]}</div><div><h3>${t}</h3><p>${d}</p></div></div>`;
-  return kop('Intivo – Automatisering · Innovatie · AI', 'Intivo bouwt software die planning, personeel en administratie van uw organisatie samenbrengt in één platform.').replace('<link rel="icon"','<link rel="alternate" hreflang="nl" href="https://intivo.nl/"><link rel="alternate" hreflang="en" href="https://intivo.nl/en/"><link rel="icon"') + `<body class="site">
-<header class="nav"><div class="wrap"><a href="/"><img src="/public/woordmerk-wit.png" alt="Intivo"></a>
+  return kop(seo.TEKST.nl.titel, seo.TEKST.nl.beschrijving, true).replace('</head>', seo.head('nl') + '</head>') + `<body class="site">
+<header class="nav"><div class="wrap"><a href="/"><img src="/public/woordmerk-wit.png" alt="Intivo" width="140" height="28"></a>
   <div class="links"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a>
     <details class="menu"><summary>Menu</summary><div class="uitklap" onclick="this.parentNode.removeAttribute('open')"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a></div></details>
     <a class="taal" href="/en" hreflang="en" lang="en">EN</a><a class="knop klein" href="#contact">Contact</a></div></div></header>
 
+<main id="inhoud">
 <section class="hero"><div class="wrap">
   <div>
     <span class="pil">Automatisering · Innovatie · AI</span>
@@ -103,6 +105,8 @@ function website(apiBase = '') {
     <div class="stap"><h3>Ondersteuning</h3><p>Na oplevering blijven wij beschikbaar voor vragen, onderhoud en doorontwikkeling.</p></div>
   </div>
 </div></section>
+
+${seo.faqHtml()}
 
 <section class="sectie cta" id="contact"><div class="wrap">
   <h2>Neem contact met ons op</h2>
@@ -177,7 +181,8 @@ function website(apiBase = '') {
 })();
 </script>
 
-<footer class="voet"><div class="wrap"><img src="/public/logo-wit.png" alt="Intivo"><span>© ${new Date().getFullYear()} Intivo · <a href="mailto:info@intivo.nl">info@intivo.nl</a></span></div></footer>
+</main>
+<footer class="voet"><div class="wrap"><img src="/public/logo-wit.png" alt="Intivo" width="85" height="22"><span>© ${new Date().getFullYear()} Intivo · <a href="mailto:info@intivo.nl">info@intivo.nl</a></span></div></footer>
 </body></html>`;
 }
 

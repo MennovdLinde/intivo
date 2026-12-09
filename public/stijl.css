@@ -646,3 +646,14 @@ body.zijbalk.sm .demo-frame, body.zijbalk.sm .fb { height: calc(100vh - 90px); }
 .wissel { position: relative; display: grid; gap: 8px; margin-bottom: 10px; } .w-rij { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; background: #fdf3ea; } .w-rij.nu { background: #e4f5f6; box-shadow: inset 3px 0 0 #0e8a96; } .w-rij i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #e0a483; } .w-rij.nu i { background: #0e8a96; } .w-rij > div { flex: 1; min-width: 0; } .w-rij b { display: block; font-size: 13.5px; } .w-rij small { font-size: 11.5px; color: var(--t3); }
 .spoor[data-b="verhuur"] .tel .app-knop { background: #e8484e; }
 @media (max-width: 420px) { .sm-tegels, .vh-chips { grid-template-columns: 1fr 1fr; } .ringen .vd-ring { width: 52px; height: 52px; } .ringen .vd-ring b { font-size: 12px; } .vd-bord { grid-template-columns: 1fr 1fr; } .vd-bord .kol:nth-child(3) { display: none; } .bw-tegels b { font-size: 17px; } .afschrift b { font-size: 32px; } }
+
+/* Veelgestelde vragen */
+.faq { max-width: 820px; display: grid; gap: 10px; }
+.faq details { background: #f2f5fc; border: 1px solid #e3e8f5; border-radius: 18px; }
+.faq summary { cursor: pointer; list-style: none; padding: 18px 56px 18px 22px; font-weight: 700; font-size: 17px; position: relative; color: var(--navy); }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; position: absolute; right: 22px; top: 50%; transform: translateY(-50%); font-size: 24px; font-weight: 400; color: var(--blauw); line-height: 1; }
+.faq details[open] summary::after { content: "–"; }
+.faq details[open] { background: #fff; box-shadow: 0 10px 30px -14px rgba(10,30,90,.18); }
+.faq details p { margin: 0; padding: 0 22px 20px; color: var(--zacht); font-size: 16.5px; line-height: 1.6; }
+.faq summary:focus-visible { outline: 2px solid var(--blauw); outline-offset: 2px; border-radius: 18px; }

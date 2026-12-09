@@ -140,6 +140,9 @@ const ATTR = {
   'Kalender en bezetting|Eigenaarsportaal|App voor schoonmaak en beheer': 'Calendar and occupancy|Owner portal|Cleaning and property app',
   'Bedrijfsdashboard': 'Business dashboard', 'Klantenportaal': 'Client portal', 'Medewerkersapp': 'Employee app',
 };
+const extra = require('./seo').vertalingen();
+Object.assign(T, extra.T);
+Object.assign(ATTR, extra.ATTR);
 const JS = [
   ['Vul uw bedrijfsnaam, naam en een geldig e-mailadres in.', 'Please enter your company name, name and a valid email address.'],
   ['Versturen…', 'Sending…'], ['Verstuur aanvraag', 'Send request'],
