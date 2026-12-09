@@ -509,7 +509,7 @@ async function intern(req, res, url, user) {
     }
     if (m[2] === 'artikelen') {
       const f = await leesBody(req); let art = [];
-      for (let i = 0; i < 40 && f['a' + i + '_t'] !== undefined; i++) art.push({ i, weg: f['a' + i + '_d'] === '1', t: net(f['a' + i + '_t'], 160), x: String(f['a' + i + '_x'] || '').replace(/\r\n?/g, '\n').replace(/§/g, '').slice(0, 6000), type: f['a' + i + '_y'] === 'prijs' ? 'prijs' : '' });
+      for (let i = 0; i < 40 && f['a' + i + '_t'] !== undefined; i++) art.push({ i, weg: f['a' + i + '_d'] === '1', t: net(f['a' + i + '_t'], 160), x: String(f['a' + i + '_x'] || '').replace(/\r\n?/g, '\n').replace(/§/g, '').slice(0, 6000), type: ['prijs', 'los'].includes(f['a' + i + '_y']) ? f['a' + i + '_y'] : '' });
       art = art.filter((a) => !a.weg);
       const act = String(f.actie || ''), mm = act.match(/^(up|down)(\d+)$/);
       if (mm) { const pos = art.findIndex((a) => a.i === Number(mm[2])), nw = pos + (mm[1] === 'up' ? -1 : 1); if (pos >= 0 && nw >= 0 && nw < art.length) [art[pos], art[nw]] = [art[nw], art[pos]]; }

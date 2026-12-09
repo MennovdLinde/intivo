@@ -2,6 +2,7 @@
 // Documenten naast de samenwerkingsovereenkomst: offertes, overeenkomsten, geheimhouding en vrije documenten.
 // Elk document heeft velden, artikelen (tekst met {{velden}}), bij een offerte ook prijsregels, en wordt ondertekend door Intivo en de klant.
 const crypto = require('node:crypto');
+const RCASSA = require('./rcassa-artikelen.json');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const A = (tn, xn, te, xe, type) => ({ t: { nl: tn, en: te }, x: { nl: xn, en: xe }, type: type || '' });
@@ -54,6 +55,17 @@ const SOORTEN = {
         A('Duur en opzegging', 'Deze overeenkomst gaat in op {{start}} en loopt {{looptijd}} maanden. Daarna wordt zij stilzwijgend verlengd met dezelfde periode. Opzeggen kan schriftelijk met een termijn van {{opzeg}} maanden voor het einde van de looptijd.', 'Term and termination', 'This agreement starts on {{start}} and runs for {{looptijd}} months. It is then renewed tacitly for the same period. It can be terminated in writing with a notice period of {{opzeg}} months before the end of the term.'),
         RECHT],
       regels: [] }),
+  },
+  rcassa: {
+    label: 'Overeenkomst platform R. Cassa', uitleg: 'Contract voor het bouwen en gebruiken van het platform door R. Cassa (pakket 3). Concept 1 van 9 december 2026.', regels: false,
+    velden: [{ key: 'nummer', label: 'Referentie' }, { key: 'datum', label: 'Datum', type: 'date' }, { key: 'adres_intivo', label: 'Adres Intivo' }, { key: 'kvk_intivo', label: 'KvK-nummer Intivo' },
+      { key: 'adres_klant', label: 'Adres R. Cassa' }, { key: 'kvk_klant', label: 'KvK-nummer R. Cassa' }, { key: 'contact', label: 'Vertegenwoordigd door (naam en functie)' },
+      { key: 'accounts', label: 'Aantal medewerker-accounts' }, { key: 'betaalwijze', label: 'Betaalwijze (A, B of C)' }, { key: 'start', label: 'Startdatum maandkosten', type: 'date' },
+      { key: 'payroll_start', label: 'Payroll overnemen vanaf' }, { key: 'fase1', label: 'Streefdatum fase 1' }, { key: 'fase2', label: 'Streefdatum fase 2' }, { key: 'fase3', label: 'Streefdatum fase 3' },
+      { key: 'one_com', label: 'Wie betaalt one.com en domein' }, { key: 'uurtarief', label: 'Uurtarief meerwerk (€, excl. btw)' }, { key: 'support_mail', label: 'E-mail support' }, { key: 'telefoon', label: 'Telefoon support' }],
+    verplicht: ['datum', 'adres_intivo', 'adres_klant', 'kvk_klant', 'contact', 'betaalwijze', 'start', 'uurtarief'],
+    standaard: (nr) => ({ nummer: nr, datum: vandaag(), adres_intivo: '', kvk_intivo: '', adres_klant: '', kvk_klant: '', contact: '', accounts: '50', betaalwijze: '', start: '', payroll_start: 'januari 2027', fase1: '', fase2: '', fase3: '', one_com: '', uurtarief: '', support_mail: 'info@intivo.nl', telefoon: '' }),
+    tpl: () => ({ titel: 'Overeenkomst voor het bouwen en gebruiken van het platform', artikelen: RCASSA.map((a) => A(a.t, a.x, a.t, a.x, a.type)), regels: [] }),
   },
   nda: {
     label: 'Geheimhouding (NDA)', uitleg: 'Wederzijdse geheimhoudingsverklaring voor gesprekken en het delen van gegevens.', regels: false,
@@ -126,8 +138,9 @@ function rendeer(d, data, hand = {}) {
   const status = intivo && klant ? T.ondertekend : d.status === 'verstuurd' ? T.ter : T.concept;
   let h = `<h1>${esc(data.titel)}</h1><p class="sub">${esc(status)}${v.nummer ? ' · ' + T.nummer + ' ' + esc(v.nummer) : ''} · ${esc(datumTekst(v.datum, taal))}${d.soort === 'offerte' ? ' · ' + T.geldigTot + ' ' + esc(datumTekst(geldigTot(v), taal)) : ''}</p>`;
   if (d.soort === 'offerte') h += `<table class="aan"><tbody><tr><th>${T.aan}</th><td><b>${esc(data.klant || '…')}</b>${v.contact ? '<br>' + T.ta + ' ' + esc(v.contact) : ''}</td><th>${T.van}</th><td><b>Intivo</b><br>info@intivo.nl</td></tr></tbody></table>`;
-  (data.artikelen || []).forEach((a, i) => {
-    h += `<h3>${i + 1}. ${esc(a.t)}</h3>${blok(a.x, ctx)}`;
+  let nr = 0;
+  (data.artikelen || []).forEach((a) => {
+    h += `<h3>${a.type === 'los' ? '' : ++nr + '. '}${esc(a.t)}</h3>${blok(a.x, ctx)}`;
     if (a.type === 'prijs') {
       const rij = (data.regels || []).map((r) => { const som = getal(r.aantal) * getal(r.prijs), vari = r.soort === 'variabel'; return `<tr><td>${esc(r.o)}<br><small>${T[r.soort] || ''}</small></td><td class="r">${esc(r.aantal)}</td><td>${esc(r.eenheid)}</td><td class="r">${vari && !getal(r.prijs) ? '–' : geld(getal(r.prijs), taal)}</td><td class="r">${vari ? '–' : geld(som, taal)}</td></tr>`; }).join('');
       h += `<table class="prijs"><thead><tr><th>${T.omschr}</th><th class="r">${T.aantal}</th><th>${T.eenheid}</th><th class="r">${T.prijs}</th><th class="r">${T.totaal}</th></tr></thead><tbody>${rij}</tbody></table>`;
