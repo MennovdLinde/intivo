@@ -404,22 +404,33 @@ async function intern(req, res, url, user) {
     // gekozen mailopmaak (per gebruiker onthouden): 'kop' (logo bovenin) of 'handtekening' (handtekening met logo onderin)
     const stijlKeuze = (x) => (mailbox.STIJLEN.includes(x) ? x : '');
     const mijnStijl = stijlKeuze(instelling('mail_stijl_' + user.id)) || 'kop';
-    const voorbeelden = (tekst) => Object.fromEntries(mailbox.STIJLEN.map((st) => [st, mailbox.mooiHtml(tekst, null, { stijl: st, naam: ctx.mailNaam })]));
+    const voorbeelden = (tekst, knoppen) => Object.fromEntries(mailbox.STIJLEN.map((st) => [st, mailbox.mooiHtml(tekst, knoppen, { stijl: st, naam: ctx.mailNaam })]));
     const handtekening = `Met vriendelijke groet,\n\n${ctx.mailNaam}\nIntivo\nAutomatisering · Innovatie · AI\ninfo@intivo.nl | intivo.nl`;
     // Mail bij een document (offerte, overeenkomst): tekst klaarzetten met de pdf's als bijlage
-    // (dit document en de andere open documenten van dezelfde soort voor dezelfde klant)
+    // (dit document en de andere open documenten van dezelfde soort voor dezelfde klant) en per document met een
+    // ondertekenlink een knop "bekijken en ondertekenen" (de regel met de link wordt in de mail een knop)
     const docMail = (id) => {
       const d = q1('SELECT * FROM documenten WHERE id = ?', Number(id) || 0);
       if (!d || !DOCS.SOORTEN[d.soort]) return null;
       const data = JSON.parse(d.data), en = data.taal === 'en', offerte = d.soort === 'offerte', contact = String((data.velden || {}).contact || '').trim();
-      const pdfs = q('SELECT * FROM documenten WHERE klant = ? ORDER BY id', d.klant).filter((x) => DOCS.SOORTEN[x.soort]).map((x) => ({ id: x.id, titel: JSON.parse(x.data).titel || x.titel, aan: x.id === d.id || (x.soort === d.soort && x.status !== 'ondertekend') }));
-      const mee = pdfs.filter((x) => x.aan), meer = mee.length > 1, lijst = mee.map((x) => '- ' + x.titel).join('\n');
+      const basis = `${SECURE ? 'https' : 'http'}://${req.headers.host}/ondertekenen/`;
+      const kort = (t) => (String(t).match(/^((?:proposal|offerte|option|optie|quote)\s*\d+)/i) || [])[1] || t;
+      const pdfs = q('SELECT * FROM documenten WHERE klant = ? ORDER BY id', d.klant).filter((x) => DOCS.SOORTEN[x.soort]).map((x) => {
+        const titel = JSON.parse(x.data).titel || x.titel, link = x.token && x.status !== 'ondertekend' ? basis + x.token : '';
+        return { id: x.id, titel, link, knop: link ? { url: link, tekst: (en ? 'View and sign ' : 'Bekijken en ondertekenen: ') + kort(titel) } : null, aan: x.id === d.id || (x.soort === d.soort && x.status !== 'ondertekend') };
+      });
+      const mee = pdfs.filter((x) => x.aan), meer = mee.length > 1, lijst = mee.map((x) => '- ' + x.titel).join('\n'), links = mee.filter((x) => x.link);
       const wat = en ? (offerte ? (meer ? 'our proposals' : 'our proposal') : (meer ? 'the documents' : 'the document')) : (offerte ? (meer ? 'onze offertes' : 'onze offerte') : (meer ? 'de documenten' : 'het document'));
+      const knopTekst = links.length ? (en
+        ? `${meer ? 'You can also read the proposals online and digitally sign the option of your choice with the matching button below.' : 'You can also read it online and sign it digitally with the button below.'} No account is needed.\n\n${links.map((x) => x.link).join('\n')}`
+        : `${meer ? 'U kunt de offertes ook online lezen en de optie van uw keuze digitaal ondertekenen met de bijbehorende knop hieronder.' : 'U kunt het ook online lezen en digitaal ondertekenen met de knop hieronder.'} U hebt daarvoor geen account nodig.\n\n${links.map((x) => x.link).join('\n')}`)
+        : (en ? (meer ? 'Once you have chosen the option that suits you best, just let us know. We will then send you the proposal for digital signing.' : 'If you agree, just let us know and we will send it to you for digital signing.')
+          : (meer ? 'Laat u ons weten welke optie het beste bij u past? Dan sturen wij u die toe om digitaal te ondertekenen.' : 'Gaat u akkoord, laat het ons dan weten. Dan sturen wij het u toe om digitaal te ondertekenen.'));
       const tekst = en
-        ? `${contact ? 'Dear ' + contact : 'Dear Sir or Madam'},\n\nThank you for your time and the pleasant conversation. As agreed, please find attached ${wat}${meer ? ':\n\n' + lijst : ' "' + data.titel + '".'}\n\n${meer ? 'Once you have chosen the option that suits you best, just let us know. We will then send you the proposal for digital signing.' : 'If you agree, just let us know and we will send it to you for digital signing.'}\n\nDo you have any questions, or would you like to go through ${meer ? 'them' : 'it'} together? Simply reply to this e-mail. We look forward to working with you.\n\nKind regards,\n\n${ctx.mailNaam}\nIntivo\nAutomation · Innovation · AI\ninfo@intivo.nl | intivo.nl`
-        : `${contact ? 'Beste ' + contact : 'Geachte heer, mevrouw'},\n\nBedankt voor uw tijd en het prettige gesprek. Zoals afgesproken vindt u in de bijlage ${wat}${meer ? ':\n\n' + lijst : ' "' + data.titel + '".'}\n\n${meer ? 'Laat u ons weten welke optie het beste bij u past? Dan sturen wij u die toe om digitaal te ondertekenen.' : 'Gaat u akkoord, laat het ons dan weten. Dan sturen wij het u toe om digitaal te ondertekenen.'}\n\nHebt u vragen of wilt u het samen doornemen? Beantwoord dan gewoon deze mail. Wij kijken uit naar de samenwerking.\n\n${handtekening}`;
+        ? `${contact ? 'Dear ' + contact : 'Dear Sir or Madam'},\n\nThank you for your time and the pleasant conversation. As agreed, please find attached ${wat}${meer ? ':\n\n' + lijst : ' "' + data.titel + '".'}\n\n${knopTekst}\n\nDo you have any questions, or would you like to go through ${meer ? 'them' : 'it'} together? Simply reply to this e-mail. We look forward to working with you.\n\nKind regards,\n\n${ctx.mailNaam}\nIntivo\nAutomation · Innovation · AI\ninfo@intivo.nl | intivo.nl`
+        : `${contact ? 'Beste ' + contact : 'Geachte heer, mevrouw'},\n\nBedankt voor uw tijd en het prettige gesprek. Zoals afgesproken vindt u in de bijlage ${wat}${meer ? ':\n\n' + lijst : ' "' + data.titel + '".'}\n\n${knopTekst}\n\nHebt u vragen of wilt u het samen doornemen? Beantwoord dan gewoon deze mail. Wij kijken uit naar de samenwerking.\n\n${handtekening}`;
       const onderwerp = meer ? `${en ? (offerte ? 'Proposals' : 'Documents') : (offerte ? 'Offertes' : 'Documenten')} ${d.klant} | Intivo` : (offerte && !/proposal|offerte|quot/i.test(data.titel) ? (en ? 'Proposal: ' : 'Offerte: ') : '') + data.titel + ' | Intivo';
-      return { vb: { aan: data.email || '', cc: '', onderwerp, tekst, soort: '', doc: d.id, pdfs } };
+      return { knoppen: pdfs.filter((x) => x.knop).map((x) => x.knop), vb: { aan: data.email || '', cc: '', onderwerp, tekst, soort: '', doc: d.id, pdfs } };
     };
     try {
       if (pad === '/intern/mail' && methode === 'GET') {
@@ -449,12 +460,13 @@ async function intern(req, res, url, user) {
         if (!soort && sp.get('doc') && !dm) return toon('Mail', mailViews.probleem(ctx, 'Dit document is niet gevonden.'), 404);
         const vb = soort ? await mailbox.voorbeeld({ map: sp.get('map'), uid: sp.get('uid'), soort, handtekening }) : dm ? dm.vb : { aan: schoon(sp.get('aan'), 200), cc: '', onderwerp: schoon(sp.get('onderwerp'), 300), tekst: '', soort: '' };
         if (!vb) return toon('Mail', mailViews.probleem(ctx, 'De oorspronkelijke mail is niet gevonden.'), 404);
-        return toon('Nieuwe mail', mailViews.opstellen(ctx, { ...vb, stijl: mijnStijl }, { handtekening, voorbeelden: voorbeelden(vb.tekst || `\n\n${handtekening}`), pdfOk: PDF.beschikbaar() }));
+        return toon('Nieuwe mail', mailViews.opstellen(ctx, { ...vb, stijl: mijnStijl }, { handtekening, voorbeelden: voorbeelden(vb.tekst || `\n\n${handtekening}`, dm && dm.knoppen), pdfOk: PDF.beschikbaar() }));
       }
       // voorbeeld van de mail in Intivo-opmaak terwijl je typt
       if (pad === '/intern/mail/voorbeeld' && methode === 'POST') {
         const f = await leesBody(req);
-        return json(res, 200, voorbeelden(String(f.tekst || '')));
+        const dm = f.doc ? docMail(f.doc) : null;
+        return json(res, 200, voorbeelden(String(f.tekst || ''), dm && dm.knoppen));
       }
       if (pad === '/intern/mail/verstuur' && methode === 'POST') {
         const { velden: f, bestanden } = await mailLees(req);
@@ -467,9 +479,9 @@ async function intern(req, res, url, user) {
         try {
           if (dm) for (const id of pdfIds) if (dm.vb.pdfs.some((x) => x.id === id)) bestanden.push(await docPdf(id));
           if (bestanden.reduce((a, b) => a + b.data.length, 0) > 15e6) throw new Error('De bijlagen zijn samen groter dan 15 MB.');
-          await mailbox.verstuur({ gebruiker: user.naam, aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, bijlagen: bestanden, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid, stijl: terug.stijl });
+          await mailbox.verstuur({ gebruiker: user.naam, aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, bijlagen: bestanden, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid, stijl: terug.stijl, knop: dm && dm.knoppen });
           zetInstelling('mail_stijl_' + user.id, terug.stijl);
-        } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Versturen is niet gelukt: ' + e.message, handtekening, voorbeelden: voorbeelden(String(f.tekst || '')), pdfOk: PDF.beschikbaar() }), 400); }
+        } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Versturen is niet gelukt: ' + e.message, handtekening, voorbeelden: voorbeelden(String(f.tekst || ''), dm && dm.knoppen), pdfOk: PDF.beschikbaar() }), 400); }
         return naar(res, '/intern/mail?verstuurd=1');
       }
       if (pad === '/intern/mail/actie' && methode === 'POST') {

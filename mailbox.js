@@ -11,13 +11,14 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 // Mail in Intivo-opmaak, twee stijlen:
 // - 'kop': donkere kop met logo bovenin, witte kaart met de tekst, voettekst en disclaimer;
 // - 'handtekening': rustige witte mail met onderaan een e-mailhandtekening met logo (naam, Intivo, contact).
-// Een regel die precies de knop-link is, wordt een knop (bijv. de ondertekenlink van een offerte).
+// Een regel die precies een knop-link is, wordt een knop (bijv. de ondertekenlink van een offerte; ook meerdere knoppen).
 const LOGO = 'https://intivo.nl/public/logo-wit.png', LOGO_DONKER = 'https://intivo.nl/public/logo-donker.png';
 const STIJLEN = ['kop', 'handtekening'];
 const linkjes = (h) => h.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" style="color:#0034FD">$1</a>');
 // in de handtekening-stijl vervangt de opgemaakte handtekening de getypte (naam, Intivo, slogan en contactregel onderaan)
 const HANDTEKENING_REGELS = ['intivo', 'automatisering · innovatie · ai', 'automation · innovation · ai', 'info@intivo.nl | intivo.nl', 'menno van de linde', 'c.j. kam'];
-const mooiHtml = (tekst, knop, { stijl = 'kop', naam = '' } = {}) => {
+const mooiHtml = (tekst, knoppen, { stijl = 'kop', naam = '' } = {}) => {
+  const knopVan = new Map([].concat(knoppen || []).filter((k) => k && k.url).map((k) => [k.url, k]));
   const F = 'font-family:Arial,Helvetica,sans-serif;', hand = stijl === 'handtekening';
   let regels = String(tekst).split(/\r?\n/), plek = -1;
   if (hand) {
@@ -29,7 +30,7 @@ const mooiHtml = (tekst, knop, { stijl = 'kop', naam = '' } = {}) => {
   const knopHtml = (k) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0"><tr><td style="border-radius:8px;background:#0034FD"><a href="${esc(k.url)}" style="${F}display:inline-block;padding:13px 26px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:8px">${esc(k.tekst)}</a></td></tr></table>`;
   const delen = []; let blok = [];
   const klaar = () => { const t = blok.join('\n').replace(/^\s*\n|\n\s*$/g, ''); if (t.trim()) delen.push(`<div style="white-space:pre-wrap">${linkjes(esc(t))}</div>`); blok = []; };
-  for (const r of regels) { if (r === '\u0000') { klaar(); delen.push('\u0000'); } else if (knop && r.trim() === knop.url) { klaar(); delen.push(knopHtml(knop)); } else blok.push(r); }
+  for (const r of regels) { if (r === '\u0000') { klaar(); delen.push('\u0000'); } else if (knopVan.has(r.trim())) { klaar(); delen.push(knopHtml(knopVan.get(r.trim()))); } else blok.push(r); }
   klaar();
   const kop = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>';
   const disclaimer = `<p style="${F}font-size:10.5px;line-height:1.4;color:#8a8f9c;max-width:600px;margin:14px auto 0;text-align:left">${esc(DISCLAIMER)}</p>`;
