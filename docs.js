@@ -99,12 +99,51 @@ const WAARSCHUWING = 'Conceptsjabloon, laat juridisch/fiscaal controleren';
 Object.assign(SOORTEN.offerte, { groep: 'Offertes en opdrachten' });
 Object.assign(SOORTEN.overeenkomst, { groep: 'Overeenkomsten', waarschuwing: true });
 Object.assign(SOORTEN.rcassa, { groep: 'Overeenkomsten', waarschuwing: true });
+// Overeenkomst uit een prijsvoorstel (knop "Contract maken" bij een prijsvoorstel): bouwen, opleveren en onderhouden van een platform.
+// De prijsregels komen uit de offerte van de gekozen optie (of uit het voorstel); {{optie}}, {{optie_tekst}} en {{betaal_tekst}} worden bij het maken ingevuld.
+SOORTEN.platform = {
+  verborgen: true, label: 'Overeenkomst platform (uit prijsvoorstel)', groep: 'Overeenkomsten', uitleg: 'Overeenkomst voor het bouwen, opleveren en onderhouden van een platform, gemaakt uit een prijsvoorstel.',
+  kop: true, aanTabel: true, regels: true, waarschuwing: true, volgnr: true,
+  velden: [{ key: 'nummer', label: 'Referentie' }, { key: 'datum', label: 'Datum', type: 'date' }, { key: 'contact', label: 'Vertegenwoordigd door (naam en functie)' },
+    { key: 'adres_klant', label: 'Adres klant' }, { key: 'kvk_klant', label: 'KvK-nummer klant' }, { key: 'start', label: 'Verwachte go-live', type: 'date' },
+    { key: 'looptijd', label: 'Eerste looptijd (maanden)' }, { key: 'verlenging', label: 'Verlenging (maanden)' }, { key: 'opzeg', label: 'Opzegtermijn (maanden)' },
+    { key: 'betaal_dagen', label: 'Betaaltermijn (dagen)' }, { key: 'plaats', label: 'Plaats' }, { key: 'btw', label: 'Btw (%)' }],
+  verplicht: ['datum', 'contact', 'adres_klant', 'looptijd', 'opzeg', 'betaal_dagen', 'btw'],
+  standaard: (nr) => ({ nummer: nr, datum: vandaag(), contact: '', adres_klant: '', kvk_klant: '', start: '', looptijd: '36', verlenging: '12', opzeg: '3', betaal_dagen: '14', plaats: 'Haarlem', btw: '21' }),
+  tpl: (taal) => ({
+    titel: taal === 'en' ? 'Agreement for the development and use of the platform' : 'Overeenkomst voor het bouwen en gebruiken van het platform',
+    artikelen: [
+      A('Partijen', '{{bedrijfsnaam}} (B.V. in oprichting), hierna "Intivo", en {{klant}}, gevestigd aan {{adres_klant}}, KvK-nummer {{kvk_klant}}, vertegenwoordigd door {{contact}}, hierna "de Klant".',
+        'Parties', '{{bedrijfsnaam}} (B.V. in formation), hereinafter "Intivo", and {{klant}}, located at {{adres_klant}}, chamber of commerce number {{kvk_klant}}, represented by {{contact}}, hereinafter "the Client".'),
+      A('Achtergrond', 'Intivo heeft het prijsvoorstel "{{voorstel}}" ({{voorstel_datum}}) uitgebracht{{offerte_ref}}. De Klant kiest voor **{{optie}}**. In deze overeenkomst leggen partijen vast wat Intivo bouwt, oplevert en onderhoudt, en onder welke voorwaarden.',
+        'Background', 'Intivo has issued the price proposal "{{voorstel}}" ({{voorstel_datum}}){{offerte_ref}}. The Client chooses **{{optie}}**. In this agreement the parties lay down what Intivo builds, delivers and maintains, and on which terms.'),
+      A('Wat Intivo levert', '{{optie_tekst}}\n\nWensen buiten deze omschrijving spreken partijen schriftelijk af; Intivo prijst die vooraf apart.',
+        'Scope', '{{optie_tekst}}\n\nWishes outside this scope are agreed in writing; Intivo prices them separately in advance.'),
+      A('Planning, oplevering en acceptatie', 'Intivo bouwt het platform in fasen volgens een planning die partijen samen vaststellen. Na elke fase test de Klant binnen 10 werkdagen en meldt hij gebreken schriftelijk. Intivo herstelt die zonder extra kosten. Een fase is geaccepteerd als de Klant binnen die termijn geen gebreken meldt of het platform in gebruik neemt. De go-live is de dag waarop het platform in gebruik wordt genomen, verwacht op {{start}}.',
+        'Planning, delivery and acceptance', 'Intivo builds the platform in phases according to a planning that the parties set together. After each phase the Client tests within 10 working days and reports defects in writing. Intivo fixes them at no extra cost. A phase is accepted when the Client reports no defects within that period or starts using the platform. Go-live is the day the platform is taken into use, expected on {{start}}.'),
+      A('Prijs en betaling', 'Alle bedragen zijn exclusief btw. {{betaal_tekst}} De maandkosten worden per maand vooraf gefactureerd vanaf de go-live. Facturen zijn te betalen binnen {{betaal_dagen}} dagen na factuurdatum. Intivo mag de maandkosten één keer per jaar aanpassen met ten hoogste de stijging van de consumentenprijsindex (CPI) en meldt dat minimaal 2 maanden vooraf.',
+        'Price and payment', 'All amounts are exclusive of VAT. {{betaal_tekst}} The platform fee is invoiced monthly in advance from go-live. Invoices are payable within {{betaal_dagen}} days of the invoice date. Intivo may adjust the platform fee once a year by no more than the increase of the consumer price index (CPI), and announces this at least 2 months in advance.', 'prijs'),
+      A('Eigendom en gegevens', 'De server en de software die specifiek voor de Klant zijn gebouwd, worden eigendom van de Klant zodra het eenmalige bedrag volledig is betaald. Intivo houdt de rechten op haar algemene onderdelen, hulpmiddelen en kennis en geeft de Klant een blijvend, niet-exclusief recht om die als onderdeel van het platform te gebruiken. De gegevens van de Klant blijven altijd van de Klant.',
+        'Ownership and data', 'The server and the software built specifically for the Client become the property of the Client once the one-time price has been paid in full. Intivo keeps the rights to its general components, tools and know-how, and grants the Client a perpetual, non-exclusive right to use them as part of the platform. The Client\'s data always remains the Client\'s.'),
+      A('Onderhoud, ondersteuning en beveiliging', 'Voor de maandkosten beheert en onderhoudt Intivo de software en de serveromgeving, traint en verbetert zij de AI-functies en zorgt zij voor beveiliging, updates, monitoring, back-ups en ondersteuning. Fouten in de software herstelt Intivo kosteloos. Nieuwe wensen en wijzigingen worden apart afgesproken en geprijsd.',
+        'Maintenance, support and security', 'For the platform fee, Intivo manages and maintains the software and the server environment, trains and improves the AI functions, and takes care of security, updates, monitoring, back-ups and support. Intivo fixes errors in the software free of charge. New wishes and changes are agreed and priced separately.'),
+      A('Persoonsgegevens (AVG)', 'De Klant is verwerkingsverantwoordelijke en Intivo verwerker. Voor de go-live sluiten partijen een verwerkersovereenkomst. De gegevens worden opgeslagen en verwerkt binnen de Europese Unie. Toegang is beperkt per rol en wijzigingen worden vastgelegd in een logboek.',
+        'Personal data (GDPR)', 'The Client is the controller and Intivo the processor. Before go-live the parties sign a data processing agreement. Data is stored and processed within the European Union. Access is limited per role and changes are recorded in a log.'),
+      A('Geheimhouding', 'Partijen houden vertrouwelijke informatie van de ander geheim, ook na het einde van deze overeenkomst, en gebruiken die alleen voor de uitvoering ervan.',
+        'Confidentiality', 'The parties keep the other party\'s confidential information secret, also after this agreement ends, and use it only to carry out this agreement.'),
+      A('Aansprakelijkheid', 'De aansprakelijkheid van Intivo is per gebeurtenis beperkt tot het bedrag dat haar verzekering in dat geval uitkeert. Keert de verzekering niet uit, dan is de aansprakelijkheid beperkt tot de vergoedingen die de Klant in de 12 maanden voor de gebeurtenis heeft betaald. Intivo is niet aansprakelijk voor indirecte schade, zoals gevolgschade en gederfde winst, behalve bij opzet of bewuste roekeloosheid.',
+        'Liability', 'Intivo\'s liability per event is limited to the amount its insurance pays out in that case. If the insurance does not pay out, liability is limited to the fees the Client paid in the 12 months before the event. Intivo is not liable for indirect damage, such as consequential loss and loss of profit, except in the case of intent or deliberate recklessness.'),
+      A('Duur en beëindiging', 'Deze overeenkomst gaat in bij ondertekening. De maandkosten hebben een eerste looptijd van {{looptijd}} maanden vanaf de go-live. Daarna wordt de overeenkomst stilzwijgend verlengd met {{verlenging}} maanden per keer, tenzij een partij schriftelijk opzegt uiterlijk {{opzeg}} maanden voor het einde van de lopende periode. Tijdens de eerste looptijd kan de overeenkomst niet tussentijds worden opgezegd, behalve bij een ernstige tekortkoming die niet binnen 30 dagen na een schriftelijke ingebrekestelling is hersteld. Bij het einde draagt Intivo alle gegevens en, voor zover van toepassing, de server en de software over aan de Klant of aan een partij die de Klant aanwijst.',
+        'Term and termination', 'This agreement takes effect on signing. The platform fee has an initial term of {{looptijd}} months from go-live. After that, the agreement renews automatically for {{verlenging}} months at a time, unless either party terminates it in writing at least {{opzeg}} months before the end of the current term. During the initial term the agreement cannot be terminated early, except in the case of a serious breach that is not remedied within 30 days after written notice. At the end, Intivo transfers all data and, where applicable, the server and the software to the Client or to a party the Client designates.'),
+      RECHT],
+    regels: [] }),
+};
 Object.assign(SOORTEN.nda, { groep: 'Overeenkomsten', waarschuwing: true });
 Object.assign(SOORTEN.vrij, { groep: 'Brieven en overig' });
 Object.assign(SOORTEN, require('./docs-sjablonen')({ A, vandaag, AVG, RECHT }));
 const GROEPEN = ['Financieel', 'Offertes en opdrachten', 'Overeenkomsten', 'Voorwaarden', 'Brieven en overig'];
 // volgorde waarin de sjablonen in de bibliotheek staan
-const VOLGORDE = ['factuur', 'creditnota', 'herinnering', 'offerte', 'opdrachtbevestiging', 'overeenkomst', 'samenwerking', 'verwerkers', 'nda', 'voorwaarden', 'brief', 'vrij', 'rcassa'];
+const VOLGORDE = ['factuur', 'creditnota', 'herinnering', 'offerte', 'opdrachtbevestiging', 'overeenkomst', 'samenwerking', 'verwerkers', 'nda', 'voorwaarden', 'brief', 'vrij', 'rcassa', 'platform'];
 const TEKENEN = (soort) => !SOORTEN[soort] || SOORTEN[soort].tekenen !== false; // alleen facturen, brieven en voorwaarden worden niet getekend
 
 // Bedrijfsgegevens: één plek in het platform (instellingen). Elk document neemt bij het maken een kopie, zodat een definitief document niet meer verandert.
@@ -174,8 +213,8 @@ function totalen(data) {
 function geldigTot(v) { if (!geldig(v.datum)) return ''; const d = new Date(v.datum + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (parseInt(v.geldig_dagen, 10) || 30)); return d.toISOString().slice(0, 10); }
 
 // tekst met **vet**, bullets (- ) en {{velden}} omzetten naar html. Met spatie (brieven) geeft een lege regel witruimte.
-function blok(tekst, ctx, spatie) {
-  const vul = (s) => esc(s).replace(/\{\{(\w+)\}\}/g, (m, k) => { const w = ctx(k); return `<span class="veld">${esc(w || '…')}</span>`; }).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+function blok(tekst, ctx, spatie, velden) {
+  const vul = (s) => esc(s).replace(/\{\{(\w+)\}\}/g, (m, k) => { const w = ctx(k); return `<span class="veld"${velden && velden.has(k) ? ` data-e="${k}"` : ''}>${esc(w || '…')}</span>`; }).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
   let uit = '', lijst = false, leegRij = false;
   for (const regel of String(tekst || '').split('\n')) {
     const t = regel.trim();
@@ -218,6 +257,7 @@ function rendeer(d, data, hand = {}, { bewerk = false } = {}) {
   const datumKeys = S.velden.filter((x) => x.type === 'date').map((x) => x.key);
   const bedrijfAlias = { bedrijfsnaam: b.naam, bedrijf_adres: [b.adres, b.plaats].filter(Boolean).join(', '), kvk: b.kvk, btwnr: b.btw, iban: ibanMooi(b.iban), bedrijf_email: b.email, bedrijf_tel: b.tel };
   const ft = S.factuur ? factuurTotalen(data) : null;
+  const eVelden = bewerk ? new Set([...S.velden.map((x) => x.key), 'klant']) : null;
   const e = (k) => (bewerk ? ` data-e="${k}"` : ''), es = (k, html) => (bewerk ? `<span data-e="${k}">${html}</span>` : html);
   const ctx = (k) => (k === 'klant' ? data.klant : k === 'geldig_tot' ? datumTekst(geldigTot(v), taal) : k === 'vervaldatum' && S.factuur ? datumTekst(plusDagen(v.datum, v.betaal_dagen), taal) : k === 'aanhef' ? v.contact || data.klant : k === 'totaal' && ft ? geld(ft.incl / 100, taal) : k in bedrijfAlias ? bedrijfAlias[k] : datumKeys.includes(k) ? datumTekst(v[k], taal) : v[k]);
   const intivo = hand.menno || hand.cj, klant = hand.klant, tot = totalen(data), tekenen = S.tekenen !== false;
@@ -242,7 +282,7 @@ function rendeer(d, data, hand = {}, { bewerk = false } = {}) {
       if (!String(a.x || '').trim() && a.type !== 'prijs' && !bewerk) return;
       if (a.t && a.type !== 'los') h += `<h3>${S.nummeren === false ? '' : ++nr + '. '}${es(`a${i}_t`, esc(a.t))}</h3>`;
     } else h += `<h3>${a.type === 'los' ? '' : ++nr + '. '}${es(`a${i}_t`, esc(a.t))}</h3>`;
-    h += bewerk ? `<div data-e="a${i}_x" class="eblok">${blok(a.x, ctx, S.layout === 'brief') || '<p class="eleeg">Klik om tekst toe te voegen</p>'}</div>` : blok(a.x, ctx, S.layout === 'brief');
+    h += bewerk ? `<div data-e="a${i}_x" class="eblok">${blok(a.x, ctx, S.layout === 'brief', eVelden) || '<p class="eleeg">Klik om tekst toe te voegen</p>'}</div>` : blok(a.x, ctx, S.layout === 'brief');
     if (a.type === 'prijs') {
       if (S.factuur) h += factuurTabel(data, S, d, T, taal);
       else {

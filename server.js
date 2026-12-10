@@ -740,7 +740,7 @@ async function intern(req, res, url, user) {
 
   // Nieuw document (+ op de contractenpagina): offerte, overeenkomst, geheimhouding, leeg document
   // Documentnummer per soort en per jaar: hoogste bestaande nummer + 1 (blijft kloppen als een concept wordt verwijderd)
-  const NR_VOORVOEGSEL = { offerte: '', factuur: '', creditnota: 'CN-', herinnering: 'HR-', opdrachtbevestiging: 'OB-', samenwerking: 'SO-', verwerkers: 'VW-' };
+  const NR_VOORVOEGSEL = { platform: 'OVK-', rcassa: 'OVK-', offerte: '', factuur: '', creditnota: 'CN-', herinnering: 'HR-', opdrachtbevestiging: 'OB-', samenwerking: 'SO-', verwerkers: 'VW-' };
   const volgnummer = (soort, jaar) => {
     const pre = soort in NR_VOORVOEGSEL ? NR_VOORVOEGSEL[soort] : 'DOC-';
     let max = 0;
@@ -752,9 +752,11 @@ async function intern(req, res, url, user) {
   // Prijsvoorstellen (pdf in data/prijsvoorstellen) en offertes die daaruit gemaakt zijn
   function voorstellenMetOffertes() {
     const docs = q("SELECT id, titel, klant, status, data, gewijzigd FROM documenten WHERE soort = 'offerte' ORDER BY gewijzigd DESC").map((d) => { let b = null; try { b = JSON.parse(d.data).bron || null; } catch (e) { b = null; } return { ...d, bron: b }; });
-    return PV.lijst().map((p) => ({ ...p, pdfOk: PV.pdfBestaat(p), offertes: docs.filter((d) => d.bron && d.bron.voorstel === p.sleutel).map((d) => ({ id: d.id, titel: d.titel, status: d.status, keuze: d.bron.omschrijving || '', gewijzigd: d.gewijzigd })) }));
+    const contracten = q("SELECT id, titel, status, data, gewijzigd FROM documenten WHERE soort IN ('platform', 'rcassa') ORDER BY gewijzigd DESC").map((d) => { let b = null; try { b = JSON.parse(d.data).bron || null; } catch (e) { b = null; } return { ...d, bron: b }; });
+    const uit = (lijst, p) => lijst.filter((d) => d.bron && d.bron.voorstel === p.sleutel).map((d) => ({ id: d.id, titel: d.titel, status: d.status, keuze: d.bron.omschrijving || '', gewijzigd: d.gewijzigd }));
+    return PV.lijst().map((p) => ({ ...p, pdfOk: PV.pdfBestaat(p), offertes: uit(docs, p), contracten: uit(contracten, p) }));
   }
-  if ((m = pad.match(/^\/intern\/documenten\/prijsvoorstellen\/([a-z0-9-]+)(?:\/(pdf|offerte))?$/))) {
+  if ((m = pad.match(/^\/intern\/documenten\/prijsvoorstellen\/([a-z0-9-]+)(?:\/(pdf|offerte|contract))?$/))) {
     const p = PV.vind(m[1]);
     if (!p) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit prijsvoorstel staat niet op de server.</p><p><a href="/intern/documenten">Terug naar de documenten</a></p>'));
     if (!m[2] && methode === 'GET') return pagina(p.titel, v.prijsvoorstelPagina(ctx, voorstellenMetOffertes().find((x) => x.sleutel === p.sleutel), { fout: url.searchParams.get('fout') || '' }));
@@ -779,6 +781,32 @@ async function intern(req, res, url, user) {
       const pr = p.project ? TL.vindProject(p.project) : null;
       if (pr) { try { TL.voegToe({ project_id: pr.id, soort: 'offerte', titel: `Offerte ${data.velden.nummer} gemaakt`, tekst: `Gemaakt uit ${o.bron.omschrijving}. Concept, nog niet verstuurd.`, bron: '/intern/documenten/' + did, user_id: user.id }); } catch (e) { console.error('Tijdlijn bijwerken mislukt:', e.message); } }
       return naar(res, `/intern/documenten/${did}?ok=uitvoorstel`);
+    }
+    // Contract maken uit het voorstel: gekozen optie en betaalwijze; prijsregels uit de offerte van die optie als die er is
+    if (m[2] === 'contract' && methode === 'POST') {
+      const f = await leesBody(req), optie = String(f.optie || ''), betaal = String(f.betaalwijze || '');
+      const offertes = q("SELECT id, status, data, gewijzigd FROM documenten WHERE soort = 'offerte' ORDER BY gewijzigd DESC").map((d) => ({ ...d, data: JSON.parse(d.data) })).filter((d) => d.data.bron && d.data.bron.voorstel === p.sleutel && d.data.bron.optie === optie);
+      const offerte = offertes.find((d) => d.status === 'ondertekend') || offertes[0] || null;
+      let c;
+      try { c = PV.contractData(p, optie, betaal, offerte); } catch (e) { return naar(res, `/intern/documenten/prijsvoorstellen/${p.sleutel}?fout=${encodeURIComponent(e.message)}`); }
+      const klant = schoon(p.klant, 120).replace(/[{}§]/g, '');
+      const data = DOCS.maak(c.soort, c.taal, klant, volgnummer(c.soort, Number(DOCS.vandaag().slice(0, 4))), bedrijfsgegevens());
+      const vul = (x) => String(x || '').replace(/\{\{(\w+)\}\}/g, (mm, k) => (k in c.vervang ? c.vervang[k] : mm));
+      if (c.soort === 'rcassa') {
+        data.artikelen = PV.rcassaAanpassen(data.artikelen, p, optie, betaal);
+        const bw = (p.betaalwijzen || []).find((x) => x.sleutel === betaal);
+        if (bw && 'betaalwijze' in data.velden) data.velden.betaalwijze = bw.naam;
+      } else {
+        data.artikelen = data.artikelen.map((a) => ({ ...a, t: vul(a.t), x: vul(a.x) }));
+        data.regels = c.regels;
+      }
+      if (offerte) { const ov = offerte.data.velden || {}; for (const k of ['contact', 'btw', 'betaal_dagen']) if (ov[k] && k in data.velden && !(k === 'contact' && c.soort === 'rcassa')) data.velden[k] = String(ov[k]); if (offerte.data.email) data.email = offerte.data.email; }
+      data.bron = c.bron;
+      const info = run('INSERT INTO documenten (soort,titel,klant,data,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?)', c.soort, data.titel, klant, JSON.stringify(data), Date.now(), Date.now());
+      const did = Number(info.lastInsertRowid);
+      const pr = p.project ? TL.vindProject(p.project) : null;
+      if (pr) { try { TL.voegToe({ project_id: pr.id, soort: 'offerte', titel: `Contract ${data.velden.nummer || ''} gemaakt`.replace('  ', ' '), tekst: `Gemaakt uit ${c.bron.omschrijving}${offerte ? ' (prijzen uit offerte ' + ((offerte.data.velden || {}).nummer || '') + ')' : ''}. Concept.`, bron: '/intern/documenten/' + did, user_id: user.id }); } catch (e) { console.error('Tijdlijn bijwerken mislukt:', e.message); } }
+      return naar(res, `/intern/documenten/${did}?ok=contractuitvoorstel`);
     }
     return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
   }

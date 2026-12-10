@@ -62,4 +62,44 @@ function offerteData(p, optieSleutel, betaalSleutel) {
   };
 }
 
-module.exports = { DIR, lijst, vind, pdfPad, pdfBestaat, offerteData };
+// Contract uit de gekozen optie en betaalwijze. Is er al een offerte voor die optie, dan komen de prijsregels,
+// de naam en de omschrijving daaruit (dat zijn de laatst afgesproken bedragen); anders uit het voorstel.
+// R. Cassa heeft een eigen, uitgewerkt contract (soort 'rcassa', geschreven voor Pakket 3); andere klanten krijgen 'platform'.
+function contractSoort(p) { return (p.contract && p.contract.soort) || (/r\.?\s*cassa/i.test(p.klant || '') ? 'rcassa' : 'platform'); }
+function contractData(p, optieSleutel, betaalSleutel, offerte) {
+  const of = offerteData(p, optieSleutel, betaalSleutel), o = p.opties.find((x) => x.sleutel === optieSleutel), taal = of.taal;
+  const od = offerte ? offerte.data : null;
+  const omschrijving = od ? ((od.artikelen || []).find((a) => /services included|wat u krijgt|what you get|diensten/i.test(a.t || '')) || {}).x || '' : '';
+  const vervang = {
+    optie: od ? od.titel : o.naam,
+    optie_tekst: omschrijving || o.omschrijving || '',
+    betaal_tekst: of.artikelen.length ? betaalTekstUit(of) : '',
+    voorstel: p.titel, voorstel_datum: p.datumTekst || p.datum || '',
+    offerte_ref: od ? (taal === 'en' ? ` and quote ${(od.velden || {}).nummer || ''} ("${od.titel}")` : ` en offerte ${(od.velden || {}).nummer || ''} ("${od.titel}")`) : '',
+  };
+  return { soort: contractSoort(p), taal, optie: o, vervang, regels: od && (od.regels || []).length ? od.regels : of.regels,
+    bron: { voorstel: p.sleutel, optie: o.sleutel, betaalwijze: of.bron.betaalwijze, offerte: offerte ? offerte.id : null, omschrijving: of.bron.omschrijving } };
+}
+// de betaaltekst die offerteData in het artikel Betaling zette (zonder de zinnen over maandkosten en betaaltermijn)
+function betaalTekstUit(of) { const a = of.artikelen.find((x) => /payment|betaling/i.test(x.t || '')); return a ? a.x.split(/ (?:The platform fee|De maandkosten|Het platformabonnement)/)[0].replace(/ Invoices are payable.*$| Facturen zijn te betalen.*$/, '') : ''; }
+
+// R. Cassa: het contract is geschreven voor Pakket 3. Bij een andere keuze worden pakketnaam en bedragen aangepast
+// en komt er een aanwijzing [tussen haken] bij de stukken die alleen bij Pakket 3 horen.
+function rcassaAanpassen(artikelen, p, optieSleutel, betaalSleutel) {
+  const o = p.opties.find((x) => x.sleutel === optieSleutel), bw = (p.betaalwijzen || []).find((x) => x.sleutel === betaalSleutel);
+  const prijs = Number(o.prijs) || 0, n = (x) => euro(x, 'nl');
+  const bwRegels = (p.betaalwijzen || []).map((b) => { const v = Math.round(prijs * Number(b.vooraf) / 100), rest = prijs - v; return `- ${b.naam} · ${n(v)} · ${Number(b.vooraf) < 100 ? n(Math.round(rest / (Number(b.maanden) || 36))) : '–'}`; }).join('\n');
+  const ander = o.sleutel !== 'pakket-3';
+  return artikelen.map((a) => {
+    let x = a.x;
+    if (/^Prijs en betaling/.test(a.t)) x = x.replace(/(?:^- [A-C]\. .*\n?)+/m, bwRegels + '\n');
+    if (ander) {
+      x = x.replace(/ Normaal is dat € 590 per maand\. Voor wat Pakket 3 toevoegt aan Pakket 2 \(€ 250 per maand\) geldt 100% korting, zodat R\. Cassa hetzelfde betaalt als bij Pakket 2\./, '').replace(/, het pakket met de meeste functies/, '')
+        .replace(/€ 22\.000/g, n(prijs)).replace(/€ 73\.333/g, o.normaal ? n(o.normaal) : '€ …').replace(/\*\*€ 340 per maand\*\*/g, `**${n(o.maand)} per maand**`).replace(/Pakket 3/g, o.naam);
+      if (/^(Prijs en betaling|Uitgangspunten|Bijlage 1)/.test(a.t)) x = `[Controleer dit artikel: de tekst is geschreven voor Pakket 3 en is aangepast naar ${o.naam}.]\n\n` + x;
+    }
+    return { ...a, t: ander ? a.t.replace(/Pakket 3/g, o.naam) : a.t, x };
+  });
+}
+
+module.exports = { DIR, lijst, vind, pdfPad, pdfBestaat, offerteData, contractData, contractSoort, rcassaAanpassen };
