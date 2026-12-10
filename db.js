@@ -82,7 +82,28 @@ CREATE TABLE IF NOT EXISTS doc_handtekeningen (
   id INTEGER PRIMARY KEY, doc_id INTEGER NOT NULL REFERENCES documenten(id) ON DELETE CASCADE, partij TEXT NOT NULL, naam TEXT NOT NULL,
   png TEXT NOT NULL, tijd INTEGER NOT NULL, ip TEXT DEFAULT '', agent TEXT DEFAULT '', hash TEXT NOT NULL, UNIQUE (doc_id, partij)
 );
+CREATE TABLE IF NOT EXISTS boeking_regels (
+  id INTEGER PRIMARY KEY, boeking_id INTEGER NOT NULL REFERENCES boekingen(id) ON DELETE CASCADE, volgorde INTEGER NOT NULL DEFAULT 0,
+  tarief TEXT NOT NULL DEFAULT '21', excl INTEGER NOT NULL, btw INTEGER NOT NULL DEFAULT 0, categorie TEXT NOT NULL DEFAULT '', omschrijving TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS boeking_regels_boeking ON boeking_regels (boeking_id);
+CREATE TABLE IF NOT EXISTS boeking_bonnen (
+  id INTEGER PRIMARY KEY, boeking_id INTEGER NOT NULL REFERENCES boekingen(id) ON DELETE CASCADE, pad TEXT NOT NULL, naam TEXT NOT NULL DEFAULT '', aangemaakt INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS boeking_bonnen_boeking ON boeking_bonnen (boeking_id);
 CREATE INDEX IF NOT EXISTS uren_datum ON uren (datum);
+CREATE TABLE IF NOT EXISTS project_tijdlijn (
+  id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, soort TEXT NOT NULL, datum TEXT NOT NULL,
+  titel TEXT NOT NULL, tekst TEXT NOT NULL DEFAULT '', versie INTEGER, demo TEXT NOT NULL DEFAULT '', bron TEXT NOT NULL DEFAULT '',
+  sleutel TEXT UNIQUE, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, aangemaakt INTEGER NOT NULL, gewijzigd INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_tijdlijn_project ON project_tijdlijn (project_id, datum);
+CREATE TABLE IF NOT EXISTS demo_projecten (
+  demo TEXT PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS demo_hash (
+  demo TEXT PRIMARY KEY, hash TEXT NOT NULL, versie INTEGER NOT NULL DEFAULT 1, bijgewerkt INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS notes (
   id INTEGER PRIMARY KEY, soort TEXT NOT NULL, ref_id INTEGER NOT NULL,
   user_id INTEGER NOT NULL REFERENCES users(id), tekst TEXT NOT NULL, aangemaakt INTEGER NOT NULL
@@ -91,7 +112,27 @@ CREATE TABLE IF NOT EXISTS notes (
 
 try { db.exec("ALTER TABLE afspraken ADD COLUMN deelnemers TEXT NOT NULL DEFAULT ''"); } catch (e) { /* kolom bestaat al */ }
 try { db.exec('ALTER TABLE boekingen ADD COLUMN btw_cent INTEGER'); } catch (e) { /* kolom bestaat al */ }
+try { db.exec('ALTER TABLE boekingen ADD COLUMN doc_id INTEGER'); } catch (e) { /* kolom bestaat al */ } // factuur (document) waaruit de boeking is gemaakt
 try { db.exec("ALTER TABLE contracten ADD COLUMN bron TEXT NOT NULL DEFAULT ''"); } catch (e) { /* kolom bestaat al */ }
+
+// Boekhouding: elke bestaande boeking wordt één regel (zelfde bedrag en tarief, categorie naar de nieuwe indeling) en elke bon komt in boeking_bonnen.
+// De oude kolommen in boekingen blijven ongewijzigd staan. Veilig om vaker te draaien: alleen wat nog ontbreekt wordt toegevoegd, alles in één transactie.
+function migreerBoekingen() {
+  const BH = require('./boekhouding');
+  const zonder = db.prepare('SELECT * FROM boekingen b WHERE NOT EXISTS (SELECT 1 FROM boeking_regels r WHERE r.boeking_id = b.id)').all();
+  const bonZonder = db.prepare("SELECT id, bon_pad, bon_naam FROM boekingen b WHERE bon_pad != '' AND NOT EXISTS (SELECT 1 FROM boeking_bonnen n WHERE n.boeking_id = b.id AND n.pad = b.bon_pad)").all();
+  if (!zonder.length && !bonZonder.length) return;
+  db.exec('BEGIN');
+  try {
+    const rg = db.prepare('INSERT INTO boeking_regels (boeking_id, volgorde, tarief, excl, btw, categorie, omschrijving) VALUES (?,?,?,?,?,?,?)');
+    for (const b of zonder) { const { excl, btw } = BH.splits(b.bedrag_incl, b.btw_pct, b.btw_cent); rg.run(b.id, 0, String(b.btw_pct), excl, btw, BH.nieuweCategorie(b.categorie, b.soort, b.btw_pct), ''); }
+    const bn = db.prepare('INSERT INTO boeking_bonnen (boeking_id, pad, naam, aangemaakt) VALUES (?,?,?,?)');
+    for (const b of bonZonder) bn.run(b.id, b.bon_pad, b.bon_naam || 'bon', Date.now());
+    db.exec('COMMIT');
+    console.log(`Boekhouding bijgewerkt: ${zonder.length} boeking(en) naar regels, ${bonZonder.length} bon(nen) overgenomen.`);
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+migreerBoekingen();
 
 function hashWachtwoord(ww) {
   const salt = crypto.randomBytes(16);

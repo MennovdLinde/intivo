@@ -172,19 +172,22 @@ function maak({ push, instelling, zetInstelling }) {
 }
 
 // ---- formulier met bijlagen (multipart/form-data) lezen, zonder pakketten
-function leesRuw(req, max) {
+function leesRuw(req, max, zacht) {
   return new Promise((ok, fout) => {
-    const delen = []; let n = 0;
-    req.on('data', (d) => { n += d.length; if (n > max) { fout(new Error('Het bericht is te groot (maximaal 15 MB aan bijlagen).')); req.destroy(); return; } delen.push(d); });
-    req.on('end', () => ok(Buffer.concat(delen)));
+    const delen = []; let n = 0, groot = false;
+    // zacht: een te groot bericht wordt weggelezen (tot 3x de grens) zodat de pagina een nette melding kan tonen in plaats van een afgebroken verbinding
+    req.on('data', (d) => { n += d.length; if (n > max) { if (zacht && n <= max * 3) { groot = true; return; } fout(new Error('Het bericht is te groot (maximaal 15 MB aan bijlagen).')); req.destroy(); return; } delen.push(d); });
+    req.on('end', () => ok(groot ? null : Buffer.concat(delen)));
     req.on('error', fout);
   });
 }
-async function leesMultipart(req, max = 16e6) {
+async function leesMultipart(req, max = 16e6, zacht = false) {
   const m = String(req.headers['content-type'] || '').match(/boundary=(?:"([^"]+)"|([^;]+))/i);
   const velden = {}, bestanden = [];
   if (!m) { const body = await leesRuw(req, 2e5); return { velden: Object.fromEntries(new URLSearchParams(body.toString('utf8'))), bestanden }; }
-  const buf = await leesRuw(req, max), grens = Buffer.from('--' + (m[1] || m[2]));
+  const buf = await leesRuw(req, max, zacht);
+  if (!buf) return { velden, bestanden, teGroot: true };
+  const grens = Buffer.from('--' + (m[1] || m[2]));
   let pos = buf.indexOf(grens);
   while (pos >= 0) {
     const start = pos + grens.length;

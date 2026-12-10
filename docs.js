@@ -93,17 +93,73 @@ const SOORTEN = {
 };
 
 function vandaag() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' }); }
+
+// Indeling van de bibliotheek en eigenschappen van de bestaande soorten (de tekst en velden van die soorten blijven ongewijzigd)
+const WAARSCHUWING = 'Conceptsjabloon, laat juridisch/fiscaal controleren';
+Object.assign(SOORTEN.offerte, { groep: 'Offertes en opdrachten' });
+Object.assign(SOORTEN.overeenkomst, { groep: 'Overeenkomsten', waarschuwing: true });
+Object.assign(SOORTEN.rcassa, { groep: 'Overeenkomsten', waarschuwing: true });
+Object.assign(SOORTEN.nda, { groep: 'Overeenkomsten', waarschuwing: true });
+Object.assign(SOORTEN.vrij, { groep: 'Brieven en overig' });
+Object.assign(SOORTEN, require('./docs-sjablonen')({ A, vandaag, AVG, RECHT }));
+const GROEPEN = ['Financieel', 'Offertes en opdrachten', 'Overeenkomsten', 'Voorwaarden', 'Brieven en overig'];
+// volgorde waarin de sjablonen in de bibliotheek staan
+const VOLGORDE = ['factuur', 'creditnota', 'herinnering', 'offerte', 'opdrachtbevestiging', 'overeenkomst', 'samenwerking', 'verwerkers', 'nda', 'voorwaarden', 'brief', 'vrij', 'rcassa'];
+const TEKENEN = (soort) => !SOORTEN[soort] || SOORTEN[soort].tekenen !== false; // alleen facturen, brieven en voorwaarden worden niet getekend
+
+// Bedrijfsgegevens: één plek in het platform (instellingen). Elk document neemt bij het maken een kopie, zodat een definitief document niet meer verandert.
+const BEDRIJF_VELDEN = [
+  { key: 'naam', label: 'Bedrijfsnaam', standaard: 'Intivo', hint: 'Nu Intivo; na de oprichting Intivo B.V.', nodig: true },
+  { key: 'adres', label: 'Straat en huisnummer', nodig: true },
+  { key: 'plaats', label: 'Postcode en plaats', nodig: true },
+  { key: 'kvk', label: 'KvK-nummer', hint: 'Acht cijfers', nodig: true },
+  { key: 'btw', label: 'Btw-nummer', hint: 'Bijvoorbeeld NL000000000B01', nodig: true },
+  { key: 'iban', label: 'IBAN', nodig: true },
+  { key: 'email', label: 'E-mailadres', standaard: 'info@intivo.nl' },
+  { key: 'tel', label: 'Telefoonnummer' },
+  { key: 'web', label: 'Website', standaard: 'intivo.nl' },
+];
+const bedrijfLeeg = () => Object.fromEntries(BEDRIJF_VELDEN.map((x) => [x.key, x.standaard || '']));
+// Wat ontbreekt: standaard de velden die een factuur nodig heeft (nodig), of alleen de genoemde sleutels
+const bedrijfMissend = (b, keys) => BEDRIJF_VELDEN.filter((x) => (keys ? keys.includes(x.key) : x.nodig) && !String((b || {})[x.key] || '').trim()).map((x) => x.label);
+const ibanMooi = (i) => String(i || '').replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
+// IBAN controleren (modulo 97); leeg is toegestaan
+function ibanGeldig(i) {
+  const s = String(i || '').replace(/\s/g, '').toUpperCase();
+  if (!s) return true;
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return false;
+  let rest = 0;
+  for (const ch of s.slice(4) + s.slice(0, 4)) rest = (rest * (/\d/.test(ch) ? 10 : 100) + (/\d/.test(ch) ? Number(ch) : ch.charCodeAt(0) - 55)) % 97;
+  return rest === 1;
+}
+
+// Facturen: bedragen per regel exclusief btw, btw per tarief over het totaal van dat tarief (op de cent)
+const FACT_BTW = [{ code: '21', label: '21%', pct: 21 }, { code: '9', label: '9%', pct: 9 }, { code: '0', label: '0%', pct: 0 }, { code: 'vrij', label: 'Vrijgesteld', pct: 0 }, { code: 'verlegd', label: 'Btw verlegd', pct: 0 }];
+const rondBtw = (excl, pct) => { const s = excl < 0 ? -1 : 1, a = Math.abs(excl); return s * Math.floor((2 * a * pct + 100) / 200); };
+function factuurTotalen(data) {
+  const per = {}, regels = (data.regels || []).map((r) => {
+    const n = getal(r.aantal), p = Math.round(getal(r.prijs) * 100), e = Math.round(n * p), code = FACT_BTW.some((x) => x.code === r.btw) ? r.btw : '21';
+    (per[code] ||= { excl: 0, btw: 0 }).excl += e;
+    return { ...r, btw: code, excl: e, prijsCent: p };
+  });
+  let excl = 0, btw = 0;
+  for (const [c, x] of Object.entries(per)) { x.btw = rondBtw(x.excl, FACT_BTW.find((t) => t.code === c).pct); excl += x.excl; btw += x.btw; }
+  return { regels, per, excl, btw, incl: excl + btw };
+}
+const plusDagen = (iso, n) => { if (!geldig(iso)) return ''; const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (parseInt(n, 10) || 0)); return d.toISOString().slice(0, 10); };
 const geldig = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s));
 
 // Nieuw document met de standaardopzet in de gekozen taal
-function maak(soort, taal, klant, nr) {
+function maak(soort, taal, klant, nr, bedrijf) {
   const S = SOORTEN[soort], tl = taal === 'en' ? 'en' : 'nl', tp = S.tpl(tl);
-  return { taal: tl, titel: tp.titel, klant: klant || '', email: '', velden: S.standaard(nr), artikelen: tp.artikelen.map((a) => ({ t: a.t[tl], x: a.x[tl], type: a.type })), regels: tp.regels };
+  return { taal: tl, titel: tp.titel, klant: klant || '', email: '', velden: S.standaard(nr), artikelen: tp.artikelen.map((a) => ({ t: a.t[tl], x: a.x[tl], type: a.type })), regels: tp.regels, bedrijf: bedrijf || bedrijfLeeg() };
 }
 
 const TEKST = {
-  nl: { aan: 'Aan', van: 'Van', datum: 'Datum', nummer: 'Nummer', geldigTot: 'Geldig tot', omschr: 'Omschrijving', aantal: 'Aantal', eenheid: 'Eenheid', prijs: 'Prijs', totaal: 'Totaal', eenmalig: 'Eenmalig', maandelijks: 'Per maand', variabel: 'Op basis van verbruik', excl: 'Totaal excl. btw', btw: 'Btw', incl: 'Totaal incl. btw', ta: 't.a.v.', akkoord: 'Voor akkoord', concept: 'Concept', ter: 'Ter ondertekening', ondertekend: 'Ondertekend', op: 'op', loc: 'nl-NL', dl: 'nl-NL' },
-  en: { aan: 'To', van: 'From', datum: 'Date', nummer: 'Number', geldigTot: 'Valid until', omschr: 'Description', aantal: 'Qty', eenheid: 'Unit', prijs: 'Price', totaal: 'Total', eenmalig: 'One-time', maandelijks: 'Per month', variabel: 'Based on usage', excl: 'Total excl. VAT', btw: 'VAT', incl: 'Total incl. VAT', ta: 'attn.', akkoord: 'Agreed', concept: 'Draft', ter: 'For signature', ondertekend: 'Signed', op: 'on', loc: 'en-GB', dl: 'en-GB' },
+  nl: { aan: 'Aan', van: 'Van', datum: 'Datum', nummer: 'Nummer', geldigTot: 'Geldig tot', omschr: 'Omschrijving', aantal: 'Aantal', eenheid: 'Eenheid', prijs: 'Prijs', totaal: 'Totaal', eenmalig: 'Eenmalig', maandelijks: 'Per maand', variabel: 'Op basis van verbruik', excl: 'Totaal excl. btw', btw: 'Btw', incl: 'Totaal incl. btw', ta: 't.a.v.', akkoord: 'Voor akkoord', concept: 'Concept', definitief: 'Definitief', ter: 'Ter ondertekening', ondertekend: 'Ondertekend', op: 'op', loc: 'nl-NL', dl: 'nl-NL',
+    factuurnr: 'Factuurnummer', factuurdatum: 'Factuurdatum', vervaldatum: 'Vervaldatum', ref: 'Uw referentie', onzeRef: 'Onze referentie', betreft: 'Betreft factuur', kvk: 'KvK', btwnr: 'Btw-nr.', btwKlant: 'Btw-nr. klant', iban: 'IBAN', prijsExcl: 'Prijs excl. btw', totExcl: 'Totaal excl. btw', btwOver: 'Btw {p} over', totIncl: 'Totaal incl. btw', creditIncl: 'Totaal te crediteren incl. btw', creditnr: 'Creditnummer', verlegd: 'Btw verlegd naar de afnemer.', vrij: 'Vrijgesteld van btw.', tarief: { 21: '21%', 9: '9%', 0: '0%', vrij: 'Vrijgesteld', verlegd: 'Verlegd' } },
+  en: { aan: 'To', van: 'From', datum: 'Date', nummer: 'Number', geldigTot: 'Valid until', omschr: 'Description', aantal: 'Qty', eenheid: 'Unit', prijs: 'Price', totaal: 'Total', eenmalig: 'One-time', maandelijks: 'Per month', variabel: 'Based on usage', excl: 'Total excl. VAT', btw: 'VAT', incl: 'Total incl. VAT', ta: 'attn.', akkoord: 'Agreed', concept: 'Draft', definitief: 'Final', ter: 'For signature', ondertekend: 'Signed', op: 'on', loc: 'en-GB', dl: 'en-GB',
+    factuurnr: 'Invoice number', factuurdatum: 'Invoice date', vervaldatum: 'Due date', ref: 'Your reference', onzeRef: 'Our reference', betreft: 'Regarding invoice', kvk: 'CoC', btwnr: 'VAT no.', btwKlant: 'Client VAT no.', iban: 'IBAN', prijsExcl: 'Price excl. VAT', totExcl: 'Total excl. VAT', btwOver: 'VAT {p} on', totIncl: 'Total incl. VAT', creditIncl: 'Total to be credited incl. VAT', creditnr: 'Credit note number', verlegd: 'VAT reverse charged to the customer.', vrij: 'Exempt from VAT.', tarief: { 21: '21%', 9: '9%', 0: '0%', vrij: 'Exempt', verlegd: 'Reverse charge' } },
 };
 const datumTekst = (iso, taal) => (geldig(iso) ? new Date(iso + 'T12:00:00Z').toLocaleDateString(TEKST[taal].dl, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
 const getal = (s) => { const x = String(s ?? '').replace(/\s|€/g, ''); if (!x) return 0; const n = Number(/,/.test(x) ? x.replace(/\./g, '').replace(',', '.') : x); return Number.isFinite(n) ? n : 0; };
@@ -117,43 +173,90 @@ function totalen(data) {
 
 function geldigTot(v) { if (!geldig(v.datum)) return ''; const d = new Date(v.datum + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (parseInt(v.geldig_dagen, 10) || 30)); return d.toISOString().slice(0, 10); }
 
-// tekst met **vet**, bullets (- ) en {{velden}} omzetten naar html
-function blok(tekst, ctx) {
+// tekst met **vet**, bullets (- ) en {{velden}} omzetten naar html. Met spatie (brieven) geeft een lege regel witruimte.
+function blok(tekst, ctx, spatie) {
   const vul = (s) => esc(s).replace(/\{\{(\w+)\}\}/g, (m, k) => { const w = ctx(k); return `<span class="veld">${esc(w || '…')}</span>`; }).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-  let uit = '', lijst = false;
+  let uit = '', lijst = false, leegRij = false;
   for (const regel of String(tekst || '').split('\n')) {
     const t = regel.trim();
-    if (t.startsWith('- ')) { if (!lijst) { uit += '<ul>'; lijst = true; } uit += `<li>${vul(t.slice(2))}</li>`; continue; }
+    if (t.startsWith('- ')) { if (!lijst) { uit += '<ul>'; lijst = true; } uit += `<li>${vul(t.slice(2))}</li>`; leegRij = false; continue; }
     if (lijst) { uit += '</ul>'; lijst = false; }
-    if (t) uit += `<p>${vul(t)}</p>`;
+    if (t) { uit += `<p>${vul(t)}</p>`; leegRij = false; }
+    else if (spatie && uit && !leegRij) { uit += '<p class="gap"></p>'; leegRij = true; }
   }
   return uit + (lijst ? '</ul>' : '');
 }
 
+// Briefhoofd met logo en bedrijfsgegevens (alleen wat is ingevuld)
+function kopHtml(b, T) {
+  const r = [b.naam && `<b>${esc(b.naam)}</b>`, b.adres && esc(b.adres), b.plaats && esc(b.plaats), b.email && esc(b.email), b.tel && esc(b.tel), b.web && esc(b.web)].filter(Boolean);
+  void T;
+  return `<div class="kopp"><img class="logo" src="/public/woordmerk-donker.png" alt="${esc(b.naam || 'Intivo')}"><div class="kopp-r">${r.join('<br>')}</div></div>`;
+}
+function voetHtml(b, T) {
+  const r = [b.kvk && `${T.kvk} ${esc(b.kvk)}`, b.btw && `${T.btwnr} ${esc(b.btw)}`, b.iban && `${T.iban} ${esc(ibanMooi(b.iban))}`].filter(Boolean);
+  return r.length ? `<div class="voetkaart">${r.join(' · ')}</div>` : '';
+}
+
+function factuurTabel(data, S, d, T, taal) {
+  const ft = factuurTotalen(data), credit = d.soort === 'creditnota';
+  const rij = ft.regels.map((r) => `<tr><td>${esc(r.o)}</td><td class="r">${esc(r.aantal)}${r.eenheid ? ' ' + esc(r.eenheid) : ''}</td><td class="r">${geld(r.prijsCent / 100, taal)}</td><td>${T.tarief[r.btw]}</td><td class="r">${geld(r.excl / 100, taal)}</td></tr>`).join('');
+  let h = `<table class="prijs"><thead><tr><th>${T.omschr}</th><th class="r">${T.aantal}</th><th class="r">${T.prijsExcl}</th><th>${T.btw}</th><th class="r">${T.totExcl}</th></tr></thead><tbody>${rij}</tbody></table>`;
+  const tot = [`<tr><th colspan="4" class="r">${T.totExcl}</th><td class="r">${geld(ft.excl / 100, taal)}</td></tr>`];
+  for (const x of FACT_BTW) if (ft.per[x.code] && (x.pct || x.code === '0')) tot.push(`<tr><th colspan="4" class="r">${T.btwOver.replace('{p}', x.label)} ${geld(ft.per[x.code].excl / 100, taal)}</th><td class="r">${geld(ft.per[x.code].btw / 100, taal)}</td></tr>`);
+  tot.push(`<tr><th colspan="4" class="r">${credit ? T.creditIncl : T.totIncl}</th><td class="r"><b>${geld(ft.incl / 100, taal)}</b></td></tr>`);
+  h += `<table class="prijs totalen"><tbody>${tot.join('')}</tbody></table>`;
+  if (ft.per.verlegd) h += `<p class="noot">${T.verlegd}${(data.velden || {}).klant_btw ? ' ' + T.btwKlant + ': ' + esc(data.velden.klant_btw) + '.' : ''}</p>`;
+  if (ft.per.vrij) h += `<p class="noot">${T.vrij}</p>`;
+  return h;
+}
+
 // Het document als pagina. hand: { menno, cj, klant } met { png, tijd, naam }.
 function rendeer(d, data, hand = {}) {
-  const taal = data.taal === 'en' ? 'en' : 'nl', T = TEKST[taal], S = SOORTEN[d.soort], v = data.velden || {};
-  const ctx = (k) => (k === 'klant' ? data.klant : k === 'geldig_tot' ? datumTekst(geldigTot(v), taal) : k === 'datum' || k === 'start' ? datumTekst(v[k], taal) : v[k]);
-  const intivo = hand.menno || hand.cj, klant = hand.klant, tot = totalen(data);
-  const status = intivo && klant ? T.ondertekend : d.status === 'verstuurd' ? T.ter : T.concept;
-  let h = `<h1>${esc(data.titel)}</h1><p class="sub">${esc(status)}${v.nummer ? ' · ' + T.nummer + ' ' + esc(v.nummer) : ''} · ${esc(datumTekst(v.datum, taal))}${d.soort === 'offerte' ? ' · ' + T.geldigTot + ' ' + esc(datumTekst(geldigTot(v), taal)) : ''}</p>`;
-  if (d.soort === 'offerte') h += `<table class="aan"><tbody><tr><th>${T.aan}</th><td><b>${esc(data.klant || '…')}</b>${v.contact ? '<br>' + T.ta + ' ' + esc(v.contact) : ''}</td><th>${T.van}</th><td><b>Intivo</b><br>info@intivo.nl</td></tr></tbody></table>`;
+  const taal = data.taal === 'en' ? 'en' : 'nl', T = TEKST[taal], S = SOORTEN[d.soort], v = data.velden || {}, b = data.bedrijf || {};
+  const datumKeys = S.velden.filter((x) => x.type === 'date').map((x) => x.key);
+  const bedrijfAlias = { bedrijfsnaam: b.naam, bedrijf_adres: [b.adres, b.plaats].filter(Boolean).join(', '), kvk: b.kvk, btwnr: b.btw, iban: ibanMooi(b.iban), bedrijf_email: b.email, bedrijf_tel: b.tel };
+  const ft = S.factuur ? factuurTotalen(data) : null;
+  const ctx = (k) => (k === 'klant' ? data.klant : k === 'geldig_tot' ? datumTekst(geldigTot(v), taal) : k === 'vervaldatum' && S.factuur ? datumTekst(plusDagen(v.datum, v.betaal_dagen), taal) : k === 'aanhef' ? v.contact || data.klant : k === 'totaal' && ft ? geld(ft.incl / 100, taal) : k in bedrijfAlias ? bedrijfAlias[k] : datumKeys.includes(k) ? datumTekst(v[k], taal) : v[k]);
+  const intivo = hand.menno || hand.cj, klant = hand.klant, tot = totalen(data), tekenen = S.tekenen !== false;
+  const status = intivo && klant ? T.ondertekend : d.status === 'verstuurd' ? T.ter : d.status === 'definitief' ? T.definitief : T.concept;
+  let h = '';
+  const adres = () => `<div class="adresblok"><b>${esc(data.klant || '…')}</b>${v.contact ? '<br>' + T.ta + ' ' + esc(v.contact) : ''}${v.klant_adres ? '<br>' + esc(v.klant_adres) : ''}${v.klant_plaats ? '<br>' + esc(v.klant_plaats) : ''}${v.klant_btw && S.factuur ? '<br>' + T.btwKlant + ' ' + esc(v.klant_btw) : ''}</div>`;
+  const meta = (rijen) => `<table class="meta"><tbody>${rijen.filter(Boolean).map(([k, w]) => `<tr><th>${k}</th><td>${w}</td></tr>`).join('')}</tbody></table>`;
+  if (S.layout === 'factuur') {
+    const credit = d.soort === 'creditnota';
+    h += `${kopHtml(b, T)}<h1>${esc(data.titel)}</h1>${d.status === 'concept' ? `<p class="sub">${T.concept}</p>` : ''}<div class="tweekol">${adres()}${meta([[credit ? T.creditnr : T.factuurnr, esc(v.nummer || '…')], [credit ? T.datum : T.factuurdatum, esc(datumTekst(v.datum, taal))], credit ? [T.betreft, esc(v.factuur_nr || '…')] : [T.vervaldatum, esc(datumTekst(plusDagen(v.datum, v.betaal_dagen), taal))], v.referentie && [T.ref, esc(v.referentie)]])}</div>`;
+  } else if (S.layout === 'brief') {
+    h += `${kopHtml(b, T)}${adres()}<p class="datumregel">${esc([v.plaats, datumTekst(v.datum, taal)].filter(Boolean).join(', '))}</p>${v.uw_ref || v.onze_ref ? `<p class="refs">${[v.uw_ref && T.ref + ': ' + esc(v.uw_ref), v.onze_ref && T.onzeRef + ': ' + esc(v.onze_ref)].filter(Boolean).join(' · ')}</p>` : ''}<p class="onderwerp"><b>${esc(v.onderwerp || data.titel)}</b></p>`;
+  } else {
+    if (S.kop) h += kopHtml(b, T);
+    h += `<h1>${esc(data.titel)}</h1><p class="sub">${esc(status)}${v.nummer ? ' · ' + T.nummer + ' ' + esc(v.nummer) : ''} · ${esc(datumTekst(v.datum, taal))}${d.soort === 'offerte' ? ' · ' + T.geldigTot + ' ' + esc(datumTekst(geldigTot(v), taal)) : ''}</p>`;
+    if (d.soort === 'offerte') h += `<table class="aan"><tbody><tr><th>${T.aan}</th><td><b>${esc(data.klant || '…')}</b>${v.contact ? '<br>' + T.ta + ' ' + esc(v.contact) : ''}</td><th>${T.van}</th><td><b>Intivo</b><br>info@intivo.nl</td></tr></tbody></table>`;
+    else if (S.aanTabel) h += `<table class="aan"><tbody><tr><th>${T.aan}</th><td><b>${esc(data.klant || '…')}</b>${v.contact ? '<br>' + T.ta + ' ' + esc(v.contact) : ''}</td><th>${T.van}</th><td><b>${esc(b.naam || 'Intivo')}</b>${b.email ? '<br>' + esc(b.email) : ''}</td></tr></tbody></table>`;
+  }
   let nr = 0;
   (data.artikelen || []).forEach((a) => {
-    h += `<h3>${a.type === 'los' ? '' : ++nr + '. '}${esc(a.t)}</h3>${blok(a.x, ctx)}`;
+    if (S.kop) {
+      if (!String(a.x || '').trim() && a.type !== 'prijs') return;
+      if (a.t && a.type !== 'los') h += `<h3>${S.nummeren === false ? '' : ++nr + '. '}${esc(a.t)}</h3>`;
+    } else h += `<h3>${a.type === 'los' ? '' : ++nr + '. '}${esc(a.t)}</h3>`;
+    h += blok(a.x, ctx, S.layout === 'brief');
     if (a.type === 'prijs') {
-      const rij = (data.regels || []).map((r) => { const som = getal(r.aantal) * getal(r.prijs), vari = r.soort === 'variabel'; return `<tr><td>${esc(r.o)}<br><small>${T[r.soort] || ''}</small></td><td class="r">${esc(r.aantal)}</td><td>${esc(r.eenheid)}</td><td class="r">${vari && !getal(r.prijs) ? '–' : geld(getal(r.prijs), taal)}</td><td class="r">${vari ? '–' : geld(som, taal)}</td></tr>`; }).join('');
-      h += `<table class="prijs"><thead><tr><th>${T.omschr}</th><th class="r">${T.aantal}</th><th>${T.eenheid}</th><th class="r">${T.prijs}</th><th class="r">${T.totaal}</th></tr></thead><tbody>${rij}</tbody></table>`;
-      const blokTot = (titel, ex, bt, inc) => `<tr><th colspan="2">${titel}</th><th class="r">${T.excl}</th><th class="r">${T.btw} ${tot.pct}%</th><th class="r">${T.incl}</th></tr><tr><td colspan="2"></td><td class="r">${geld(ex, taal)}</td><td class="r">${geld(bt, taal)}</td><td class="r"><b>${geld(inc, taal)}</b></td></tr>`;
-      h += `<table class="prijs totalen"><tbody>${blokTot(T.eenmalig, tot.een, tot.eenBtw, tot.eenIncl)}${blokTot(T.maandelijks, tot.mnd, tot.mndBtw, tot.mndIncl)}</tbody></table>`;
+      if (S.factuur) h += factuurTabel(data, S, d, T, taal);
+      else {
+        const rij = (data.regels || []).map((r) => { const som = getal(r.aantal) * getal(r.prijs), vari = r.soort === 'variabel'; return `<tr><td>${esc(r.o)}<br><small>${T[r.soort] || ''}</small></td><td class="r">${esc(r.aantal)}</td><td>${esc(r.eenheid)}</td><td class="r">${vari && !getal(r.prijs) ? '–' : geld(getal(r.prijs), taal)}</td><td class="r">${vari ? '–' : geld(som, taal)}</td></tr>`; }).join('');
+        h += `<table class="prijs"><thead><tr><th>${T.omschr}</th><th class="r">${T.aantal}</th><th>${T.eenheid}</th><th class="r">${T.prijs}</th><th class="r">${T.totaal}</th></tr></thead><tbody>${rij}</tbody></table>`;
+        const blokTot = (titel, ex, bt, inc) => `<tr><th colspan="2">${titel}</th><th class="r">${T.excl}</th><th class="r">${T.btw} ${tot.pct}%</th><th class="r">${T.incl}</th></tr><tr><td colspan="2"></td><td class="r">${geld(ex, taal)}</td><td class="r">${geld(bt, taal)}</td><td class="r"><b>${geld(inc, taal)}</b></td></tr>`;
+        h += `<table class="prijs totalen"><tbody>${blokTot(T.eenmalig, tot.een, tot.eenBtw, tot.eenIncl)}${blokTot(T.maandelijks, tot.mnd, tot.mndBtw, tot.mndIncl)}</tbody></table>`;
+      }
     }
   });
   const regelHand = (x, naam) => `<div><small>${naam}</small>${x ? `<img class="hand" src="${esc(x.png)}" alt=""><small>${esc(x.naam)}${x.tijd ? ' · ' + esc(new Date(x.tijd).toLocaleDateString(TEKST[taal].dl, { timeZone: 'Europe/Amsterdam' })) : ''}</small>` : '<div style="height:52px"></div><small>&nbsp;</small>'}</div>`;
-  h += `<h3>${T.akkoord}</h3><div class="sigdoc">${regelHand(intivo, 'Intivo')}${regelHand(klant, data.klant || '…')}</div>`;
+  if (tekenen) h += `<h3>${T.akkoord}</h3><div class="sigdoc">${regelHand(intivo, S.kop && b.naam ? b.naam : 'Intivo')}${regelHand(klant, data.klant || '…')}</div>`;
+  if (S.kop) h += voetHtml(b, T);
   // controlecijfer: de inhoud zonder handtekeningen
-  const inhoud = JSON.stringify({ taal, titel: data.titel, klant: data.klant, velden: v, artikelen: (data.artikelen || []).map((a) => [a.t, a.x, a.type]), regels: (data.regels || []).map((r) => [r.o, r.aantal, r.eenheid, r.prijs, r.soort]) });
-  void S;
-  return { html: h, hash: crypto.createHash('sha256').update(inhoud).digest('hex'), totalen: tot };
+  const inhoud = JSON.stringify({ taal, titel: data.titel, klant: data.klant, velden: v, artikelen: (data.artikelen || []).map((a) => [a.t, a.x, a.type]), regels: (data.regels || []).map((r) => (S.factuur ? [r.o, r.aantal, r.eenheid, r.prijs, r.soort, r.btw] : [r.o, r.aantal, r.eenheid, r.prijs, r.soort])), bedrijf: S.kop ? b : undefined });
+  return { html: h, hash: crypto.createHash('sha256').update(inhoud).digest('hex'), totalen: tot, factuur: ft };
 }
 
 // Wat nog ingevuld moet worden voordat er ondertekend of verstuurd kan worden
@@ -169,4 +272,4 @@ function leeg(d, data) {
   return uit;
 }
 
-module.exports = { SOORTEN, maak, rendeer, leeg, totalen, getal, geldigTot, datumTekst, vandaag, esc };
+module.exports = { SOORTEN, GROEPEN, VOLGORDE, WAARSCHUWING, TEKENEN, BEDRIJF_VELDEN, bedrijfLeeg, bedrijfMissend, ibanGeldig, ibanMooi, FACT_BTW, factuurTotalen, plusDagen, maak, rendeer, leeg, totalen, getal, geldigTot, datumTekst, vandaag, esc };

@@ -13,6 +13,8 @@ const DOCS = require('./docs');
 const boekViews = require('./boek-views');
 const mail = require('./mail');
 const agenda = require('./agenda');
+const TL = require('./tijdlijn');
+const tlViews = require('./tijdlijn-views');
 
 // Wachtwoord wijzigen: node server.js zet-wachtwoord <naam> <nieuw wachtwoord>
 if (process.argv[2] === 'zet-wachtwoord') {
@@ -55,6 +57,36 @@ const DEMOS = {
 };
 // Meldt het scherm waar je in de demo op staat aan het platform, zodat feedback daar automatisch aan gekoppeld wordt
 const onderdeelScript = (d) => `<script>(function(){var T=${JSON.stringify(d.tabs)},R=${JSON.stringify(d.rollen)},laatste='';function lees(){var b=document.querySelector('#tabs button.on,#zij button.on');var m=b&&(b.getAttribute('onclick')||'').match(/\\('([a-z]+)'\\)/);var naam=m&&T[m[1]]?T[m[1]]:(b?b.textContent.trim():'');var r=document.querySelector('select.rol');if(r&&R[r.value])naam=R[r.value]+' · '+naam;if(naam&&naam!==laatste){laatste=naam;try{parent.postMessage({intivoOnderdeel:naam},location.origin)}catch(e){}}}new MutationObserver(lees).observe(document.body,{childList:true,subtree:true});lees()})()</script>`;
+// Tijdlijn: demo's en salesdecks die aan een project gekoppeld kunnen worden (demo_feedback.demo = deze sleutel)
+const demoNamen = () => ({ ...Object.fromEntries(Object.entries(DEMOS).map(([k, d]) => [k, d.naam])), ...Object.fromEntries(SALESDECKS.map((d) => ['deck-' + d.sleutel, 'salesdeck ' + d.naam])) });
+const alleDemos = () => { const k = TL.koppelingen(); return Object.entries(demoNamen()).map(([sleutel, naam]) => ({ sleutel, naam, projectId: k[sleutel] ? k[sleutel].project_id : null, projectNaam: k[sleutel] ? k[sleutel].naam : '' })); };
+const kiesDemo = (d) => (Object.keys(demoNamen()).includes(d) ? d : '');
+// Standaardkoppeling (alleen als de demo nog bij geen enkel project hoort). Nieuwe demo's koppel je op de projectpagina onder "Gekoppelde demo's".
+const STANDAARD_KOPPELING = [['skillmatrix', 'Skill matrix Intersnack'], ['workforce', 'Flexstand']];
+
+// Tijdlijn-opdrachten voor de opdrachtregel (zie README):
+//   node server.js demo-versie <demo> "<omschrijving van de wijziging>" [--toch]
+//   node server.js tijdlijn-toevoegen <bestand.json of json-tekst>
+//   node server.js tijdlijn-seed          (geschiedenis tot nu toe, veilig om vaker te draaien)
+//   node server.js ideeen-seed            (nieuwe ideeën, veilig om vaker te draaien)
+if (process.argv[2] === 'demo-versie') {
+  try {
+    if (!process.argv[3] || !process.argv[4]) throw new Error('Gebruik: node server.js demo-versie <demo> "<omschrijving van de wijziging>"');
+    const r = TL.logDemoVersie(DEMOS, DEMODIR, process.argv[3], process.argv[4], process.argv.includes('--toch'));
+    console.log(r.aangevuld ? `Omschrijving toegevoegd aan demoversie ${r.versie}.` : `Demoversie ${r.versie} gelogd.`);
+  } catch (e) { console.error(e.message); process.exit(1); }
+  process.exit(0);
+}
+if (process.argv[2] === 'tijdlijn-toevoegen') {
+  try {
+    const bron = process.argv[3] || '';
+    const r = TL.voegToeUitJson(JSON.parse(fs.existsSync(bron) ? fs.readFileSync(bron, 'utf8') : bron));
+    console.log(`Tijdlijn: ${r.nieuw} toegevoegd, ${r.bestond} bestonden al${r.overgeslagen.length ? ', project niet gevonden: ' + r.overgeslagen.join(', ') : ''}.`);
+  } catch (e) { console.error('Mislukt: ' + e.message); process.exit(1); }
+  process.exit(0);
+}
+if (process.argv[2] === 'tijdlijn-seed') { require('./seed-tijdlijn').draai({ DEMOS, DEMODIR, STANDAARD_KOPPELING }); process.exit(0); }
+if (process.argv[2] === 'ideeen-seed') { require('./seed-ideeen').draai(); process.exit(0); }
 const DEMO_PAD = /^\/intern\/(skillmatrix|workforce)/;
 const TYPES = { '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const BEDRIJVEN = ['Intivo', 'Wijntje'];
@@ -235,7 +267,7 @@ function aandacht(user) {
 const DOC_NAMEN = { menno: 'Menno van de Linde', cj: 'C.J. Kam' };
 const docHand = (id) => { const h = {}; for (const r of q('SELECT * FROM doc_handtekeningen WHERE doc_id = ?', id)) h[r.partij] = { png: r.png, tijd: r.tijd, naam: r.naam, ip: r.ip, hash: r.hash }; return h; };
 const pngOk = (png) => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png) && png.length <= 150000 && Buffer.from(png.slice(22), 'base64').subarray(0, 4).toString('latin1') === '\x89PNG';
-const docStatusLabel = (d, h) => (d.status === 'ondertekend' ? { k: 'groen', t: 'ondertekend' } : d.status === 'verstuurd' ? { k: 'oranje', t: 'verstuurd, wacht op klant' } : (h.menno || h.cj) ? { k: 'oranje', t: 'door Intivo getekend' } : { k: 'grijs', t: 'concept' });
+const docStatusLabel = (d, h) => (d.status === 'ondertekend' ? { k: 'groen', t: 'ondertekend' } : d.status === 'definitief' ? { k: 'groen', t: 'definitief' } : d.status === 'verstuurd' ? { k: 'oranje', t: 'verstuurd, wacht op klant' } : (h.menno || h.cj) ? { k: 'oranje', t: 'door Intivo getekend' } : { k: 'grijs', t: 'concept' });
 // Ondertekenen door de klant via de geheime link (zonder inloggen)
 async function ondertekenPubliek(req, res, token) {
   const d = q1("SELECT * FROM documenten WHERE token = ? AND token != ''", token);
@@ -405,16 +437,192 @@ async function intern(req, res, url, user) {
     }
   }
 
+  // Salesdecks (pdf's en gespreksnotities voor gesprekken met klanten)
+  if (pad === '/intern/salesdecks' && methode === 'GET') {
+    const lijst = SALESDECKS.map((d) => ({ ...d, pdf: fs.existsSync(path.join(SALESDIR, d.sleutel + '.pdf')), notities: fs.existsSync(path.join(SALESDIR, d.sleutel + '.md')) ? fs.readFileSync(path.join(SALESDIR, d.sleutel + '.md'), 'utf8') : '' }));
+    return pagina('Salesdecks', v.salesdecks(ctx, lijst));
+  }
+  if ((m = pad.match(/^\/intern\/salesdecks\/([a-z-]+)\/(bekijk|download)$/)) && methode === 'GET') {
+    const d = SALESDECKS.find((x) => x.sleutel === m[1]), f = d ? path.join(SALESDIR, d.sleutel + '.pdf') : '';
+    if (!d || !fs.existsSync(f)) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit salesdeck staat nog niet op de server.</p><p><a href="/intern/salesdecks">Terug naar de salesdecks</a></p>'));
+    const data = fs.readFileSync(f);
+    res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `${m[2] === 'download' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent('Salesdeck Intivo - ' + d.naam.toLowerCase() + '.pdf')}`, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', 'Content-Length': data.length });
+    return res.end(data);
+  }
+
+  // Boekhouding: inkomsten en kosten met btw per regel (21, 9, 0, vrijgesteld, verlegd), categorieën, meerdere bonnen per boeking, export voor de boekhouder
+  const boekSql = 'SELECT b.*, p.naam AS project, u.naam AS wie FROM boekingen b LEFT JOIN projects p ON p.id = b.project_id LEFT JOIN users u ON u.id = b.user_id';
+  const bFilter = filter[0].replace('bedrijf', 'b.bedrijf');
+  const boekProjecten = () => q("SELECT id, naam FROM projects ORDER BY naam");
+  const BOEKSOORT = (x) => (x === 'inkomst' ? 'inkomst' : 'kosten');
+  const BON_MAX = 15e6, BON_TOTAAL = 40e6, BON_AANTAL = 8; // per bestand, per keer opslaan, per boeking
+  // regels en bonnen bij een lijst boekingen
+  const boekLaad = (rijen) => {
+    if (!rijen.length) return rijen;
+    const ids = rijen.map((r) => Number(r.id)).join(','), rg = new Map(), bn = new Map();
+    for (const x of q(`SELECT * FROM boeking_regels WHERE boeking_id IN (${ids}) ORDER BY boeking_id, volgorde, id`)) (rg.get(x.boeking_id) || rg.set(x.boeking_id, []).get(x.boeking_id)).push(x);
+    for (const x of q(`SELECT * FROM boeking_bonnen WHERE boeking_id IN (${ids}) ORDER BY id`)) (bn.get(x.boeking_id) || bn.set(x.boeking_id, []).get(x.boeking_id)).push(x);
+    for (const r of rijen) { r.regels = rg.get(r.id) || []; r.bonnen = bn.get(r.id) || []; }
+    return rijen;
+  };
+  const boekEen = (id) => { const r = q1(`${boekSql} WHERE b.id = ?`, id); return r ? boekLaad([r])[0] : null; };
+  const ruweRegels = (f) => { const l = []; for (let i = 0; i < 12; i++) if (f['r' + i + '_b'] || f['r' + i + '_o']) l.push({ b: String(f['r' + i + '_b'] ?? ''), t: String(f['r' + i + '_t'] ?? '21'), c: String(f['r' + i + '_c'] ?? ''), o: String(f['r' + i + '_o'] ?? '') }); return l; };
+  // Regels uit het formulier lezen en op de cent uitrekenen
+  const leesRegels = (f, soort) => {
+    const modus = f.modus === 'excl' ? 'excl' : 'incl', regels = [];
+    for (let i = 0; i < 12; i++) {
+      const ruw = String(f['r' + i + '_b'] ?? '').trim();
+      if (!ruw) continue;
+      const bedrag = BH.leesBedrag(ruw, { neg: true });
+      if (bedrag === null) return { fout: `Regel ${regels.length + 1}: "${ruw.slice(0, 30)}" is geen geldig bedrag. Gebruik bijvoorbeeld 121,00.` };
+      const tarief = BH.geldigTarief(f['r' + i + '_t']) ? String(f['r' + i + '_t']) : '21';
+      let categorie = schoon(f['r' + i + '_c'], 60);
+      if (!BH.catBestaat(categorie, soort)) categorie = soort === 'inkomst' ? BH.nieuweCategorie('', 'inkomst', tarief) : BH.OVERIG;
+      const x = BH.regelCenten(bedrag, tarief, modus);
+      regels.push({ tarief, excl: x.excl, btw: x.btw, categorie, omschrijving: schoon(f['r' + i + '_o'], 120) });
+    }
+    if (!regels.length) return { fout: 'Vul minstens één bedrag in, bijvoorbeeld 121,00.' };
+    return { regels, modus };
+  };
+  // Alles uit het formulier controleren. Bestanden worden hier alleen gecontroleerd, niet opgeslagen.
+  function leesBoeking(f, bestanden, bestaand) {
+    const datum = schoon(f.datum, 10), soort = BOEKSOORT(f.soort);
+    if (!agenda.geldigeDatum(datum)) return { fout: 'Kies een geldige datum.' };
+    const rr = leesRegels(f, soort);
+    if (rr.fout) return rr;
+    const pr = Number(f.project_id) ? q1('SELECT id FROM projects WHERE id = ?', Number(f.project_id)) : null;
+    const nieuweBons = [];
+    for (const bon of bestanden.filter((x) => x.data.length)) {
+      if (bon.data.length > BON_MAX) return { fout: `"${bon.naam.slice(0, 60)}" is groter dan 15 MB. Maak een kleinere foto of kies een kleinere pdf.` };
+      const ext = BH.bonSoort(bon.data);
+      if (ext === 'heic') return { fout: `"${bon.naam.slice(0, 60)}" is een HEIC-foto. Kies de foto opnieuw via "Foto maken" of "Foto of pdf kiezen" (de telefoon zet hem dan om naar jpg), of stel de camera in op "Meest compatibel".` };
+      if (!ext) return { fout: `"${bon.naam.slice(0, 60)}" is geen foto of pdf die we kunnen bewaren. Gebruik een pdf, jpg, png of webp.` };
+      nieuweBons.push({ data: bon.data, ext, naam: path.basename(bon.naam).slice(0, 120).replace(/[\r\n"]/g, '') || 'bon.' + ext });
+    }
+    const w = { datum, soort, bedrijf: kies(f.bedrijf, BEDRIJVEN, bestaand ? bestaand.bedrijf : 'Intivo'), relatie: schoon(f.relatie, 120), omschrijving: schoon(f.omschrijving, 300), factuurnr: schoon(f.factuurnr, 60), betaald: f.betaald === '1' ? 1 : 0, project_id: pr ? pr.id : null };
+    return { w, regels: rr.regels, modus: rr.modus, nieuweBons };
+  }
+  // Boeking met regels opslaan, en bonnen toevoegen of weghalen. Alles in één transactie; bestanden worden pas na het slagen weggehaald.
+  function bewaarBoeking(r, bestaand, wegIds, extra = {}) {
+    const incl = r.regels.reduce((t, x) => t + x.excl + x.btw, 0), cats = [...new Set(r.regels.map((x) => x.categorie))], w = r.w, nu = Date.now();
+    const kopCat = cats.length > 1 ? 'Meerdere categorieën' : cats[0], pct = BH.pctVan(r.regels[0].tarief);
+    const geschreven = [], weg = [];
+    fs.mkdirSync(BONNEN, { recursive: true });
+    try {
+      for (const bon of r.nieuweBons) { const naam = crypto.randomBytes(12).toString('hex') + '.' + bon.ext; fs.writeFileSync(path.join(BONNEN, naam), bon.data, { mode: 0o600 }); geschreven.push({ pad: naam, naam: bon.naam }); }
+      db.exec('BEGIN');
+      let id;
+      if (bestaand) {
+        id = bestaand.id;
+        run('UPDATE boekingen SET datum=?, soort=?, bedrijf=?, relatie=?, omschrijving=?, categorie=?, factuurnr=?, bedrag_incl=?, btw_pct=?, btw_cent=NULL, betaald=?, project_id=?, gewijzigd=? WHERE id=?', w.datum, w.soort, w.bedrijf, w.relatie, w.omschrijving, kopCat, w.factuurnr, incl, pct, w.betaald, w.project_id, nu, id);
+        run('DELETE FROM boeking_regels WHERE boeking_id = ?', id);
+        for (const bid of wegIds) { const bn = q1('SELECT * FROM boeking_bonnen WHERE id = ? AND boeking_id = ?', bid, id); if (bn) { weg.push(bn.pad); run('DELETE FROM boeking_bonnen WHERE id = ?', bid); } }
+      } else {
+        id = Number(run('INSERT INTO boekingen (datum,soort,bedrijf,relatie,omschrijving,categorie,factuurnr,bedrag_incl,btw_pct,betaald,project_id,bon_pad,bon_naam,doc_id,user_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', w.datum, w.soort, w.bedrijf, w.relatie, w.omschrijving, kopCat, w.factuurnr, incl, pct, w.betaald, w.project_id, '', '', extra.doc_id || null, extra.user_id || null, nu, nu).lastInsertRowid);
+      }
+      r.regels.forEach((x, i) => run('INSERT INTO boeking_regels (boeking_id,volgorde,tarief,excl,btw,categorie,omschrijving) VALUES (?,?,?,?,?,?,?)', id, i, x.tarief, x.excl, x.btw, x.categorie, x.omschrijving || ''));
+      for (const g of geschreven) run('INSERT INTO boeking_bonnen (boeking_id,pad,naam,aangemaakt) VALUES (?,?,?,?)', id, g.pad, g.naam, nu);
+      const eerste = q1('SELECT pad, naam FROM boeking_bonnen WHERE boeking_id = ? ORDER BY id LIMIT 1', id) || { pad: '', naam: '' };
+      run('UPDATE boekingen SET bon_pad = ?, bon_naam = ? WHERE id = ?', eerste.pad, eerste.naam, id); // oude kolommen blijven bijgewerkt
+      db.exec('COMMIT');
+      for (const pd of weg) fs.rmSync(path.join(BONNEN, path.basename(pd)), { force: true });
+      return { id, bonnen: geschreven.length };
+    } catch (e) {
+      try { db.exec('ROLLBACK'); } catch (e2) { /* geen transactie open */ }
+      for (const g of geschreven) fs.rmSync(path.join(BONNEN, g.pad), { force: true });
+      throw e;
+    }
+  }
+  if (pad === '/intern/boekhouding' && methode === 'GET') {
+    const vandaag = agenda.vandaag(), per = BH.periode(url.searchParams.get('p'), vandaag);
+    const soort = url.searchParams.get('soort') === 'inkomst' ? 'inkomst' : url.searchParams.get('soort') === 'kosten' ? 'kosten' : '';
+    const zoek = schoon(url.searchParams.get('zoek'), 80), cat = BH.CATEGORIEEN.some((c) => c.n === url.searchParams.get('cat')) ? url.searchParams.get('cat') : '';
+    const alle = boekLaad(q(`${boekSql} WHERE b.datum >= ? AND b.datum <= ? AND ${bFilter} ORDER BY b.datum DESC, b.id DESC`, per.van, per.tot, ...filter[1]));
+    const rijen = alle.filter((r) => (!soort || r.soort === soort) && (!cat || BH.regelsVan(r).some((x) => x.categorie === cat)) && (!zoek || [r.relatie, r.omschrijving, r.factuurnr, ...BH.regelsVan(r).map((x) => x.categorie + ' ' + (x.omschrijving || ''))].join(' ').toLowerCase().includes(zoek.toLowerCase())));
+    const openR = q(`SELECT COUNT(*) AS aantal, COALESCE(SUM(bedrag_incl),0) AS totaal FROM boekingen b WHERE b.soort = 'inkomst' AND b.betaald = 0 AND ${bFilter}`, ...filter[1])[0];
+    return pagina('Boekhouding', boekViews.overzicht(ctx, { per, rijen, t: BH.totalen(alle), soort, cat, zoek, vandaag, open: openR, melding: url.searchParams.get('ok') === '1' ? 'Opgeslagen.' : '' }));
+  }
+  if (pad === '/intern/boekhouding/export' && methode === 'GET') {
+    const per = BH.periode(url.searchParams.get('p'), agenda.vandaag());
+    const rijen = boekLaad(q(`${boekSql} WHERE b.datum >= ? AND b.datum <= ? AND ${bFilter} ORDER BY b.datum, b.id`, per.van, per.tot, ...filter[1]));
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="boekhouding-${per.code}.csv"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(BH.maakCsv(rijen));
+  }
+  // bon of foto bekijken (in de pagina) of downloaden
+  if ((m = pad.match(/^\/intern\/boekhouding\/bon\/(\d+)$/)) && methode === 'GET') {
+    const bn = q1('SELECT * FROM boeking_bonnen WHERE id = ?', Number(m[1])), f = bn ? path.join(BONNEN, path.basename(bn.pad)) : '';
+    if (!bn || !fs.existsSync(f)) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze bon staat niet (meer) op de server.</p><p><a href="/intern/boekhouding">Terug naar de boekhouding</a></p>'));
+    const data = fs.readFileSync(f), ext = path.extname(f).slice(1), dl = url.searchParams.get('dl') === '1';
+    res.writeHead(200, { 'Content-Type': BH.BON_MIME[ext] || 'application/octet-stream', 'Content-Disposition': `${dl || !BH.BON_MIME[ext] ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(bn.naam || 'bon').replace(/['()]/g, escape)}`, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=300', 'Content-Length': data.length, ...(ext === 'pdf' ? {} : { 'Content-Security-Policy': "default-src 'none'; sandbox" }) });
+    return res.end(data);
+  }
+  if ((m = pad.match(/^\/intern\/boekhouding\/bonbeeld\/([0-9a-f]{24})\.(png|jpg|webp)$/)) && methode === 'GET') { // oude link
+    const bn = q1('SELECT id FROM boeking_bonnen WHERE pad = ?', m[1] + '.' + m[2]);
+    return bn ? naar(res, '/intern/boekhouding/bon/' + bn.id) : stuur(res, 404, 'Niet gevonden');
+  }
+  if (pad === '/intern/boekhouding/nieuw' && methode === 'GET') return pagina('Nieuwe boeking', boekViews.formulier(ctx, null, { projecten: boekProjecten(), soort: BOEKSOORT(url.searchParams.get('soort')), vandaag: agenda.vandaag() }));
+  const teGroot = (soort) => stuur(res, 413, v.app(ctx, 'Boeking', boekViews.formulier(ctx, null, { fout: 'De bestanden zijn samen te groot (maximaal 40 MB per keer). Er is niets opgeslagen. Kies minder of kleinere bonnen, of voeg ze in meerdere keren toe.', projecten: boekProjecten(), soort })));
+  if (pad === '/intern/boekhouding' && methode === 'POST') {
+    const { velden: f, bestanden, teGroot: groot } = await mailLees(req, BON_TOTAAL, true);
+    if (groot) return teGroot('kosten');
+    const r = leesBoeking(f, bestanden, null);
+    if (r.fout) return stuur(res, 400, v.app(ctx, 'Nieuwe boeking', boekViews.formulier(ctx, { ...f, betaald: f.betaald === '1' ? 1 : 0 }, { fout: r.fout + (bestanden.some((x) => x.data.length) ? ' Kies de bon(nen) daarna opnieuw.' : ''), projecten: boekProjecten(), soort: BOEKSOORT(f.soort), regels: ruweRegels(f), modus: f.modus === 'excl' ? 'excl' : 'incl' })));
+    if (r.nieuweBons.length > BON_AANTAL) return stuur(res, 400, v.app(ctx, 'Nieuwe boeking', boekViews.formulier(ctx, { ...f, betaald: f.betaald === '1' ? 1 : 0 }, { fout: `Je kunt maximaal ${BON_AANTAL} bonnen per boeking toevoegen. Kies de bonnen opnieuw.`, projecten: boekProjecten(), soort: BOEKSOORT(f.soort), regels: ruweRegels(f), modus: r.modus })));
+    const o = bewaarBoeking(r, null, [], { user_id: user.id });
+    return naar(res, `/intern/boekhouding/${o.id}?ok=nieuw&bons=${o.bonnen}`);
+  }
+  if ((m = pad.match(/^\/intern\/boekhouding\/(\d+)(?:\/(bewerken|verwijder|betaald|bon))?$/))) {
+    const id = Number(m[1]), b = boekEen(id);
+    if (!b) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze boeking bestaat niet (meer).</p><p><a href="/intern/boekhouding">Terug naar de boekhouding</a></p>'));
+    const rawVan = (x) => BH.regelsVan(x).map((l) => ({ b: BH.komma(l.excl + l.btw), t: l.tarief, c: l.categorie, o: l.omschrijving || '' }));
+    const docTitel = b.doc_id ? (q1('SELECT titel, klant FROM documenten WHERE id = ?', b.doc_id) || {}).titel || 'Document' : '';
+    if (m[2] === 'bon' && methode === 'GET') return b.bonnen.length ? naar(res, '/intern/boekhouding/bon/' + b.bonnen[0].id) : stuur(res, 404, 'Geen bon');
+    if (!m[2] && methode === 'GET') return pagina(b.relatie || 'Boeking', boekViews.detail(ctx, b, { ok: url.searchParams.get('ok'), bonnenToegevoegd: Number(url.searchParams.get('bons')) || 0, doc: docTitel }));
+    if (m[2] === 'bewerken' && methode === 'GET') return pagina('Boeking wijzigen', boekViews.formulier(ctx, b, { projecten: boekProjecten(), regels: rawVan(b), modus: 'incl', bonnen: b.bonnen }));
+    if (methode === 'POST') {
+      if (m[2] === 'betaald') { run('UPDATE boekingen SET betaald = 1, gewijzigd = ? WHERE id = ?', Date.now(), id); return naar(res, '/intern/boekhouding?ok=1&p=' + BH.kwartaalVan(b.datum)); }
+      if (m[2] === 'verwijder') { const pads = b.bonnen.map((x) => x.pad).concat(b.bon_pad ? [b.bon_pad] : []); run('DELETE FROM boekingen WHERE id = ?', id); for (const pd of new Set(pads)) fs.rmSync(path.join(BONNEN, path.basename(pd)), { force: true }); return naar(res, '/intern/boekhouding?ok=1&p=' + BH.kwartaalVan(b.datum)); }
+      if (m[2] === 'bewerken') {
+        const { velden: f, bestanden, teGroot: groot } = await mailLees(req, BON_TOTAAL, true);
+        if (groot) return stuur(res, 413, v.app(ctx, 'Boeking wijzigen', boekViews.formulier(ctx, b, { fout: 'De bestanden zijn samen te groot (maximaal 40 MB per keer). Er is niets gewijzigd.', projecten: boekProjecten(), regels: rawVan(b), bonnen: b.bonnen })));
+        const wegIds = b.bonnen.filter((x) => f['bonweg_' + x.id] === '1').map((x) => x.id), r = leesBoeking(f, bestanden, b);
+        const terug = (fout) => stuur(res, 400, v.app(ctx, 'Boeking wijzigen', boekViews.formulier(ctx, { ...b, ...f, id, betaald: f.betaald === '1' ? 1 : 0, project_id: Number(f.project_id) || null }, { fout, projecten: boekProjecten(), regels: ruweRegels(f), modus: f.modus === 'excl' ? 'excl' : 'incl', bonnen: b.bonnen })));
+        if (r.fout) return terug(r.fout + (bestanden.some((x) => x.data.length) ? ' Kies de bon(nen) daarna opnieuw.' : ''));
+        if (b.bonnen.length - wegIds.length + r.nieuweBons.length > BON_AANTAL) return terug(`Een boeking kan maximaal ${BON_AANTAL} bonnen hebben.`);
+        const o = bewaarBoeking(r, b, wegIds);
+        return naar(res, `/intern/boekhouding/${id}?ok=bewerkt&bons=${o.bonnen}`);
+      }
+    }
+  }
+
   // Contracten: invullen via velden, bekijken en afdrukken als pdf, en ondertekenen door beide aandeelhouders
   const SIGKEY = { Menno: 'menno', 'C.J.': 'cj' };
   const contractHand = (cid) => { const h = {}; for (const r of q('SELECT h.*, u.naam FROM handtekeningen h JOIN users u ON u.id = h.user_id WHERE h.contract_id = ?', cid)) if (SIGKEY[r.naam]) h[SIGKEY[r.naam]] = { png: r.png, tijd: r.tijd, ip: r.ip, hash: r.hash, naam: r.naam, user_id: r.user_id }; return h; };
-  if (pad === '/intern/contracten' && methode === 'GET') {
+  // Bedrijfsgegevens (één plek): naam, adres, KvK, btw, IBAN. Documenten nemen er bij het maken een kopie van.
+  const bedrijfsgegevens = () => { let o = {}; try { o = JSON.parse(instelling('bedrijfsgegevens') || '{}'); } catch (e) { o = {}; } return Object.fromEntries(DOCS.BEDRIJF_VELDEN.map((x) => [x.key, String(o[x.key] ?? x.standaard ?? '')])); };
+  // Documentenbibliotheek: sjablonen om te starten, daaronder alles wat er is (documenten en het contract tussen de oprichters). /intern/contracten blijft werken.
+  if ((pad === '/intern/contracten' || pad === '/intern/documenten') && methode === 'GET') {
+    if (pad === '/intern/contracten') return naar(res, '/intern/documenten' + url.search);
     if (CT.sjabloonBestaat() && !q1("SELECT 1 AS x FROM contracten WHERE sleutel = 'samenwerking'")) run("INSERT INTO contracten (sleutel,titel,velden,aangemaakt,gewijzigd) VALUES ('samenwerking','Samenwerkingsovereenkomst Intivo B.V.',?,?,?)", JSON.stringify(CT.standaardVelden()), Date.now(), Date.now());
     const items = [];
-    for (const c of q('SELECT c.*, (SELECT COUNT(*) FROM handtekeningen h WHERE h.contract_id = c.id) AS getekend FROM contracten c')) items.push({ href: '/intern/contracten/' + c.id, titel: c.titel, soort: 'Samenwerking', gewijzigd: c.gewijzigd, status: c.status === 'ondertekend' ? { k: 'groen', t: 'ondertekend door beiden' } : c.status === 'in ondertekening' ? { k: 'oranje', t: c.getekend + ' van 2 handtekeningen' } : { k: 'grijs', t: 'concept' } });
-    for (const d of q('SELECT * FROM documenten')) items.push({ href: '/intern/documenten/' + d.id, titel: d.titel + (d.klant ? ' · ' + d.klant : ''), soort: DOCS.SOORTEN[d.soort] ? DOCS.SOORTEN[d.soort].label : d.soort, gewijzigd: d.gewijzigd, status: docStatusLabel(d, docHand(d.id)) });
+    for (const c of q('SELECT c.*, (SELECT COUNT(*) FROM handtekeningen h WHERE h.contract_id = c.id) AS getekend FROM contracten c')) items.push({ href: '/intern/contracten/' + c.id, titel: c.titel, soort: 'Samenwerking (oprichters)', groep: 'Overeenkomsten', gewijzigd: c.gewijzigd, status: c.status === 'ondertekend' ? { k: 'groen', t: 'ondertekend door beiden' } : c.status === 'in ondertekening' ? { k: 'oranje', t: c.getekend + ' van 2 handtekeningen' } : { k: 'grijs', t: 'concept' } });
+    const geboekt = new Set(q('SELECT doc_id FROM boekingen WHERE doc_id IS NOT NULL').map((x) => x.doc_id));
+    for (const d of q('SELECT * FROM documenten')) { const S = DOCS.SOORTEN[d.soort]; items.push({ href: '/intern/documenten/' + d.id, titel: d.titel + (d.klant ? ' · ' + d.klant : ''), soort: S ? S.label : d.soort, groep: S ? S.groep || 'Brieven en overig' : 'Brieven en overig', gewijzigd: d.gewijzigd, status: docStatusLabel(d, docHand(d.id)), geboekt: geboekt.has(d.id), nummer: (JSON.parse(d.data).velden || {}).nummer || '' }); }
     items.sort((x, y) => y.gewijzigd - x.gewijzigd);
-    return pagina('Contracten', v.contractenLijst(ctx, items, CT.sjabloonBestaat()));
+    const groep = DOCS.GROEPEN.includes(url.searchParams.get('groep')) ? url.searchParams.get('groep') : '', zoek = schoon(url.searchParams.get('zoek'), 80).toLowerCase();
+    const lijst = items.filter((x) => (!groep || x.groep === groep) && (!zoek || [x.titel, x.soort, x.nummer].join(' ').toLowerCase().includes(zoek)));
+    return pagina('Documenten', v.documentenOverzicht(ctx, { items: lijst, groep, zoek, aantalTotaal: items.length, missend: DOCS.bedrijfMissend(bedrijfsgegevens()), sjabloonBestaat: CT.sjabloonBestaat() }));
+  }
+  if (pad === '/intern/documenten/bedrijfsgegevens') {
+    if (methode === 'GET') return pagina('Bedrijfsgegevens', v.bedrijfsPagina(ctx, bedrijfsgegevens(), { ok: url.searchParams.get('ok') }));
+    if (methode === 'POST') {
+      const f = await leesBody(req), nieuw = {};
+      for (const x of DOCS.BEDRIJF_VELDEN) nieuw[x.key] = schoon(f[x.key], 120).replace(/[{}§<>]/g, '');
+      nieuw.iban = nieuw.iban.replace(/\s/g, '').toUpperCase();
+      if (!DOCS.ibanGeldig(nieuw.iban)) return stuur(res, 400, v.app(ctx, 'Bedrijfsgegevens', v.bedrijfsPagina(ctx, { ...bedrijfsgegevens(), ...nieuw }, { fout: 'Het IBAN lijkt niet te kloppen (de controlecijfers kloppen niet). Controleer het nummer.' })));
+      zetInstelling('bedrijfsgegevens', JSON.stringify(nieuw));
+      return naar(res, '/intern/documenten/bedrijfsgegevens?ok=1');
+    }
   }
   if ((m = pad.match(/^\/intern\/contracten\/(\d+)(?:\/(document|velden|artikel|teken|wis))?$/))) {
     const cid = Number(m[1]), c = q1('SELECT * FROM contracten WHERE id = ?', cid);
@@ -471,31 +679,53 @@ async function intern(req, res, url, user) {
   }
 
   // Nieuw document (+ op de contractenpagina): offerte, overeenkomst, geheimhouding, leeg document
-  if (pad === '/intern/contracten/nieuw' && methode === 'GET') return pagina('Nieuw document', v.nieuwDocument(ctx, url.searchParams.get('soort') || ''));
-  if (pad === '/intern/contracten/nieuw' && methode === 'POST') {
+  // Documentnummer per soort en per jaar: hoogste bestaande nummer + 1 (blijft kloppen als een concept wordt verwijderd)
+  const NR_VOORVOEGSEL = { offerte: '', factuur: '', creditnota: 'CN-', herinnering: 'HR-', opdrachtbevestiging: 'OB-', samenwerking: 'SO-', verwerkers: 'VW-' };
+  const volgnummer = (soort, jaar) => {
+    const pre = soort in NR_VOORVOEGSEL ? NR_VOORVOEGSEL[soort] : 'DOC-';
+    let max = 0;
+    for (const x of q('SELECT data FROM documenten WHERE soort = ?', soort)) { let n = ''; try { n = String((JSON.parse(x.data).velden || {}).nummer || ''); } catch (e) { n = ''; } const mm = n.match(/^(.*?)(\d{4})-(\d+)$/); if (mm && mm[1] === pre && Number(mm[2]) === jaar) max = Math.max(max, Number(mm[3])); }
+    return pre + jaar + '-' + String(max + 1).padStart(3, '0');
+  };
+  // klantnamen uit eerdere documenten, projecten en boekingen als keuzelijst
+  const klantenLijst = () => [...new Set([...q("SELECT klant AS n FROM documenten WHERE klant != ''"), ...q("SELECT klant AS n FROM projects WHERE klant != ''"), ...q("SELECT relatie AS n FROM boekingen WHERE soort = 'inkomst' AND relatie != ''")].map((x) => x.n))].sort((x, y) => x.localeCompare(y, 'nl'));
+  if ((pad === '/intern/contracten/nieuw' || pad === '/intern/documenten/nieuw') && methode === 'GET') return pagina('Nieuw document', v.nieuwDocument(ctx, url.searchParams.get('soort') || '', { klanten: klantenLijst(), missend: DOCS.bedrijfMissend(bedrijfsgegevens()) }));
+  if ((pad === '/intern/contracten/nieuw' || pad === '/intern/documenten/nieuw') && methode === 'POST') {
     const f = await leesBody(req), soort = kies(f.soort, Object.keys(DOCS.SOORTEN).filter((k) => !DOCS.SOORTEN[k].verborgen), 'vrij'), taal = f.taal === 'en' ? 'en' : 'nl', klant = schoon(f.klant, 120).replace(/[{}§]/g, '');
-    if (!klant) return naar(res, '/intern/contracten/nieuw?soort=' + soort);
-    const jaar = new Date().getFullYear(), aantal = q1('SELECT COUNT(*) AS n FROM documenten WHERE soort = ?', soort).n + 1;
-    const data = DOCS.maak(soort, taal, klant, (soort === 'offerte' ? '' : 'DOC-') + jaar + '-' + String(aantal).padStart(3, '0'));
+    if (!klant) return naar(res, '/intern/documenten/nieuw?soort=' + soort);
+    const data = DOCS.maak(soort, taal, klant, volgnummer(soort, Number(DOCS.vandaag().slice(0, 4))), bedrijfsgegevens());
+    // gegevens van de klant uit het laatste document voor dezelfde klant overnemen
+    const eerder = q('SELECT data FROM documenten WHERE klant = ? COLLATE NOCASE ORDER BY gewijzigd DESC LIMIT 1', klant)[0];
+    if (eerder) { try { const o = JSON.parse(eerder.data); for (const k of ['contact', 'klant_adres', 'klant_plaats', 'klant_btw']) if (o.velden && o.velden[k] && k in data.velden) data.velden[k] = o.velden[k]; if (o.email) data.email = o.email; } catch (e) { /* oud document zonder bruikbare gegevens */ } }
     const info = run('INSERT INTO documenten (soort,titel,klant,data,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?)', soort, data.titel, klant, JSON.stringify(data), Date.now(), Date.now());
     return naar(res, '/intern/documenten/' + Number(info.lastInsertRowid));
   }
-  if ((m = pad.match(/^\/intern\/documenten\/(\d+)(?:\/(document|opslaan|regels|artikelen|teken|versturen|concept|verwijder))?$/))) {
+  if ((m = pad.match(/^\/intern\/documenten\/(\d+)(?:\/(document|opslaan|regels|artikelen|teken|versturen|concept|verwijder|dupliceer|definitief|boek))?$/))) {
     const did = Number(m[1]), d = q1('SELECT * FROM documenten WHERE id = ?', did);
-    if (!d || !DOCS.SOORTEN[d.soort]) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit document bestaat niet.</p><p><a href="/intern/contracten">Terug naar de contracten</a></p>'));
-    const S = DOCS.SOORTEN[d.soort], data = JSON.parse(d.data), hand = docHand(did), vergrendeld = Object.keys(hand).length > 0, ik = SIGKEY[user.naam] || '';
+    if (!d || !DOCS.SOORTEN[d.soort]) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit document bestaat niet.</p><p><a href="/intern/documenten">Terug naar de documenten</a></p>'));
+    const S = DOCS.SOORTEN[d.soort], hand = docHand(did), vergrendeld = Object.keys(hand).length > 0 || d.status === 'definitief' || d.status === 'ondertekend', ik = SIGKEY[user.naam] || '';
+    let data = JSON.parse(d.data);
+    // zolang het document niet vergrendeld is, volgt het de actuele bedrijfsgegevens (instellingen)
+    if (!vergrendeld) { const bg = bedrijfsgegevens(); if (JSON.stringify(data.bedrijf || {}) !== JSON.stringify(bg)) { data = { ...data, bedrijf: bg }; run('UPDATE documenten SET data = ? WHERE id = ?', JSON.stringify(data), did); } }
+    const boeking = q1('SELECT id FROM boekingen WHERE doc_id = ?', did);
     const link = d.token ? `${SECURE ? 'https' : 'http'}://${req.headers.host}/ondertekenen/${d.token}` : '';
-    const toon = (fout) => stuur(res, fout ? 400 : 200, v.app(ctx, data.titel, v.documentPagina(ctx, d, data, { hand, ik, fout, link, ok: url.searchParams.get('ok') })));
-    const bewaar = (nieuw, ok) => { run('UPDATE documenten SET titel = ?, klant = ?, data = ?, gewijzigd = ? WHERE id = ?', nieuw.titel, nieuw.klant, JSON.stringify(nieuw), Date.now(), did); return naar(res, `/intern/documenten/${did}?ok=${ok}`); };
+    const missend = S.bedrijfNodig ? DOCS.bedrijfMissend(data.bedrijf) : S.kop ? DOCS.bedrijfMissend(data.bedrijf, ['naam', 'adres', 'plaats']) : [];
+    const toon = (fout) => stuur(res, fout ? 400 : 200, v.app(ctx, data.titel, v.documentPagina(ctx, d, { ...data }, { hand, ik, fout, link, ok: url.searchParams.get('ok'), boeking: boeking ? boeking.id : 0, missend, vergrendeld })));
+    const live = req.headers['x-live'] === '1';
+    const bewaar = (nieuw, ok) => {
+      run('UPDATE documenten SET titel = ?, klant = ?, data = ?, gewijzigd = ? WHERE id = ?', nieuw.titel, nieuw.klant, JSON.stringify(nieuw), Date.now(), did);
+      if (live) return json(res, 200, { ok: true, html: DOCS.rendeer(d, nieuw, hand).html });
+      return naar(res, `/intern/documenten/${did}?ok=${ok}`);
+    };
     const net = (x, max) => schoon(x, max).replace(/[{}§]/g, '');
     if (!m[2] && methode === 'GET') return toon('');
     if (m[2] === 'document' && methode === 'GET') {
       const doc = DOCS.rendeer(d, data, hand);
-      const html = `<!doctype html><html lang="${data.taal}"><head><meta charset="utf-8"><title>${v.esc(data.titel)}</title><meta name="robots" content="noindex"><style>${v.contractCss}${v.docCss}</style></head><body class="afdruk"><main class="papier">${doc.html}</main>${url.searchParams.get('print') === '1' ? '<script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>' : ''}</body></html>`;
+      const html = `<!doctype html><html lang="${data.taal}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${v.esc(data.titel)}</title><meta name="robots" content="noindex"><style>${v.contractCss}${v.docCss}</style></head><body class="afdruk"><main class="papier">${doc.html}</main>${url.searchParams.get('print') === '1' ? '<script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>' : ''}</body></html>`;
       return stuur(res, 200, html, { 'Cache-Control': 'no-store' });
     }
     if (methode !== 'POST' || !m[2]) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
-    if (['opslaan', 'regels', 'artikelen'].includes(m[2]) && vergrendeld) return toon('Er staat al een handtekening onder dit document. Ga terug naar concept om het aan te passen.');
+    if (['opslaan', 'regels', 'artikelen'].includes(m[2]) && vergrendeld) return live ? json(res, 409, { ok: false }) : toon(d.status === 'definitief' ? 'Dit document is definitief. Ga terug naar concept om het aan te passen.' : 'Er staat al een handtekening onder dit document. Ga terug naar concept om het aan te passen.');
     if (m[2] === 'opslaan') {
       const f = await leesBody(req), nieuw = { ...data, velden: { ...data.velden } };
       nieuw.titel = net(f.titel, 160) || data.titel; nieuw.klant = net(f.klant, 120); nieuw.email = net(f.email, 120);
@@ -504,7 +734,7 @@ async function intern(req, res, url, user) {
     }
     if (m[2] === 'regels') {
       const f = await leesBody(req), regels = [];
-      for (let i = 0; i < 40; i++) { const o = net(f['r' + i + '_o'], 160); if (!o) continue; regels.push({ o, aantal: net(f['r' + i + '_n'], 20), eenheid: net(f['r' + i + '_e'], 40), prijs: net(f['r' + i + '_p'], 20), soort: kies(f['r' + i + '_s'], ['eenmalig', 'maandelijks', 'variabel'], 'eenmalig') }); }
+      for (let i = 0; i < 40; i++) { const o = net(f['r' + i + '_o'], 160); if (!o) continue; regels.push({ o, aantal: net(f['r' + i + '_n'], 20), eenheid: net(f['r' + i + '_e'], 40), prijs: net(f['r' + i + '_p'], 20), soort: kies(f['r' + i + '_s'], ['eenmalig', 'maandelijks', 'variabel'], 'eenmalig'), ...(S.factuur ? { btw: kies(f['r' + i + '_b'], DOCS.FACT_BTW.map((x) => x.code), '21') } : {}) }); }
       return bewaar({ ...data, regels }, 'regels');
     }
     if (m[2] === 'artikelen') {
@@ -516,7 +746,40 @@ async function intern(req, res, url, user) {
       if (act === 'nieuw') art.push({ i: 99, t: 'Nieuw artikel', x: '', type: '' });
       return bewaar({ ...data, artikelen: art.map(({ t, x, type }) => ({ t, x, type })) }, 'artikelen');
     }
+    if (m[2] === 'dupliceer') {
+      // kopie als nieuw concept: nieuw nummer, datum van vandaag, zonder handtekeningen en link
+      const kopie = JSON.parse(JSON.stringify(data));
+      kopie.bedrijf = bedrijfsgegevens(); kopie.velden = { ...kopie.velden };
+      if ('nummer' in kopie.velden) kopie.velden.nummer = volgnummer(d.soort, Number(DOCS.vandaag().slice(0, 4)));
+      if ('datum' in kopie.velden) kopie.velden.datum = DOCS.vandaag();
+      const info = run('INSERT INTO documenten (soort,titel,klant,data,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?)', d.soort, kopie.titel, kopie.klant, JSON.stringify(kopie), Date.now(), Date.now());
+      return naar(res, `/intern/documenten/${Number(info.lastInsertRowid)}?ok=gedupliceerd`);
+    }
+    if (m[2] === 'definitief') {
+      if (S.tekenen !== false) return toon('Dit document wordt ondertekend; het wordt vastgelegd door te ondertekenen.');
+      if (d.status === 'definitief') return naar(res, `/intern/documenten/${did}`);
+      const missen = DOCS.leeg(d, data);
+      if (missen.length) return toon('Vul eerst alles in: ' + missen.join(', ') + '.');
+      if (S.bedrijfNodig) { const mb = DOCS.bedrijfMissend(data.bedrijf); if (mb.length) return toon('Vul eerst de bedrijfsgegevens in (zie Bedrijfsgegevens): ' + mb.join(', ') + '.'); }
+      const doc = DOCS.rendeer(d, data, {});
+      run("UPDATE documenten SET status = 'definitief', hash = ?, gewijzigd = ? WHERE id = ?", doc.hash, Date.now(), did);
+      return naar(res, `/intern/documenten/${did}?ok=definitief`);
+    }
+    if (m[2] === 'boek') {
+      // Boek als inkomst: één regel per btw-tarief uit de factuur (creditnota: negatief), categorie Omzet volgens het tarief
+      if (!S.factuur) return toon('Alleen een factuur of creditnota kan als inkomst worden geboekt.');
+      if (d.status !== 'definitief') return toon('Maak de factuur eerst definitief, daarna kun je hem boeken.');
+      if (boeking) return naar(res, `/intern/boekhouding/${boeking.id}`);
+      const ft = DOCS.factuurTotalen(data), teken = d.soort === 'creditnota' ? -1 : 1, regels = [];
+      for (const x of DOCS.FACT_BTW) if (ft.per[x.code] && (ft.per[x.code].excl || ft.per[x.code].btw)) regels.push({ tarief: x.code, excl: teken * ft.per[x.code].excl, btw: teken * ft.per[x.code].btw, categorie: BH.nieuweCategorie('', 'inkomst', x.code), omschrijving: '' });
+      if (!regels.length) return toon('De factuur heeft geen bedragen om te boeken.');
+      const vl = data.velden || {};
+      const w = { datum: vl.datum, soort: 'inkomst', bedrijf: ctx.bedrijf === 'Alles' ? 'Intivo' : ctx.bedrijf, relatie: data.klant, omschrijving: (d.soort === 'creditnota' ? 'Creditnota' : 'Factuur') + (vl.nummer ? ' ' + vl.nummer : '') + (d.soort === 'creditnota' && vl.factuur_nr ? ' (betreft ' + vl.factuur_nr + ')' : ''), factuurnr: vl.nummer || '', betaald: 0, project_id: null };
+      const o = bewaarBoeking({ w, regels, nieuweBons: [] }, null, [], { doc_id: did, user_id: user.id });
+      return naar(res, `/intern/boekhouding/${o.id}?ok=nieuw&bons=0`);
+    }
     if (m[2] === 'teken') {
+      if (S.tekenen === false) return toon('Dit document hoeft niet ondertekend te worden. Gebruik "Definitief maken".');
       if (!ik) return toon('Alleen Menno en C.J. kunnen namens Intivo ondertekenen.');
       if (hand[ik]) return toon('Je hebt dit document al ondertekend.');
       const f = await leesBody(req), png = String(f.png || '');
@@ -532,6 +795,7 @@ async function intern(req, res, url, user) {
       return naar(res, `/intern/documenten/${did}?ok=getekend`);
     }
     if (m[2] === 'versturen') {
+      if (S.tekenen === false) return toon('Dit document hoeft niet ondertekend te worden.');
       if (!(hand.menno || hand.cj)) return toon('Onderteken eerst namens Intivo, daarna maak je de link.');
       const missen = DOCS.leeg(d, data);
       if (missen.length) return toon('Vul eerst alles in: ' + missen.join(', ') + '.');
@@ -540,111 +804,14 @@ async function intern(req, res, url, user) {
     }
     if (m[2] === 'concept') {
       if (d.status === 'ondertekend') return toon('Dit document is door beide partijen ondertekend en kan niet meer worden gewijzigd. Maak een nieuw document voor een wijziging.');
+      if (boeking) return toon('Dit document staat al in de boekhouding. Verwijder eerst die boeking als je het wilt aanpassen, of maak een creditnota.');
       run('DELETE FROM doc_handtekeningen WHERE doc_id = ?', did); run("UPDATE documenten SET status = 'concept', token = '', hash = '', gewijzigd = ? WHERE id = ?", Date.now(), did);
       return naar(res, `/intern/documenten/${did}?ok=concept`);
     }
     if (m[2] === 'verwijder') {
       if (vergrendeld || d.status !== 'concept') return toon('Alleen een concept zonder handtekeningen kan worden verwijderd.');
       run('DELETE FROM documenten WHERE id = ?', did);
-      return naar(res, '/intern/contracten');
-    }
-  }
-
-  // Salesdecks (pdf's en gespreksnotities voor gesprekken met klanten)
-  if (pad === '/intern/salesdecks' && methode === 'GET') {
-    const lijst = SALESDECKS.map((d) => ({ ...d, pdf: fs.existsSync(path.join(SALESDIR, d.sleutel + '.pdf')), notities: fs.existsSync(path.join(SALESDIR, d.sleutel + '.md')) ? fs.readFileSync(path.join(SALESDIR, d.sleutel + '.md'), 'utf8') : '' }));
-    return pagina('Salesdecks', v.salesdecks(ctx, lijst));
-  }
-  if ((m = pad.match(/^\/intern\/salesdecks\/([a-z-]+)\/(bekijk|download)$/)) && methode === 'GET') {
-    const d = SALESDECKS.find((x) => x.sleutel === m[1]), f = d ? path.join(SALESDIR, d.sleutel + '.pdf') : '';
-    if (!d || !fs.existsSync(f)) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit salesdeck staat nog niet op de server.</p><p><a href="/intern/salesdecks">Terug naar de salesdecks</a></p>'));
-    const data = fs.readFileSync(f);
-    res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `${m[2] === 'download' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent('Salesdeck Intivo - ' + d.naam.toLowerCase() + '.pdf')}`, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', 'Content-Length': data.length });
-    return res.end(data);
-  }
-
-  // Boekhouding: inkomsten en kosten met btw, bonnen, export voor de boekhouder
-  const boekSql = 'SELECT b.*, p.naam AS project, u.naam AS wie FROM boekingen b LEFT JOIN projects p ON p.id = b.project_id LEFT JOIN users u ON u.id = b.user_id';
-  const bFilter = filter[0].replace('bedrijf', 'b.bedrijf');
-  const boekProjecten = () => q("SELECT id, naam FROM projects ORDER BY naam");
-  const BOEKSOORT = (x) => (x === 'inkomst' ? 'inkomst' : 'kosten');
-  async function leesBoeking(f, bestanden, bestaand) {
-    const bedrag = BH.leesBedrag(f.bedrag), datum = schoon(f.datum, 10);
-    if (!agenda.geldigeDatum(datum)) return { fout: 'Kies een geldige datum.' };
-    if (!bedrag) return { fout: 'Vul een bedrag in, bijvoorbeeld 121,00.' };
-    const soort = BOEKSOORT(f.soort), pct = BH.BTW.includes(Number(f.btw_pct)) ? Number(f.btw_pct) : 21;
-    const pr = Number(f.project_id) ? q1('SELECT id FROM projects WHERE id = ?', Number(f.project_id)) : null;
-    const w = { datum, soort, bedrijf: kies(f.bedrijf, BEDRIJVEN, bestaand ? bestaand.bedrijf : 'Intivo'), relatie: schoon(f.relatie, 120), omschrijving: schoon(f.omschrijving, 300), categorie: schoon(f.categorie, 60) || 'Overig', factuurnr: schoon(f.factuurnr, 60), bedrag, pct, betaald: f.betaald === '1' ? 1 : 0, project_id: pr ? pr.id : null, bon_pad: bestaand ? bestaand.bon_pad : '', bon_naam: bestaand ? bestaand.bon_naam : '' };
-    const eigenBtw = f.btw_bedrag ? BH.leesBedrag(f.btw_bedrag) : null;
-    w.btw_cent = eigenBtw && eigenBtw < bedrag ? eigenBtw : null;
-    const bon = bestanden.find((x) => x.data.length);
-    if (bon) {
-      if (bon.data.length > 8e6) return { fout: 'De bon of factuur is groter dan 8 MB.' };
-      const ext = BH.bonSoort(bon.naam, bon.data);
-      if (!ext) return { fout: 'Gebruik een pdf, jpg, png of webp als bon of factuur.' };
-      fs.mkdirSync(BONNEN, { recursive: true });
-      const naam = crypto.randomBytes(12).toString('hex') + '.' + ext;
-      fs.writeFileSync(path.join(BONNEN, naam), bon.data, { mode: 0o600 });
-      if (bestaand && bestaand.bon_pad) fs.rmSync(path.join(BONNEN, path.basename(bestaand.bon_pad)), { force: true });
-      w.bon_pad = naam; w.bon_naam = path.basename(bon.naam).slice(0, 120).replace(/[\r\n"]/g, '');
-    }
-    return { w };
-  }
-  if (pad === '/intern/boekhouding' && methode === 'GET') {
-    const vandaag = agenda.vandaag(), per = BH.periode(url.searchParams.get('p'), vandaag);
-    const soort = url.searchParams.get('soort') === 'inkomst' ? 'inkomst' : url.searchParams.get('soort') === 'kosten' ? 'kosten' : '';
-    const zoek = schoon(url.searchParams.get('zoek'), 80);
-    const alle = q(`${boekSql} WHERE b.datum >= ? AND b.datum <= ? AND ${bFilter} ORDER BY b.datum DESC, b.id DESC`, per.van, per.tot, ...filter[1]);
-    const rijen = alle.filter((r) => (!soort || r.soort === soort) && (!zoek || [r.relatie, r.omschrijving, r.factuurnr, r.categorie].join(' ').toLowerCase().includes(zoek.toLowerCase())));
-    const openR = q(`SELECT COUNT(*) AS aantal, COALESCE(SUM(bedrag_incl),0) AS totaal FROM boekingen b WHERE b.soort = 'inkomst' AND b.betaald = 0 AND ${bFilter}`, ...filter[1])[0];
-    return pagina('Boekhouding', boekViews.overzicht(ctx, { per, rijen, t: BH.totalen(alle), soort, zoek, vandaag, open: openR, melding: url.searchParams.get('ok') === '1' ? 'Opgeslagen.' : '' }));
-  }
-  if (pad === '/intern/boekhouding/export' && methode === 'GET') {
-    const per = BH.periode(url.searchParams.get('p'), agenda.vandaag());
-    const rijen = q(`${boekSql} WHERE b.datum >= ? AND b.datum <= ? AND ${bFilter} ORDER BY b.datum, b.id`, per.van, per.tot, ...filter[1]);
-    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="boekhouding-${per.code}.csv"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-    return res.end(BH.maakCsv(rijen));
-  }
-
-  const bonBeeld = (naam) => `/intern/boekhouding/bonbeeld/${naam}`;
-  if ((m = pad.match(/^\/intern\/boekhouding\/bonbeeld\/([0-9a-f]{24})\.(png|jpg|webp)$/)) && methode === 'GET') {
-    const f = path.join(BONNEN, m[1] + '.' + m[2]);
-    if (!fs.existsSync(f)) return stuur(res, 404, 'Niet gevonden');
-    const data = fs.readFileSync(f);
-    res.writeHead(200, { 'Content-Type': { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' }[m[2]], 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=300', 'Content-Length': data.length });
-    return res.end(data);
-  }
-  if (pad === '/intern/boekhouding/nieuw' && methode === 'GET') return pagina('Nieuwe boeking', boekViews.formulier(ctx, null, { projecten: boekProjecten(), soort: BOEKSOORT(url.searchParams.get('soort')) }));
-  if (pad === '/intern/boekhouding' && methode === 'POST') {
-    const { velden: f, bestanden } = await mailLees(req, 9e6);
-    const r = await leesBoeking(f, bestanden, null);
-    if (r.fout) return stuur(res, 400, v.app(ctx, 'Nieuwe boeking', boekViews.formulier(ctx, { ...f, bedrag_incl: BH.leesBedrag(f.bedrag), btw_pct: Number(f.btw_pct) || 21, betaald: f.betaald === '1' ? 1 : 0 }, { fout: r.fout + (bestanden.some((x) => x.data.length) ? ' Kies de bon daarna opnieuw.' : ''), projecten: boekProjecten(), soort: BOEKSOORT(f.soort) })));
-    const w = r.w, nu = Date.now();
-    run('INSERT INTO boekingen (datum,soort,bedrijf,relatie,omschrijving,categorie,factuurnr,bedrag_incl,btw_pct,btw_cent,betaald,project_id,bon_pad,bon_naam,user_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', w.datum, w.soort, w.bedrijf, w.relatie, w.omschrijving, w.categorie, w.factuurnr, w.bedrag, w.pct, w.btw_cent, w.betaald, w.project_id, w.bon_pad, w.bon_naam, user.id, nu, nu);
-    return naar(res, '/intern/boekhouding?ok=1&p=' + w.datum.slice(0, 4) + '-Q' + (Math.floor((Number(w.datum.slice(5, 7)) - 1) / 3) + 1));
-  }
-  if ((m = pad.match(/^\/intern\/boekhouding\/(\d+)\/(bewerken|verwijder|betaald|bon)$/))) {
-    const id = Number(m[1]), b = q1('SELECT * FROM boekingen WHERE id = ?', id);
-    if (!b) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze boeking bestaat niet (meer).</p>'));
-    if (m[2] === 'bon' && methode === 'GET') {
-      const f = b.bon_pad ? path.join(BONNEN, path.basename(b.bon_pad)) : '';
-      if (!f || !fs.existsSync(f)) return stuur(res, 404, 'Geen bon');
-      const data = fs.readFileSync(f);
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(b.bon_naam || 'bon').replace(/['()]/g, escape)}`, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Content-Length': data.length });
-      return res.end(data);
-    }
-    if (m[2] === 'bewerken' && methode === 'GET') return pagina('Boeking wijzigen', boekViews.formulier(ctx, b, { projecten: boekProjecten(), scan: b.bon_pad && /\.(png|jpg|webp)$/.test(b.bon_pad) ? { bericht: 'Bon bij deze boeking', bonNaam: b.bon_naam, beeld: bonBeeld(path.basename(b.bon_pad)) } : null }));
-    if (methode === 'POST') {
-      if (m[2] === 'betaald') run('UPDATE boekingen SET betaald = 1, gewijzigd = ? WHERE id = ?', Date.now(), id);
-      else if (m[2] === 'verwijder') { if (b.bon_pad) fs.rmSync(path.join(BONNEN, path.basename(b.bon_pad)), { force: true }); run('DELETE FROM boekingen WHERE id = ?', id); }
-      else {
-        const { velden: f, bestanden } = await mailLees(req, 9e6);
-        const r = await leesBoeking(f, bestanden, b);
-        if (r.fout) return stuur(res, 400, v.app(ctx, 'Boeking wijzigen', boekViews.formulier(ctx, { ...b, ...f, id, bedrag_incl: b.bedrag_incl }, { fout: r.fout, projecten: boekProjecten() })));
-        const w = r.w;
-        run('UPDATE boekingen SET datum=?, soort=?, bedrijf=?, relatie=?, omschrijving=?, categorie=?, factuurnr=?, bedrag_incl=?, btw_pct=?, btw_cent=?, betaald=?, project_id=?, bon_pad=?, bon_naam=?, gewijzigd=? WHERE id=?', w.datum, w.soort, w.bedrijf, w.relatie, w.omschrijving, w.categorie, w.factuurnr, w.bedrag, w.pct, w.btw_cent, w.betaald, w.project_id, w.bon_pad, w.bon_naam, Date.now(), id);
-      }
-      return naar(res, '/intern/boekhouding?ok=1&p=' + b.datum.slice(0, 4) + '-Q' + (Math.floor((Number(b.datum.slice(5, 7)) - 1) / 3) + 1));
+      return naar(res, '/intern/documenten');
     }
   }
 
@@ -819,7 +986,7 @@ async function intern(req, res, url, user) {
   const dm = pad.match(/^\/intern\/(skillmatrix|workforce)(\/demo)?$/);
   if (dm && methode === 'GET') {
     const demo = DEMOS[dm[1]], bestand = path.join(DEMODIR, demo.bestand);
-    if (!dm[2]) { ctx.modus = dm[1]; return pagina(demo.naam, v.demo(ctx, dm[1], demo.naam, demo.bestand, fs.existsSync(bestand))); }
+    if (!dm[2]) { ctx.modus = dm[1]; return pagina(demo.naam, v.demo(ctx, dm[1], demo.naam, demo.bestand, fs.existsSync(bestand), TL.versieInfo(dm[1]))); }
     if (!fs.existsSync(bestand)) return stuur(res, 404, 'De demo staat niet op deze server.');
     let html = fs.readFileSync(bestand, 'utf8');
     if (url.searchParams.get('ingebed') === '1') html = html.replace('</head>', `<style>${demo.css}</style></head>`).replace('</body>', onderdeelScript(demo) + '</body>');
@@ -884,6 +1051,20 @@ async function intern(req, res, url, user) {
     }
   }
 
+  // Tijdlijnregels wijzigen of verwijderen
+  if ((m = pad.match(/^\/intern\/tijdlijn\/(\d+)\/(bewerken|verwijder)$/))) {
+    const rg = q1('SELECT * FROM project_tijdlijn WHERE id = ?', Number(m[1]));
+    if (!rg) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze tijdlijnregel bestaat niet (meer).</p>'));
+    const pr = q1('SELECT * FROM projects WHERE id = ?', rg.project_id);
+    if (methode === 'GET' && m[2] === 'bewerken') return pagina('Tijdlijnregel wijzigen', tlViews.tijdlijnForm(ctx, rg, pr, TL.demosVan(rg.project_id).map((s) => ({ sleutel: s, naam: demoNamen()[s] || s }))));
+    if (methode === 'POST') {
+      const f = await leesBody(req);
+      if (m[2] === 'bewerken') TL.wijzig(rg.id, { soort: f.soort, datum: schoon(f.datum, 10), titel: f.titel, tekst: f.tekst, versie: f.versie, demo: kiesDemo(f.demo) });
+      else TL.verwijder(rg.id);
+      return naar(res, '/intern/projecten/' + rg.project_id + '#tijdlijn');
+    }
+  }
+
   // Projecten
   if (pad === '/intern/projecten' && methode === 'GET') {
     const projecten = q(`SELECT p.*, u.naam AS eigenaar, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.klaar = 0) AS open FROM projects p LEFT JOIN users u ON u.id = p.eigenaar_id WHERE ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY p.gewijzigd DESC`, ...filter[1]);
@@ -899,14 +1080,16 @@ async function intern(req, res, url, user) {
     meld(user, req, `Nieuw project van ${user.naam}: ${schoon(f.naam, 120)}`, [`${user.naam} heeft een nieuw project toegevoegd (${kies(f.bedrijf, BEDRIJVEN, 'Intivo')}):`, '', schoon(f.naam, 200), ...(schoon(f.klant, 200) ? ['Klant: ' + schoon(f.klant, 200)] : []), ...(schoon(f.omschrijving) ? ['', kort(f.omschrijving)] : [])], '/intern/projecten/' + id);
     return naar(res, '/intern/projecten/' + id);
   }
-  if ((m = pad.match(/^\/intern\/projecten\/(\d+)(?:\/(bewerken|notitie|taak|verwijder))?$/))) {
+  if ((m = pad.match(/^\/intern\/projecten\/(\d+)(?:\/(bewerken|notitie|taak|tijdlijn|koppeling|verwijder))?$/))) {
     const id = Number(m[1]);
     const pr = q1('SELECT p.*, u.naam AS eigenaar FROM projects p LEFT JOIN users u ON u.id = p.eigenaar_id WHERE p.id = ?', id);
     if (!pr) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit project bestaat niet (meer).</p>'));
     if (methode === 'GET' && !m[2]) {
       const taken = q('SELECT t.*, u.naam AS eigenaar FROM tasks t LEFT JOIN users u ON u.id = t.eigenaar_id WHERE project_id = ? ORDER BY klaar, t.id', id);
       const notes = q("SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id WHERE soort = 'project' AND ref_id = ? ORDER BY n.aangemaakt DESC", id);
-      return pagina(pr.naam, v.projectDetail(ctx, pr, taken, notes));
+      const filter = Object.keys(TL.SOORTEN).includes(url.searchParams.get('tl')) ? url.searchParams.get('tl') : '';
+      const tijdlijn = tlViews.tijdlijnPaneel(ctx, pr, TL.regels(id, demoNamen()), { filter, volgorde: url.searchParams.get('volg') === 'oud' ? 'oud' : 'nieuw', demos: TL.demosVan(id), alleDemos: alleDemos() });
+      return pagina(pr.naam, v.projectDetail(ctx, pr, taken, notes, tijdlijn));
     }
     if (methode === 'GET' && m[2] === 'bewerken') return pagina('Project bewerken', v.projectForm(ctx, pr));
     if (methode === 'POST') {
@@ -920,6 +1103,12 @@ async function intern(req, res, url, user) {
           meld(user, req, `Reactie van ${user.naam} bij project: ${pr.naam.slice(0, 100)}`, [`${user.naam} heeft een notitie toegevoegd bij het project "${pr.naam}":`, '', kort(f.tekst)], '/intern/projecten/' + id); }
       } else if (m[2] === 'taak') {
         if (schoon(f.titel)) { run('INSERT INTO tasks (project_id,titel,eigenaar_id) VALUES (?,?,?)', id, schoon(f.titel, 300), Number(f.eigenaar_id) || null); run('UPDATE projects SET gewijzigd=? WHERE id=?', nu, id); }
+      } else if (m[2] === 'tijdlijn') {
+        if (schoon(f.titel)) { TL.voegToe({ project_id: id, soort: f.soort, datum: schoon(f.datum, 10), titel: f.titel, tekst: f.tekst, versie: f.versie, demo: kiesDemo(f.demo), bron: 'handmatig', user_id: user.id }); run('UPDATE projects SET gewijzigd=? WHERE id=?', nu, id); }
+        return naar(res, '/intern/projecten/' + id + '#tijdlijn');
+      } else if (m[2] === 'koppeling') {
+        TL.zetKoppelingen(id, alleDemos().filter((d) => f['d_' + d.sleutel]).map((d) => d.sleutel));
+        return naar(res, '/intern/projecten/' + id + '#tijdlijn');
       } else if (m[2] === 'verwijder') {
         run('DELETE FROM notes WHERE soort = ? AND ref_id = ?', 'project', id);
         run('DELETE FROM projects WHERE id = ?', id);
@@ -1029,6 +1218,7 @@ function tik() {
   } catch (e) { console.error('Herinneringen mislukt:', e.message); }
 }
 
+try { TL.controleerDemoVersies(DEMOS, DEMODIR, (t) => console.log(t)); } catch (e) { console.error('Demoversies controleren mislukt:', e.message); }
 server.listen(PORT, HOST, () => {
   setInterval(tik, 60 * 1000).unref();
   setTimeout(() => mailbox.controleer(), 5000).unref();
