@@ -8,7 +8,28 @@ const PER_PAGINA = 25;
 // Standaardtekst onder elke verstuurde mail (op verzoek van C.J., 5 december)
 const DISCLAIMER = 'This e-mail and any attachment is for authorised use by the intended recipient(s) only. It may contain proprietary material, confidential information and/or be subject to legal privilege. It should not be copied, disclosed to, retained or used by, any other party. If you are not an intended recipient then please promptly delete this e-mail and any attachment and all copies and inform the sender. Thank you.';
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const metDisclaimerHtml = (tekst) => `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;white-space:pre-wrap">${esc(tekst).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1">$1</a>')}</div><p style="font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.4;color:#8a8f9c;margin:28px 0 0 0">${esc(DISCLAIMER)}</p>`;
+// Mail in Intivo-opmaak: donkere kop met logo, witte kaart met de tekst, voettekst en disclaimer.
+// Een regel die precies de knop-link is, wordt een knop (bijv. de ondertekenlink van een offerte).
+const LOGO = 'https://intivo.nl/public/logo-wit.png';
+const linkjes = (h) => h.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" style="color:#0034FD">$1</a>');
+const mooiHtml = (tekst, knop) => {
+  const F = 'font-family:Arial,Helvetica,sans-serif;';
+  const knopHtml = (k) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0"><tr><td style="border-radius:8px;background:#0034FD"><a href="${esc(k.url)}" style="${F}display:inline-block;padding:13px 26px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:8px">${esc(k.tekst)}</a></td></tr></table>`;
+  const delen = []; let blok = [];
+  const klaar = () => { const t = blok.join('\n').replace(/^\s*\n|\n\s*$/g, ''); if (t.trim()) delen.push(`<div style="white-space:pre-wrap">${linkjes(esc(t))}</div>`); blok = []; };
+  for (const r of String(tekst).split(/\r?\n/)) { if (knop && r.trim() === knop.url) { klaar(); delen.push(knopHtml(knop)); } else blok.push(r); }
+  klaar();
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f2f4f9">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f4f9"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e3e7f1">
+<tr><td style="background:#010E35;padding:22px 32px"><img src="${LOGO}" width="150" alt="Intivo" style="display:block;width:150px;max-width:150px;height:auto;border:0;${F}font-size:22px;font-weight:bold;color:#ffffff"></td></tr>
+<tr><td style="height:4px;line-height:4px;font-size:0;background:#0034FD">&nbsp;</td></tr>
+<tr><td style="padding:30px 32px 26px;${F}font-size:15px;line-height:1.6;color:#1d2433">${delen.join('')}</td></tr>
+<tr><td style="padding:16px 32px;background:#f7f8fc;border-top:1px solid #e3e7f1;${F}font-size:12px;line-height:1.5;color:#5d6a8c">Intivo · Automatisering · Innovatie · AI · <a href="https://intivo.nl" style="color:#0034FD;text-decoration:none">intivo.nl</a> · <a href="mailto:info@intivo.nl" style="color:#0034FD;text-decoration:none">info@intivo.nl</a></td></tr>
+</table>
+<p style="${F}font-size:10.5px;line-height:1.4;color:#8a8f9c;max-width:600px;margin:14px auto 0;text-align:left">${esc(DISCLAIMER)}</p>
+</td></tr></table></body></html>`;
+};
 const NAMEN = { Menno: 'Menno van de Linde', 'C.J.': 'C.J. Kam' };
 const adresRe = /^[^\s<>@,;"]+@[^\s<>@,;"]+\.[^\s<>@,;"]+$/;
 const kopSectie = (o) => Object.entries(o.delen).find(([k]) => k.startsWith('BODY[HEADER'));
@@ -121,7 +142,7 @@ function maak({ push, instelling, zetInstelling }) {
     };
   }
 
-  async function verstuur({ gebruiker, aan, cc, onderwerp, tekst, bijlagen, inReplyTo, references, antwoordMap, antwoordUid }) {
+  async function verstuur({ gebruiker, aan, cc, onderwerp, tekst, bijlagen, inReplyTo, references, antwoordMap, antwoordUid, knop }) {
     const nu = Date.now(); verstuurd = verstuurd.filter((t) => nu - t < 3600e3);
     if (verstuurd.length >= 40) throw new Error('Er zijn het afgelopen uur al veel mails verstuurd. Probeer het later opnieuw.');
     const lijst = (s) => mime.leesAdressen(String(s || '').replace(/[\r\n]+/g, ','));
@@ -131,7 +152,7 @@ function maak({ push, instelling, zetInstelling }) {
     if (!String(onderwerp || '').trim() && !String(tekst || '').trim()) throw new Error('Schrijf een onderwerp of een bericht.');
     const afzender = { naam: `${NAMEN[gebruiker] || gebruiker} (Intivo)`, adres: process.env.SMTP_USER };
     const tekstBericht = String(tekst || '');
-    const raw = mime.maakBericht({ van: afzender, aan: naar, cc: kopie, onderwerp: String(onderwerp || '').slice(0, 300), tekst: tekstBericht + '\n\n-- \n' + DISCLAIMER, html: metDisclaimerHtml(tekstBericht), bijlagen, inReplyTo, references });
+    const raw = mime.maakBericht({ van: afzender, aan: naar, cc: kopie, onderwerp: String(onderwerp || '').slice(0, 300), tekst: tekstBericht + '\n\n-- \n' + DISCLAIMER, html: mooiHtml(tekstBericht, knop), bijlagen, inReplyTo, references });
     await mail.verstuurRuw(raw, [...naar, ...kopie].map((a) => a.adres));
     verstuurd.push(nu);
     // kopie in Verzonden en markeren als beantwoord (mislukt dit, dan is de mail wel verstuurd)
@@ -168,7 +189,7 @@ function maak({ push, instelling, zetInstelling }) {
     } catch (e) { status.fout = e.message; console.error('Mailcontrole mislukt:', e.message); } finally { bezig = false; }
   }
 
-  return { status, lijst, lees, htmlDeel, bijlage, actie, voorbeeld, verstuur, controleer, ingesteld: imap.ingesteld, NAMEN };
+  return { status, lijst, lees, htmlDeel, bijlage, actie, voorbeeld, verstuur, controleer, ingesteld: imap.ingesteld, NAMEN, mooiHtml };
 }
 
 // ---- formulier met bijlagen (multipart/form-data) lezen, zonder pakketten
@@ -205,4 +226,4 @@ async function leesMultipart(req, max = 16e6, zacht = false) {
   return { velden, bestanden };
 }
 
-module.exports = { maak, leesMultipart, rollen, NAMEN, DISCLAIMER };
+module.exports = { maak, leesMultipart, rollen, NAMEN, DISCLAIMER, mooiHtml };

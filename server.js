@@ -15,6 +15,7 @@ const mail = require('./mail');
 const agenda = require('./agenda');
 const TL = require('./tijdlijn');
 const PV = require('./prijsvoorstellen');
+const PDF = require('./pdf');
 const tlViews = require('./tijdlijn-views');
 
 // Wachtwoord wijzigen: node server.js zet-wachtwoord <naam> <nieuw wachtwoord>
@@ -269,6 +270,18 @@ function aandacht(user) {
 
 const DOC_NAMEN = { menno: 'Menno van de Linde', cj: 'C.J. Kam' };
 const docHand = (id) => { const h = {}; for (const r of q('SELECT * FROM doc_handtekeningen WHERE doc_id = ?', id)) h[r.partij] = { png: r.png, tijd: r.tijd, naam: r.naam, ip: r.ip, hash: r.hash }; return h; };
+// Afdrukversie van een document; voor de pdf (file://) wijzen de plaatjes naar de map public
+const docAfdruk = (d, data, hand, voorPdf = false) => {
+  const doc = DOCS.rendeer(d, data, hand);
+  const html = `<!doctype html><html lang="${data.taal}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${v.esc(data.titel)}</title><meta name="robots" content="noindex"><style>${v.contractCss}${v.docCss}</style></head><body class="afdruk"><main class="papier">${doc.html}</main></body></html>`;
+  return voorPdf ? html.replace(/src="\/public\//g, `src="file://${PUBLIC}/`) : html;
+};
+const docPdf = async (id) => {
+  const d = q1('SELECT * FROM documenten WHERE id = ?', Number(id) || 0);
+  if (!d || !DOCS.SOORTEN[d.soort]) throw new Error('Document niet gevonden.');
+  const data = JSON.parse(d.data);
+  return { naam: String(data.titel || 'document').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120) + '.pdf', type: 'application/pdf', data: await PDF.maak(docAfdruk(d, data, docHand(d.id), true)) };
+};
 const pngOk = (png) => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png) && png.length <= 150000 && Buffer.from(png.slice(22), 'base64').subarray(0, 4).toString('latin1') === '\x89PNG';
 const docStatusLabel = (d, h) => (d.status === 'ondertekend' ? { k: 'groen', t: 'ondertekend' } : d.status === 'definitief' ? { k: 'groen', t: 'definitief' } : d.status === 'verstuurd' ? { k: 'oranje', t: 'verstuurd, wacht op klant' } : (h.menno || h.cj) ? { k: 'oranje', t: 'door Intivo getekend' } : { k: 'grijs', t: 'concept' });
 // Ondertekenen door de klant via de geheime link (zonder inloggen)
@@ -389,6 +402,21 @@ async function intern(req, res, url, user) {
     if (!mailbox.ingesteld()) return toon('Mail', mailViews.probleem(ctx, 'De mailbox is op de server nog niet ingesteld.'), 503);
     const sp = url.searchParams;
     const handtekening = `Met vriendelijke groet,\n\n${ctx.mailNaam}\nIntivo\nAutomatisering · Innovatie · AI\ninfo@intivo.nl | intivo.nl`;
+    // Mail bij een document (offerte, overeenkomst): tekst klaarzetten met de pdf's als bijlage
+    // (dit document en de andere open documenten van dezelfde soort voor dezelfde klant)
+    const docMail = (id) => {
+      const d = q1('SELECT * FROM documenten WHERE id = ?', Number(id) || 0);
+      if (!d || !DOCS.SOORTEN[d.soort]) return null;
+      const data = JSON.parse(d.data), en = data.taal === 'en', offerte = d.soort === 'offerte', contact = String((data.velden || {}).contact || '').trim();
+      const pdfs = q('SELECT * FROM documenten WHERE klant = ? ORDER BY id', d.klant).filter((x) => DOCS.SOORTEN[x.soort]).map((x) => ({ id: x.id, titel: JSON.parse(x.data).titel || x.titel, aan: x.id === d.id || (x.soort === d.soort && x.status !== 'ondertekend') }));
+      const mee = pdfs.filter((x) => x.aan), meer = mee.length > 1, lijst = mee.map((x) => '- ' + x.titel).join('\n');
+      const wat = en ? (offerte ? (meer ? 'our proposals' : 'our proposal') : (meer ? 'the documents' : 'the document')) : (offerte ? (meer ? 'onze offertes' : 'onze offerte') : (meer ? 'de documenten' : 'het document'));
+      const tekst = en
+        ? `${contact ? 'Dear ' + contact : 'Dear Sir or Madam'},\n\nThank you for your time and the pleasant conversation. As agreed, please find attached ${wat}${meer ? ':\n\n' + lijst : ' "' + data.titel + '".'}\n\n${meer ? 'Once you have chosen the option that suits you best, just let us know. We will then send you the proposal for digital signing.' : 'If you agree, just let us know and we will send it to you for digital signing.'}\n\nDo you have any questions, or would you like to go through ${meer ? 'them' : 'it'} together? Simply reply to this e-mail. We look forward to working with you.\n\nKind regards,\n\n${ctx.mailNaam}\nIntivo\nAutomation · Innovation · AI\ninfo@intivo.nl | intivo.nl`
+        : `${contact ? 'Beste ' + contact : 'Geachte heer, mevrouw'},\n\nBedankt voor uw tijd en het prettige gesprek. Zoals afgesproken vindt u in de bijlage ${wat}${meer ? ':\n\n' + lijst : ' "' + data.titel + '".'}\n\n${meer ? 'Laat u ons weten welke optie het beste bij u past? Dan sturen wij u die toe om digitaal te ondertekenen.' : 'Gaat u akkoord, laat het ons dan weten. Dan sturen wij het u toe om digitaal te ondertekenen.'}\n\nHebt u vragen of wilt u het samen doornemen? Beantwoord dan gewoon deze mail. Wij kijken uit naar de samenwerking.\n\n${handtekening}`;
+      const onderwerp = meer ? `${en ? (offerte ? 'Proposals' : 'Documents') : (offerte ? 'Offertes' : 'Documenten')} ${d.klant} | Intivo` : (offerte && !/proposal|offerte|quot/i.test(data.titel) ? (en ? 'Proposal: ' : 'Offerte: ') : '') + data.titel + ' | Intivo';
+      return { vb: { aan: data.email || '', cc: '', onderwerp, tekst, soort: '', doc: d.id, pdfs } };
+    };
     try {
       if (pad === '/intern/mail' && methode === 'GET') {
         const d = await mailbox.lijst({ map: sp.get('map'), zoek: sp.get('zoek'), pagina: sp.get('pagina') });
@@ -413,18 +441,30 @@ async function intern(req, res, url, user) {
       }
       if (pad === '/intern/mail/nieuw' && methode === 'GET') {
         const soort = ['antwoord', 'allen', 'doorsturen'].includes(sp.get('soort')) ? sp.get('soort') : '';
-        const vb = soort ? await mailbox.voorbeeld({ map: sp.get('map'), uid: sp.get('uid'), soort, handtekening }) : { aan: schoon(sp.get('aan'), 200), cc: '', onderwerp: schoon(sp.get('onderwerp'), 300), tekst: '', soort: '' };
+        const dm = !soort && sp.get('doc') ? docMail(sp.get('doc')) : null;
+        if (!soort && sp.get('doc') && !dm) return toon('Mail', mailViews.probleem(ctx, 'Dit document is niet gevonden.'), 404);
+        const vb = soort ? await mailbox.voorbeeld({ map: sp.get('map'), uid: sp.get('uid'), soort, handtekening }) : dm ? dm.vb : { aan: schoon(sp.get('aan'), 200), cc: '', onderwerp: schoon(sp.get('onderwerp'), 300), tekst: '', soort: '' };
         if (!vb) return toon('Mail', mailViews.probleem(ctx, 'De oorspronkelijke mail is niet gevonden.'), 404);
-        return toon('Nieuwe mail', mailViews.opstellen(ctx, vb, { handtekening }));
+        return toon('Nieuwe mail', mailViews.opstellen(ctx, vb, { handtekening, voorbeeld: mailbox.mooiHtml(vb.tekst || `\n\n${handtekening}`), pdfOk: PDF.beschikbaar() }));
+      }
+      // voorbeeld van de mail in Intivo-opmaak terwijl je typt
+      if (pad === '/intern/mail/voorbeeld' && methode === 'POST') {
+        const f = await leesBody(req);
+        return stuur(res, 200, mailbox.mooiHtml(String(f.tekst || '')), { 'Cache-Control': 'no-store' });
       }
       if (pad === '/intern/mail/verstuur' && methode === 'POST') {
         const { velden: f, bestanden } = await mailLees(req);
         const totaal = bestanden.reduce((a, b) => a + b.data.length, 0);
-        const terug = { aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid, soort: '' };
+        const terug = { aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid, soort: '', doc: f.doc };
+        // pdf's van de aangevinkte documenten als bijlage
+        const pdfIds = Object.keys(f).filter((k) => /^pdf_\d+$/.test(k) && f[k] === '1').map((k) => Number(k.slice(4)));
+        const dm = f.doc ? docMail(f.doc) : null;
+        if (dm) terug.pdfs = dm.vb.pdfs.map((x) => ({ ...x, aan: pdfIds.includes(x.id) }));
         try {
-          if (totaal > 15e6) throw new Error('De bijlagen zijn samen groter dan 15 MB.');
+          if (dm) for (const id of pdfIds) if (dm.vb.pdfs.some((x) => x.id === id)) bestanden.push(await docPdf(id));
+          if (bestanden.reduce((a, b) => a + b.data.length, 0) > 15e6) throw new Error('De bijlagen zijn samen groter dan 15 MB.');
           await mailbox.verstuur({ gebruiker: user.naam, aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, bijlagen: bestanden, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid });
-        } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Versturen is niet gelukt: ' + e.message, handtekening }), 400); }
+        } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Versturen is niet gelukt: ' + e.message, handtekening, voorbeeld: mailbox.mooiHtml(String(f.tekst || '')), pdfOk: PDF.beschikbaar() }), 400); }
         return naar(res, '/intern/mail?verstuurd=1');
       }
       if (pad === '/intern/mail/actie' && methode === 'POST') {
@@ -737,7 +777,7 @@ async function intern(req, res, url, user) {
     const info = run('INSERT INTO documenten (soort,titel,klant,data,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?)', soort, data.titel, klant, JSON.stringify(data), Date.now(), Date.now());
     return naar(res, '/intern/documenten/' + Number(info.lastInsertRowid));
   }
-  if ((m = pad.match(/^\/intern\/documenten\/(\d+)(?:\/(document|opslaan|regels|artikelen|teken|versturen|concept|verwijder|dupliceer|definitief|boek))?$/))) {
+  if ((m = pad.match(/^\/intern\/documenten\/(\d+)(?:\/(document|pdf|opslaan|regels|artikelen|teken|versturen|concept|verwijder|dupliceer|definitief|boek))?$/))) {
     const did = Number(m[1]), d = q1('SELECT * FROM documenten WHERE id = ?', did);
     if (!d || !DOCS.SOORTEN[d.soort]) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit document bestaat niet.</p><p><a href="/intern/documenten">Terug naar de documenten</a></p>'));
     const S = DOCS.SOORTEN[d.soort], hand = docHand(did), vergrendeld = Object.keys(hand).length > 0 || d.status === 'definitief' || d.status === 'ondertekend', ik = SIGKEY[user.naam] || '';
@@ -756,9 +796,11 @@ async function intern(req, res, url, user) {
     };
     const net = (x, max) => schoon(x, max).replace(/[{}§]/g, '');
     if (!m[2] && methode === 'GET') return toon('');
+    if (m[2] === 'pdf' && methode === 'GET') {
+      try { const p = await docPdf(did); res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(p.naam)}`, 'Cache-Control': 'no-store', 'Content-Length': p.data.length }); return res.end(p.data); } catch (e) { return toon('De pdf kon niet worden gemaakt: ' + e.message); }
+    }
     if (m[2] === 'document' && methode === 'GET') {
-      const doc = DOCS.rendeer(d, data, hand);
-      const html = `<!doctype html><html lang="${data.taal}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${v.esc(data.titel)}</title><meta name="robots" content="noindex"><style>${v.contractCss}${v.docCss}</style></head><body class="afdruk"><main class="papier">${doc.html}</main>${url.searchParams.get('print') === '1' ? '<script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>' : ''}</body></html>`;
+      const html = docAfdruk(d, data, hand).replace('</body>', `${url.searchParams.get('print') === '1' ? '<script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>' : ''}</body>`);
       return stuur(res, 200, html, { 'Cache-Control': 'no-store' });
     }
     if (methode !== 'POST' || !m[2]) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
@@ -829,6 +871,8 @@ async function intern(req, res, url, user) {
       run('UPDATE documenten SET hash = ?, gewijzigd = ? WHERE id = ?', doc.hash, Date.now(), did);
       const ander = gebruikers.find((u) => u.id !== user.id);
       if (ander) meld(user, req, `${user.naam} heeft ${data.titel} ondertekend`, [`${user.naam} heeft ${data.titel} (${data.klant}) ondertekend namens Intivo.`], `/intern/documenten/${did}`);
+      // "Ondertekenen en verzenden": meteen de link maken en de mail openen in intern (nog niet versturen)
+      if (f.na === 'mail') { run("UPDATE documenten SET token = ?, status = 'verstuurd', gewijzigd = ? WHERE id = ?", d.token || crypto.randomBytes(16).toString('hex'), Date.now(), did); return naar(res, '/intern/mail/nieuw?doc=' + did); }
       return naar(res, `/intern/documenten/${did}?ok=getekend`);
     }
     if (m[2] === 'versturen') {
@@ -837,6 +881,7 @@ async function intern(req, res, url, user) {
       const missen = DOCS.leeg(d, data);
       if (missen.length) return toon('Vul eerst alles in: ' + missen.join(', ') + '.');
       run("UPDATE documenten SET token = ?, status = 'verstuurd', gewijzigd = ? WHERE id = ?", d.token || crypto.randomBytes(16).toString('hex'), Date.now(), did);
+      if ((await leesBody(req)).na === 'mail') return naar(res, '/intern/mail/nieuw?doc=' + did);
       return naar(res, `/intern/documenten/${did}?ok=verstuurd`);
     }
     if (m[2] === 'concept') {

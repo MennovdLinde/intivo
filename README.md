@@ -175,3 +175,13 @@ scp data/prijsvoorstellen/* kamlinde@149.210.154.237:/opt/intivo/data/prijsvoors
 ssh kamlinde@149.210.154.237 "sudo chown -R intivo:intivo /opt/intivo/data/prijsvoorstellen"
 ```
 Een nieuw voorstel toevoegen: pdf in die map en een blok in `prijsvoorstellen.json` (geen herstart nodig). Een voorstel zonder opties staat er alleen ter archief.
+
+## Mailen met pdf (offertes en documenten)
+Op een document staan **Mailen als pdf**, **Ondertekenen en verzenden** (tekenen en meteen de mail klaarzetten) en **Verzenden naar de klant**. Je komt in Mail met een kant-en-klare tekst in de taal van het document; de pdf's gaan als bijlage mee. Standaard aangevinkt: dit document en de andere niet-ondertekende documenten van dezelfde soort voor dezelfde klant (bij Flexstand dus beide proposals). Er wordt niets verstuurd tot je op Versturen klikt. Alle mail uit intern gaat in Intivo-opmaak (`mooiHtml` in `mailbox.js`: donkere kop met logo van `https://intivo.nl/public/logo-wit.png`, voettekst, disclaimer), met een voorbeeld onder het opstelscherm.
+
+De pdf wordt op de server gemaakt (`pdf.js`) met headless Chrome uit `/opt/chrome-pdf` (ander pad: `INTIVO_CHROME`). Eenmalig installeren op de server:
+```
+sudo apt-get install -y libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libxfixes3 libgbm1 libdrm2 libpango-1.0-0 libcairo2 libasound2t64 fonts-liberation fonts-crosextra-carlito
+sudo mkdir -p /opt/chrome-pdf && cd /opt/chrome-pdf && sudo npx -y @puppeteer/browsers install chrome-headless-shell@stable --path /opt/chrome-pdf
+```
+Losse pdf downloaden: `/intern/documenten/<id>/pdf`.

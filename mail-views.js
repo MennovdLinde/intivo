@@ -53,7 +53,7 @@ function lezen(ctx, d, { beeld } = {}) {
 </div>`;
 }
 
-function opstellen(ctx, v, { fout, handtekening } = {}) {
+function opstellen(ctx, v, { fout, handtekening, voorbeeld, pdfOk = true } = {}) {
   return `<div class="kop"><h1>${v.soort === 'doorsturen' ? 'Doorsturen' : v.antwoordUid ? 'Beantwoorden' : 'Nieuwe mail'}</h1></div>
 ${meldingBlok(fout)}
 <form class="paneel rij" method="post" action="/intern/mail/verstuur" enctype="multipart/form-data">
@@ -62,12 +62,14 @@ ${meldingBlok(fout)}
   <div><label for="cc">Cc (optioneel)</label><input type="text" id="cc" name="cc" value="${esc(v.cc)}" autocomplete="off"></div>
   <div><label for="onderwerp">Onderwerp</label><input type="text" id="onderwerp" name="onderwerp" value="${esc(v.onderwerp)}" maxlength="300"></div>
   <div><label for="tekst">Bericht</label><textarea id="tekst" name="tekst" rows="14" ${v.aan ? 'autofocus' : ''}>${esc(v.tekst || `\n\n${handtekening}`)}</textarea></div>
-  <div><label for="bijlage">Bijlagen (samen maximaal 15 MB)</label><input type="file" id="bijlage" name="bijlage" multiple></div>
+  ${v.pdfs && v.pdfs.length ? `<div><label>Als pdf meesturen</label>${v.pdfs.map((p) => `<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0"><input type="checkbox" name="pdf_${p.id}" value="1" ${p.aan ? 'checked' : ''} style="width:auto"> ${esc(p.titel)}.pdf</label>`).join('')}${pdfOk ? '<p class="note" style="margin:4px 0 0">De pdf wordt bij het versturen gemaakt van de actuele versie van het document.</p>' : '<p class="note" style="margin:4px 0 0"><b>Let op:</b> op de server is nog geen Chrome voor pdf\'s geïnstalleerd (zie README, "Pdf als bijlage"). Versturen met een pdf lukt dan niet.</p>'}</div>` : ''}
+  <div><label for="bijlage">${v.pdfs && v.pdfs.length ? 'Andere bijlagen' : 'Bijlagen'} (samen maximaal 15 MB)</label><input type="file" id="bijlage" name="bijlage" multiple></div>
   ${v.soort === 'doorsturen' ? '<p class="note" style="margin:0">Bijlagen van de oorspronkelijke mail worden niet meegestuurd. Voeg ze zo nodig opnieuw toe.</p>' : ''}
-  <input type="hidden" name="inreplyto" value="${esc(v.inReplyTo)}"><input type="hidden" name="references" value="${esc(v.references)}"><input type="hidden" name="antwoord_map" value="${esc(v.antwoordMap)}"><input type="hidden" name="antwoord_uid" value="${esc(v.antwoordUid)}">
+  <input type="hidden" name="inreplyto" value="${esc(v.inReplyTo)}"><input type="hidden" name="references" value="${esc(v.references)}"><input type="hidden" name="antwoord_map" value="${esc(v.antwoordMap)}"><input type="hidden" name="antwoord_uid" value="${esc(v.antwoordUid)}"><input type="hidden" name="doc" value="${esc(v.doc || '')}">
   <p class="note" style="margin:0">Onder elk bericht komt automatisch de standaard disclaimer (in het klein).</p>
-  <div><button class="knop" type="submit">Versturen</button> <a class="knop licht" href="/intern/mail">Annuleren</a></div>
-</form>`;
+  <div><button class="knop" type="submit">Versturen</button> <a class="knop licht" href="${v.doc ? '/intern/documenten/' + esc(v.doc) : '/intern/mail'}">Annuleren</a></div>
+</form>${voorbeeld ? `<div class="paneel"><h2 style="margin-top:0">Zo ziet de mail eruit</h2><p class="note" style="margin:0 0 10px">Het voorbeeld past zich aan terwijl je typt. Er wordt pas iets verstuurd als je op Versturen klikt.</p><iframe id="mailvb" title="Voorbeeld van de mail" sandbox="" style="width:100%;height:640px;border:1px solid #dfe5f5;border-radius:10px;background:#f2f4f9" srcdoc="${esc(voorbeeld)}"></iframe></div>
+<script>(function(){var t=document.getElementById('tekst'),f=document.getElementById('mailvb'),d=document.querySelector('input[name=doc]'),k;if(!t||!f)return;t.addEventListener('input',function(){clearTimeout(k);k=setTimeout(function(){fetch('/intern/mail/voorbeeld',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({tekst:t.value,doc:d?d.value:''})}).then(function(r){return r.ok?r.text():''}).then(function(h){if(h)f.srcdoc=h})},400)})})()</script>` : ''}`;
 }
 
 function probleem(ctx, tekst) {
