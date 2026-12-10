@@ -200,7 +200,7 @@ function voetHtml(b, T) {
 
 function factuurTabel(data, S, d, T, taal) {
   const ft = factuurTotalen(data), credit = d.soort === 'creditnota';
-  const rij = ft.regels.map((r) => `<tr><td>${esc(r.o)}</td><td class="r">${esc(r.aantal)}${r.eenheid ? ' ' + esc(r.eenheid) : ''}</td><td class="r">${geld(r.prijsCent / 100, taal)}</td><td>${T.tarief[r.btw]}</td><td class="r">${geld(r.excl / 100, taal)}</td></tr>`).join('');
+  const rij = ft.regels.map((r) => `<tr><td>${esc(r.o).replace(/\n/g, '<br>')}</td><td class="r">${esc(r.aantal)}${r.eenheid ? ' ' + esc(r.eenheid) : ''}</td><td class="r">${geld(r.prijsCent / 100, taal)}</td><td>${T.tarief[r.btw]}</td><td class="r">${geld(r.excl / 100, taal)}</td></tr>`).join('');
   let h = `<table class="prijs"><thead><tr><th>${T.omschr}</th><th class="r">${T.aantal}</th><th class="r">${T.prijsExcl}</th><th>${T.btw}</th><th class="r">${T.totExcl}</th></tr></thead><tbody>${rij}</tbody></table>`;
   const tot = [`<tr><th colspan="4" class="r">${T.totExcl}</th><td class="r">${geld(ft.excl / 100, taal)}</td></tr>`];
   for (const x of FACT_BTW) if (ft.per[x.code] && (x.pct || x.code === '0')) tot.push(`<tr><th colspan="4" class="r">${T.btwOver.replace('{p}', x.label)} ${geld(ft.per[x.code].excl / 100, taal)}</th><td class="r">${geld(ft.per[x.code].btw / 100, taal)}</td></tr>`);
@@ -244,7 +244,7 @@ function rendeer(d, data, hand = {}) {
     if (a.type === 'prijs') {
       if (S.factuur) h += factuurTabel(data, S, d, T, taal);
       else {
-        const rij = (data.regels || []).map((r) => { const som = getal(r.aantal) * getal(r.prijs), vari = r.soort === 'variabel'; return `<tr><td>${esc(r.o)}<br><small>${T[r.soort] || ''}</small></td><td class="r">${esc(r.aantal)}</td><td>${esc(r.eenheid)}</td><td class="r">${vari && !getal(r.prijs) ? '–' : geld(getal(r.prijs), taal)}</td><td class="r">${vari ? '–' : geld(som, taal)}</td></tr>`; }).join('');
+        const rij = (data.regels || []).map((r) => { const som = getal(r.aantal) * getal(r.prijs), vari = r.soort === 'variabel'; return `<tr><td>${esc(r.o).replace(/\n/g, '<br>')}<br><small>${T[r.soort] || ''}</small></td><td class="r">${esc(r.aantal)}</td><td>${esc(r.eenheid)}</td><td class="r">${vari && !getal(r.prijs) ? '–' : geld(getal(r.prijs), taal)}</td><td class="r">${vari ? '–' : geld(som, taal)}</td></tr>`; }).join('');
         h += `<table class="prijs"><thead><tr><th>${T.omschr}</th><th class="r">${T.aantal}</th><th>${T.eenheid}</th><th class="r">${T.prijs}</th><th class="r">${T.totaal}</th></tr></thead><tbody>${rij}</tbody></table>`;
         const blokTot = (titel, ex, bt, inc) => `<tr><th colspan="2">${titel}</th><th class="r">${T.excl}</th><th class="r">${T.btw} ${tot.pct}%</th><th class="r">${T.incl}</th></tr><tr><td colspan="2"></td><td class="r">${geld(ex, taal)}</td><td class="r">${geld(bt, taal)}</td><td class="r"><b>${geld(inc, taal)}</b></td></tr>`;
         h += `<table class="prijs totalen"><tbody>${blokTot(T.eenmalig, tot.een, tot.eenBtw, tot.eenIncl)}${blokTot(T.maandelijks, tot.mnd, tot.mndBtw, tot.mndIncl)}</tbody></table>`;

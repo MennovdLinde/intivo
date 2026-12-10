@@ -771,7 +771,7 @@ async function intern(req, res, url, user) {
     }
     if (m[2] === 'regels') {
       const f = await leesBody(req), regels = [];
-      for (let i = 0; i < 40; i++) { const o = net(f['r' + i + '_o'], 160); if (!o) continue; regels.push({ o, aantal: net(f['r' + i + '_n'], 20), eenheid: net(f['r' + i + '_e'], 40), prijs: net(f['r' + i + '_p'], 20), soort: kies(f['r' + i + '_s'], ['eenmalig', 'maandelijks', 'variabel'], 'eenmalig'), ...(S.factuur ? { btw: kies(f['r' + i + '_b'], DOCS.FACT_BTW.map((x) => x.code), '21') } : {}) }); }
+      for (let i = 0; i < 40; i++) { const o = net(String(f['r' + i + '_o'] ?? '').replace(/\r\n?/g, '\n'), 300); if (!o) continue; regels.push({ o, aantal: net(f['r' + i + '_n'], 20), eenheid: net(f['r' + i + '_e'], 40), prijs: net(f['r' + i + '_p'], 20), soort: kies(f['r' + i + '_s'], ['eenmalig', 'maandelijks', 'variabel'], 'eenmalig'), ...(S.factuur ? { btw: kies(f['r' + i + '_b'], DOCS.FACT_BTW.map((x) => x.code), '21') } : {}) }); }
       return bewaar({ ...data, regels }, 'regels');
     }
     if (m[2] === 'artikelen') {
