@@ -401,6 +401,10 @@ async function intern(req, res, url, user) {
     const toon = (titel, html, status = 200) => stuur(res, status, v.app(ctx, titel, html));
     if (!mailbox.ingesteld()) return toon('Mail', mailViews.probleem(ctx, 'De mailbox is op de server nog niet ingesteld.'), 503);
     const sp = url.searchParams;
+    // gekozen mailopmaak (per gebruiker onthouden): 'kop' (logo bovenin) of 'handtekening' (handtekening met logo onderin)
+    const stijlKeuze = (x) => (mailbox.STIJLEN.includes(x) ? x : '');
+    const mijnStijl = stijlKeuze(instelling('mail_stijl_' + user.id)) || 'kop';
+    const voorbeelden = (tekst) => Object.fromEntries(mailbox.STIJLEN.map((st) => [st, mailbox.mooiHtml(tekst, null, { stijl: st, naam: ctx.mailNaam })]));
     const handtekening = `Met vriendelijke groet,\n\n${ctx.mailNaam}\nIntivo\nAutomatisering · Innovatie · AI\ninfo@intivo.nl | intivo.nl`;
     // Mail bij een document (offerte, overeenkomst): tekst klaarzetten met de pdf's als bijlage
     // (dit document en de andere open documenten van dezelfde soort voor dezelfde klant)
@@ -445,17 +449,17 @@ async function intern(req, res, url, user) {
         if (!soort && sp.get('doc') && !dm) return toon('Mail', mailViews.probleem(ctx, 'Dit document is niet gevonden.'), 404);
         const vb = soort ? await mailbox.voorbeeld({ map: sp.get('map'), uid: sp.get('uid'), soort, handtekening }) : dm ? dm.vb : { aan: schoon(sp.get('aan'), 200), cc: '', onderwerp: schoon(sp.get('onderwerp'), 300), tekst: '', soort: '' };
         if (!vb) return toon('Mail', mailViews.probleem(ctx, 'De oorspronkelijke mail is niet gevonden.'), 404);
-        return toon('Nieuwe mail', mailViews.opstellen(ctx, vb, { handtekening, voorbeeld: mailbox.mooiHtml(vb.tekst || `\n\n${handtekening}`), pdfOk: PDF.beschikbaar() }));
+        return toon('Nieuwe mail', mailViews.opstellen(ctx, { ...vb, stijl: mijnStijl }, { handtekening, voorbeelden: voorbeelden(vb.tekst || `\n\n${handtekening}`), pdfOk: PDF.beschikbaar() }));
       }
       // voorbeeld van de mail in Intivo-opmaak terwijl je typt
       if (pad === '/intern/mail/voorbeeld' && methode === 'POST') {
         const f = await leesBody(req);
-        return stuur(res, 200, mailbox.mooiHtml(String(f.tekst || '')), { 'Cache-Control': 'no-store' });
+        return json(res, 200, voorbeelden(String(f.tekst || '')));
       }
       if (pad === '/intern/mail/verstuur' && methode === 'POST') {
         const { velden: f, bestanden } = await mailLees(req);
         const totaal = bestanden.reduce((a, b) => a + b.data.length, 0);
-        const terug = { aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid, soort: '', doc: f.doc };
+        const terug = { aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid, soort: '', doc: f.doc, stijl: stijlKeuze(f.stijl) || mijnStijl };
         // pdf's van de aangevinkte documenten als bijlage
         const pdfIds = Object.keys(f).filter((k) => /^pdf_\d+$/.test(k) && f[k] === '1').map((k) => Number(k.slice(4)));
         const dm = f.doc ? docMail(f.doc) : null;
@@ -463,8 +467,9 @@ async function intern(req, res, url, user) {
         try {
           if (dm) for (const id of pdfIds) if (dm.vb.pdfs.some((x) => x.id === id)) bestanden.push(await docPdf(id));
           if (bestanden.reduce((a, b) => a + b.data.length, 0) > 15e6) throw new Error('De bijlagen zijn samen groter dan 15 MB.');
-          await mailbox.verstuur({ gebruiker: user.naam, aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, bijlagen: bestanden, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid });
-        } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Versturen is niet gelukt: ' + e.message, handtekening, voorbeeld: mailbox.mooiHtml(String(f.tekst || '')), pdfOk: PDF.beschikbaar() }), 400); }
+          await mailbox.verstuur({ gebruiker: user.naam, aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, bijlagen: bestanden, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid, stijl: terug.stijl });
+          zetInstelling('mail_stijl_' + user.id, terug.stijl);
+        } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Versturen is niet gelukt: ' + e.message, handtekening, voorbeelden: voorbeelden(String(f.tekst || '')), pdfOk: PDF.beschikbaar() }), 400); }
         return naar(res, '/intern/mail?verstuurd=1');
       }
       if (pad === '/intern/mail/actie' && methode === 'POST') {
@@ -791,7 +796,7 @@ async function intern(req, res, url, user) {
     const live = req.headers['x-live'] === '1';
     const bewaar = (nieuw, ok) => {
       run('UPDATE documenten SET titel = ?, klant = ?, data = ?, gewijzigd = ? WHERE id = ?', nieuw.titel, nieuw.klant, JSON.stringify(nieuw), Date.now(), did);
-      if (live) return json(res, 200, { ok: true, html: DOCS.rendeer(d, nieuw, hand).html });
+      if (live) return json(res, 200, { ok: true, html: DOCS.rendeer(d, nieuw, hand, { bewerk: true }).html });
       return naar(res, `/intern/documenten/${did}?ok=${ok}`);
     };
     const net = (x, max) => schoon(x, max).replace(/[{}§]/g, '');

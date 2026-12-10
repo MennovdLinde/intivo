@@ -212,11 +212,13 @@ function factuurTabel(data, S, d, T, taal) {
 }
 
 // Het document als pagina. hand: { menno, cj, klant } met { png, tijd, naam }.
-function rendeer(d, data, hand = {}) {
+// bewerk: onderdelen krijgen data-e="<veldnaam>" zodat je ze in het platform direct in het document kunt aanpassen.
+function rendeer(d, data, hand = {}, { bewerk = false } = {}) {
   const taal = data.taal === 'en' ? 'en' : 'nl', T = TEKST[taal], S = SOORTEN[d.soort], v = data.velden || {}, b = data.bedrijf || {};
   const datumKeys = S.velden.filter((x) => x.type === 'date').map((x) => x.key);
   const bedrijfAlias = { bedrijfsnaam: b.naam, bedrijf_adres: [b.adres, b.plaats].filter(Boolean).join(', '), kvk: b.kvk, btwnr: b.btw, iban: ibanMooi(b.iban), bedrijf_email: b.email, bedrijf_tel: b.tel };
   const ft = S.factuur ? factuurTotalen(data) : null;
+  const e = (k) => (bewerk ? ` data-e="${k}"` : ''), es = (k, html) => (bewerk ? `<span data-e="${k}">${html}</span>` : html);
   const ctx = (k) => (k === 'klant' ? data.klant : k === 'geldig_tot' ? datumTekst(geldigTot(v), taal) : k === 'vervaldatum' && S.factuur ? datumTekst(plusDagen(v.datum, v.betaal_dagen), taal) : k === 'aanhef' ? v.contact || data.klant : k === 'totaal' && ft ? geld(ft.incl / 100, taal) : k in bedrijfAlias ? bedrijfAlias[k] : datumKeys.includes(k) ? datumTekst(v[k], taal) : v[k]);
   const intivo = hand.menno || hand.cj, klant = hand.klant, tot = totalen(data), tekenen = S.tekenen !== false;
   const status = intivo && klant ? T.ondertekend : d.status === 'verstuurd' ? T.ter : d.status === 'definitief' ? T.definitief : T.concept;
@@ -230,21 +232,21 @@ function rendeer(d, data, hand = {}) {
     h += `${kopHtml(b, T)}${adres()}<p class="datumregel">${esc([v.plaats, datumTekst(v.datum, taal)].filter(Boolean).join(', '))}</p>${v.uw_ref || v.onze_ref ? `<p class="refs">${[v.uw_ref && T.ref + ': ' + esc(v.uw_ref), v.onze_ref && T.onzeRef + ': ' + esc(v.onze_ref)].filter(Boolean).join(' · ')}</p>` : ''}<p class="onderwerp"><b>${esc(v.onderwerp || data.titel)}</b></p>`;
   } else {
     if (S.kop) h += kopHtml(b, T);
-    h += `<h1>${esc(data.titel)}</h1><p class="sub">${esc(status)}${v.nummer ? ' · ' + T.nummer + ' ' + esc(v.nummer) : ''} · ${esc(datumTekst(v.datum, taal))}${d.soort === 'offerte' ? ' · ' + T.geldigTot + ' ' + esc(datumTekst(geldigTot(v), taal)) : ''}</p>`;
-    if (d.soort === 'offerte') h += `<table class="aan"><tbody><tr><th>${T.aan}</th><td><b>${esc(data.klant || '…')}</b>${v.contact ? '<br>' + T.ta + ' ' + esc(v.contact) : ''}</td><th>${T.van}</th><td><b>Intivo</b><br>info@intivo.nl</td></tr></tbody></table>`;
+    h += `<h1${e('titel')}>${esc(data.titel)}</h1><p class="sub">${esc(status)}${v.nummer ? ' · ' + T.nummer + ' ' + es('nummer', esc(v.nummer)) : ''} · ${es('datum', esc(datumTekst(v.datum, taal)))}${d.soort === 'offerte' ? ' · ' + T.geldigTot + ' ' + es('geldig_dagen', esc(datumTekst(geldigTot(v), taal))) : ''}</p>`;
+    if (d.soort === 'offerte') h += `<table class="aan"><tbody><tr><th>${T.aan}</th><td><b${e('klant')}>${esc(data.klant || '…')}</b>${v.contact || bewerk ? '<br>' + T.ta + ' ' + es('contact', esc(v.contact || '…')) : ''}</td><th>${T.van}</th><td><b>Intivo</b><br>info@intivo.nl</td></tr></tbody></table>`;
     else if (S.aanTabel) h += `<table class="aan"><tbody><tr><th>${T.aan}</th><td><b>${esc(data.klant || '…')}</b>${v.contact ? '<br>' + T.ta + ' ' + esc(v.contact) : ''}</td><th>${T.van}</th><td><b>${esc(b.naam || 'Intivo')}</b>${b.email ? '<br>' + esc(b.email) : ''}</td></tr></tbody></table>`;
   }
   let nr = 0;
-  (data.artikelen || []).forEach((a) => {
+  (data.artikelen || []).forEach((a, i) => {
     if (S.kop) {
-      if (!String(a.x || '').trim() && a.type !== 'prijs') return;
-      if (a.t && a.type !== 'los') h += `<h3>${S.nummeren === false ? '' : ++nr + '. '}${esc(a.t)}</h3>`;
-    } else h += `<h3>${a.type === 'los' ? '' : ++nr + '. '}${esc(a.t)}</h3>`;
-    h += blok(a.x, ctx, S.layout === 'brief');
+      if (!String(a.x || '').trim() && a.type !== 'prijs' && !bewerk) return;
+      if (a.t && a.type !== 'los') h += `<h3>${S.nummeren === false ? '' : ++nr + '. '}${es(`a${i}_t`, esc(a.t))}</h3>`;
+    } else h += `<h3>${a.type === 'los' ? '' : ++nr + '. '}${es(`a${i}_t`, esc(a.t))}</h3>`;
+    h += bewerk ? `<div data-e="a${i}_x" class="eblok">${blok(a.x, ctx, S.layout === 'brief') || '<p class="eleeg">Klik om tekst toe te voegen</p>'}</div>` : blok(a.x, ctx, S.layout === 'brief');
     if (a.type === 'prijs') {
       if (S.factuur) h += factuurTabel(data, S, d, T, taal);
       else {
-        const rij = (data.regels || []).map((r) => { const som = getal(r.aantal) * getal(r.prijs), vari = r.soort === 'variabel'; return `<tr><td>${esc(r.o).replace(/\n/g, '<br>')}<br><small>${T[r.soort] || ''}</small></td><td class="r">${esc(r.aantal)}</td><td>${esc(r.eenheid)}</td><td class="r">${vari && !getal(r.prijs) ? '–' : geld(getal(r.prijs), taal)}</td><td class="r">${vari ? '–' : geld(som, taal)}</td></tr>`; }).join('');
+        const rij = (data.regels || []).map((r, i) => { const som = getal(r.aantal) * getal(r.prijs), vari = r.soort === 'variabel'; return `<tr><td>${es(`r${i}_o`, esc(r.o).replace(/\n/g, '<br>'))}<br><small${e(`r${i}_s`)}>${T[r.soort] || ''}</small></td><td class="r"${e(`r${i}_n`)}>${esc(r.aantal)}</td><td${e(`r${i}_e`)}>${esc(r.eenheid)}</td><td class="r"${e(`r${i}_p`)}>${vari && !getal(r.prijs) ? '–' : geld(getal(r.prijs), taal)}</td><td class="r">${vari ? '–' : geld(som, taal)}</td></tr>`; }).join('');
         h += `<table class="prijs"><thead><tr><th>${T.omschr}</th><th class="r">${T.aantal}</th><th>${T.eenheid}</th><th class="r">${T.prijs}</th><th class="r">${T.totaal}</th></tr></thead><tbody>${rij}</tbody></table>`;
         const blokTot = (titel, ex, bt, inc) => `<tr><th colspan="2">${titel}</th><th class="r">${T.excl}</th><th class="r">${T.btw} ${tot.pct}%</th><th class="r">${T.incl}</th></tr><tr><td colspan="2"></td><td class="r">${geld(ex, taal)}</td><td class="r">${geld(bt, taal)}</td><td class="r"><b>${geld(inc, taal)}</b></td></tr>`;
         h += `<table class="prijs totalen"><tbody>${blokTot(T.eenmalig, tot.een, tot.eenBtw, tot.eenIncl)}${blokTot(T.maandelijks, tot.mnd, tot.mndBtw, tot.mndIncl)}</tbody></table>`;

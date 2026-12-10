@@ -181,7 +181,7 @@ Op een document staan **Mailen als pdf**, **Ondertekenen en verzenden** (tekenen
 
 De pdf wordt op de server gemaakt (`pdf.js`) met headless Chrome uit `/opt/chrome-pdf` (ander pad: `INTIVO_CHROME`). Eenmalig installeren op de server:
 ```
-sudo apt-get install -y libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libxfixes3 libgbm1 libdrm2 libpango-1.0-0 libcairo2 libasound2t64 fonts-liberation fonts-crosextra-carlito
+sudo apt-get install -y libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libxfixes3 libgbm1 libdrm2 libpango-1.0-0 libcairo2 libasound2t64 fonts-liberation fonts-crosextra-carlito unzip
 sudo mkdir -p /opt/chrome-pdf && cd /opt/chrome-pdf && sudo npx -y @puppeteer/browsers install chrome-headless-shell@stable --path /opt/chrome-pdf
 ```
 Losse pdf downloaden: `/intern/documenten/<id>/pdf`.

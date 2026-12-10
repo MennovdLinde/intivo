@@ -8,18 +8,45 @@ const PER_PAGINA = 25;
 // Standaardtekst onder elke verstuurde mail (op verzoek van C.J., 5 december)
 const DISCLAIMER = 'This e-mail and any attachment is for authorised use by the intended recipient(s) only. It may contain proprietary material, confidential information and/or be subject to legal privilege. It should not be copied, disclosed to, retained or used by, any other party. If you are not an intended recipient then please promptly delete this e-mail and any attachment and all copies and inform the sender. Thank you.';
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-// Mail in Intivo-opmaak: donkere kop met logo, witte kaart met de tekst, voettekst en disclaimer.
+// Mail in Intivo-opmaak, twee stijlen:
+// - 'kop': donkere kop met logo bovenin, witte kaart met de tekst, voettekst en disclaimer;
+// - 'handtekening': rustige witte mail met onderaan een e-mailhandtekening met logo (naam, Intivo, contact).
 // Een regel die precies de knop-link is, wordt een knop (bijv. de ondertekenlink van een offerte).
-const LOGO = 'https://intivo.nl/public/logo-wit.png';
+const LOGO = 'https://intivo.nl/public/logo-wit.png', LOGO_DONKER = 'https://intivo.nl/public/logo-donker.png';
+const STIJLEN = ['kop', 'handtekening'];
 const linkjes = (h) => h.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" style="color:#0034FD">$1</a>');
-const mooiHtml = (tekst, knop) => {
-  const F = 'font-family:Arial,Helvetica,sans-serif;';
+// in de handtekening-stijl vervangt de opgemaakte handtekening de getypte (naam, Intivo, slogan en contactregel onderaan)
+const HANDTEKENING_REGELS = ['intivo', 'automatisering · innovatie · ai', 'automation · innovation · ai', 'info@intivo.nl | intivo.nl', 'menno van de linde', 'c.j. kam'];
+const mooiHtml = (tekst, knop, { stijl = 'kop', naam = '' } = {}) => {
+  const F = 'font-family:Arial,Helvetica,sans-serif;', hand = stijl === 'handtekening';
+  let regels = String(tekst).split(/\r?\n/), plek = -1;
+  if (hand) {
+    // de getypte handtekening (naam, Intivo, ...) wordt op dezelfde plek de opgemaakte handtekening, ook boven een citaat
+    const weg = new Set([...HANDTEKENING_REGELS, naam.toLowerCase()]), is = (r) => weg.has(String(r || '').trim().toLowerCase());
+    const start = regels.findIndex((r, i) => r.trim().toLowerCase() === naam.toLowerCase() && is(regels[i + 1]));
+    if (start >= 0) { let eind = start; while (eind < regels.length && is(regels[eind])) eind++; regels.splice(start, eind - start, '\u0000'); plek = start; }
+  }
   const knopHtml = (k) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0"><tr><td style="border-radius:8px;background:#0034FD"><a href="${esc(k.url)}" style="${F}display:inline-block;padding:13px 26px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:8px">${esc(k.tekst)}</a></td></tr></table>`;
   const delen = []; let blok = [];
   const klaar = () => { const t = blok.join('\n').replace(/^\s*\n|\n\s*$/g, ''); if (t.trim()) delen.push(`<div style="white-space:pre-wrap">${linkjes(esc(t))}</div>`); blok = []; };
-  for (const r of String(tekst).split(/\r?\n/)) { if (knop && r.trim() === knop.url) { klaar(); delen.push(knopHtml(knop)); } else blok.push(r); }
+  for (const r of regels) { if (r === '\u0000') { klaar(); delen.push('\u0000'); } else if (knop && r.trim() === knop.url) { klaar(); delen.push(knopHtml(knop)); } else blok.push(r); }
   klaar();
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f2f4f9">
+  const kop = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>';
+  const disclaimer = `<p style="${F}font-size:10.5px;line-height:1.4;color:#8a8f9c;max-width:600px;margin:14px auto 0;text-align:left">${esc(DISCLAIMER)}</p>`;
+  if (hand) {
+    const handtekening = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:26px"><tr>
+<td style="padding-right:18px;vertical-align:middle"><img src="${LOGO_DONKER}" width="130" alt="Intivo" style="display:block;width:130px;max-width:130px;height:auto;border:0;${F}font-size:20px;font-weight:bold;color:#010E35"></td>
+<td style="border-left:3px solid #02F9FE;padding-left:16px;vertical-align:middle;${F}font-size:13.5px;line-height:1.55;color:#1d2433"><b style="font-size:15px;color:#010E35">${esc(naam || 'Intivo')}</b><br>Intivo<br><a href="mailto:info@intivo.nl" style="color:#0034FD;text-decoration:none">info@intivo.nl</a> · <a href="https://intivo.nl" style="color:#0034FD;text-decoration:none">intivo.nl</a></td>
+</tr></table>`;
+    return `${kop}<body style="margin:0;padding:0;background:#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:24px 16px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
+<tr><td style="${F}font-size:15px;line-height:1.6;color:#1d2433">${plek >= 0 ? delen.join('').replace('\u0000', handtekening) : delen.join('') + handtekening}</td></tr>
+<tr><td style="padding-top:18px;border-bottom:1px solid #e3e7f1;font-size:0;line-height:0">&nbsp;</td></tr>
+</table>${disclaimer}
+</td></tr></table></body></html>`;
+  }
+  return `${kop}<body style="margin:0;padding:0;background:#f2f4f9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f4f9"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e3e7f1">
 <tr><td style="background:#010E35;padding:22px 32px"><img src="${LOGO}" width="150" alt="Intivo" style="display:block;width:150px;max-width:150px;height:auto;border:0;${F}font-size:22px;font-weight:bold;color:#ffffff"></td></tr>
@@ -27,7 +54,7 @@ const mooiHtml = (tekst, knop) => {
 <tr><td style="padding:30px 32px 26px;${F}font-size:15px;line-height:1.6;color:#1d2433">${delen.join('')}</td></tr>
 <tr><td style="padding:16px 32px;background:#f7f8fc;border-top:1px solid #e3e7f1;${F}font-size:12px;line-height:1.5;color:#5d6a8c">Intivo · Automatisering · Innovatie · AI · <a href="https://intivo.nl" style="color:#0034FD;text-decoration:none">intivo.nl</a> · <a href="mailto:info@intivo.nl" style="color:#0034FD;text-decoration:none">info@intivo.nl</a></td></tr>
 </table>
-<p style="${F}font-size:10.5px;line-height:1.4;color:#8a8f9c;max-width:600px;margin:14px auto 0;text-align:left">${esc(DISCLAIMER)}</p>
+${disclaimer}
 </td></tr></table></body></html>`;
 };
 const NAMEN = { Menno: 'Menno van de Linde', 'C.J.': 'C.J. Kam' };
@@ -142,7 +169,7 @@ function maak({ push, instelling, zetInstelling }) {
     };
   }
 
-  async function verstuur({ gebruiker, aan, cc, onderwerp, tekst, bijlagen, inReplyTo, references, antwoordMap, antwoordUid, knop }) {
+  async function verstuur({ gebruiker, aan, cc, onderwerp, tekst, bijlagen, inReplyTo, references, antwoordMap, antwoordUid, knop, stijl }) {
     const nu = Date.now(); verstuurd = verstuurd.filter((t) => nu - t < 3600e3);
     if (verstuurd.length >= 40) throw new Error('Er zijn het afgelopen uur al veel mails verstuurd. Probeer het later opnieuw.');
     const lijst = (s) => mime.leesAdressen(String(s || '').replace(/[\r\n]+/g, ','));
@@ -152,7 +179,7 @@ function maak({ push, instelling, zetInstelling }) {
     if (!String(onderwerp || '').trim() && !String(tekst || '').trim()) throw new Error('Schrijf een onderwerp of een bericht.');
     const afzender = { naam: `${NAMEN[gebruiker] || gebruiker} (Intivo)`, adres: process.env.SMTP_USER };
     const tekstBericht = String(tekst || '');
-    const raw = mime.maakBericht({ van: afzender, aan: naar, cc: kopie, onderwerp: String(onderwerp || '').slice(0, 300), tekst: tekstBericht + '\n\n-- \n' + DISCLAIMER, html: mooiHtml(tekstBericht, knop), bijlagen, inReplyTo, references });
+    const raw = mime.maakBericht({ van: afzender, aan: naar, cc: kopie, onderwerp: String(onderwerp || '').slice(0, 300), tekst: tekstBericht + '\n\n-- \n' + DISCLAIMER, html: mooiHtml(tekstBericht, knop, { stijl, naam: NAMEN[gebruiker] || gebruiker }), bijlagen, inReplyTo, references });
     await mail.verstuurRuw(raw, [...naar, ...kopie].map((a) => a.adres));
     verstuurd.push(nu);
     // kopie in Verzonden en markeren als beantwoord (mislukt dit, dan is de mail wel verstuurd)
@@ -189,7 +216,7 @@ function maak({ push, instelling, zetInstelling }) {
     } catch (e) { status.fout = e.message; console.error('Mailcontrole mislukt:', e.message); } finally { bezig = false; }
   }
 
-  return { status, lijst, lees, htmlDeel, bijlage, actie, voorbeeld, verstuur, controleer, ingesteld: imap.ingesteld, NAMEN, mooiHtml };
+  return { status, lijst, lees, htmlDeel, bijlage, actie, voorbeeld, verstuur, controleer, ingesteld: imap.ingesteld, NAMEN, mooiHtml, STIJLEN };
 }
 
 // ---- formulier met bijlagen (multipart/form-data) lezen, zonder pakketten
