@@ -726,3 +726,7 @@ a.catrij{color:inherit;text-decoration:none}a.catrij:hover span{text-decoration:
 .tl-vink { display: flex; align-items: center; gap: 10px; font-weight: 600; margin: 0; }
 .tl-vink input { width: 20px; height: 20px; flex: none; }
 @media (max-width: 600px) { .tlj-chip { padding: 8px 13px; } .tl-uitklap .twee { grid-template-columns: 1fr; } }
+
+/* ---------- Prijsvoorstellen bij Documenten ---------- */
+.pv-keuze{display:block;padding:10px 12px;border:1px solid var(--rand,#dfe4f0);border-radius:10px;margin:0 0 8px;cursor:pointer;font-weight:400}.pv-keuze small{color:var(--zacht,#5d6a8c)}.pv-keuze:has(input:checked){border-color:#0034FD;background:#f2f5ff}
+.pv-pdf{width:100%;height:80vh;border:1px solid var(--rand,#dfe4f0);border-radius:8px;background:#fff}

@@ -164,3 +164,14 @@ cd /opt/intivo && sudo -u intivo node server.js ideeen-seed
 ```
 (De service draait als gebruiker `intivo` met de map `/opt/intivo` en de database in `/opt/intivo/data`; de scripts gebruiken dezelfde database.) `tijdlijn-seed` zet ook de demo-versie op het hoogste nummer uit de seed, zodat de eerstvolgende start geen ten onrechte nieuwe versie logt. Nieuwe regels later toevoegen kan in het platform zelf of met `tijdlijn-toevoegen`.
 Nieuwe bestanden: `tijdlijn.js`, `tijdlijn-views.js`, `seed-tijdlijn.js`, `seed-ideeen.js`; gewijzigd: `db.js`, `server.js`, `views.js`, `public/stijl.css`, `.gitignore`, `README.md`.
+
+## Prijsvoorstellen en offertes (Documenten)
+Op de pagina Documenten staat een blok "Prijsvoorstellen": per voorstel de pdf en een knop **Offerte maken** (`/intern/documenten/prijsvoorstellen/<sleutel>`). Je kiest het pakket of de optie (en bij R. Cassa de betaalwijze A, B of C) en het platform maakt een offerte als concept met de prijsregels en tekst uit het voorstel. Bij een gespreide betaalwijze wordt het eenmalige bedrag gesplitst in een deel vooraf en een bedrag per maand (afgerond op hele euro's, zoals in het voorstel). De offerte onthoudt uit welk voorstel ze komt (`data.bron`) en er komt een regel in de tijdlijn van het project. Daarna werkt alles zoals bij elke offerte: aanpassen, ondertekenen, link naar de klant.
+
+De voorstellen staan **niet in git** (klantnamen en bedragen; de repo is openbaar) maar in `data/prijsvoorstellen/`: `prijsvoorstellen.json` (voorstellen, opties, betaalwijzen, offertetekst met `{{optie}}`, `{{optie_tekst}}`, `{{betaalwijze}}`, `{{betaal_tekst}}`, `{{voorstel}}`, `{{voorstel_datum}}`; de gewone `{{klant}}`, `{{geldig_tot}}` enz. blijven werken) en de pdf's. Code: `prijsvoorstellen.js`. Op de server zetten:
+```
+ssh kamlinde@149.210.154.237 "sudo mkdir -p /opt/intivo/data/prijsvoorstellen && sudo chown kamlinde /opt/intivo/data/prijsvoorstellen"
+scp data/prijsvoorstellen/* kamlinde@149.210.154.237:/opt/intivo/data/prijsvoorstellen/
+ssh kamlinde@149.210.154.237 "sudo chown -R intivo:intivo /opt/intivo/data/prijsvoorstellen"
+```
+Een nieuw voorstel toevoegen: pdf in die map en een blok in `prijsvoorstellen.json` (geen herstart nodig). Een voorstel zonder opties staat er alleen ter archief.

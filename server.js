@@ -14,6 +14,7 @@ const boekViews = require('./boek-views');
 const mail = require('./mail');
 const agenda = require('./agenda');
 const TL = require('./tijdlijn');
+const PV = require('./prijsvoorstellen');
 const tlViews = require('./tijdlijn-views');
 
 // Wachtwoord wijzigen: node server.js zet-wachtwoord <naam> <nieuw wachtwoord>
@@ -613,7 +614,7 @@ async function intern(req, res, url, user) {
     items.sort((x, y) => y.gewijzigd - x.gewijzigd);
     const groep = DOCS.GROEPEN.includes(url.searchParams.get('groep')) ? url.searchParams.get('groep') : '', zoek = schoon(url.searchParams.get('zoek'), 80).toLowerCase();
     const lijst = items.filter((x) => (!groep || x.groep === groep) && (!zoek || [x.titel, x.soort, x.nummer].join(' ').toLowerCase().includes(zoek)));
-    return pagina('Documenten', v.documentenOverzicht(ctx, { items: lijst, groep, zoek, aantalTotaal: items.length, missend: DOCS.bedrijfMissend(bedrijfsgegevens()), sjabloonBestaat: CT.sjabloonBestaat() }));
+    return pagina('Documenten', v.documentenOverzicht(ctx, { items: lijst, groep, zoek, aantalTotaal: items.length, missend: DOCS.bedrijfMissend(bedrijfsgegevens()), sjabloonBestaat: CT.sjabloonBestaat(), voorstellen: voorstellenMetOffertes() }));
   }
   if (pad === '/intern/documenten/bedrijfsgegevens') {
     if (methode === 'GET') return pagina('Bedrijfsgegevens', v.bedrijfsPagina(ctx, bedrijfsgegevens(), { ok: url.searchParams.get('ok') }));
@@ -691,6 +692,40 @@ async function intern(req, res, url, user) {
   };
   // klantnamen uit eerdere documenten, projecten en boekingen als keuzelijst
   const klantenLijst = () => [...new Set([...q("SELECT klant AS n FROM documenten WHERE klant != ''"), ...q("SELECT klant AS n FROM projects WHERE klant != ''"), ...q("SELECT relatie AS n FROM boekingen WHERE soort = 'inkomst' AND relatie != ''")].map((x) => x.n))].sort((x, y) => x.localeCompare(y, 'nl'));
+  // Prijsvoorstellen (pdf in data/prijsvoorstellen) en offertes die daaruit gemaakt zijn
+  function voorstellenMetOffertes() {
+    const docs = q("SELECT id, titel, klant, status, data, gewijzigd FROM documenten WHERE soort = 'offerte' ORDER BY gewijzigd DESC").map((d) => { let b = null; try { b = JSON.parse(d.data).bron || null; } catch (e) { b = null; } return { ...d, bron: b }; });
+    return PV.lijst().map((p) => ({ ...p, pdfOk: PV.pdfBestaat(p), offertes: docs.filter((d) => d.bron && d.bron.voorstel === p.sleutel).map((d) => ({ id: d.id, titel: d.titel, status: d.status, keuze: d.bron.omschrijving || '', gewijzigd: d.gewijzigd })) }));
+  }
+  if ((m = pad.match(/^\/intern\/documenten\/prijsvoorstellen\/([a-z0-9-]+)(?:\/(pdf|offerte))?$/))) {
+    const p = PV.vind(m[1]);
+    if (!p) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit prijsvoorstel staat niet op de server.</p><p><a href="/intern/documenten">Terug naar de documenten</a></p>'));
+    if (!m[2] && methode === 'GET') return pagina(p.titel, v.prijsvoorstelPagina(ctx, voorstellenMetOffertes().find((x) => x.sleutel === p.sleutel), { fout: url.searchParams.get('fout') || '' }));
+    if (m[2] === 'pdf' && methode === 'GET') {
+      if (!PV.pdfBestaat(p)) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>De pdf van dit prijsvoorstel staat niet op de server.</p>'));
+      const data = fs.readFileSync(PV.pdfPad(p));
+      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `${url.searchParams.get('download') === '1' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(p.pdf)}`, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', 'Content-Length': data.length });
+      return res.end(data);
+    }
+    if (m[2] === 'offerte' && methode === 'POST') {
+      const f = await leesBody(req);
+      let o;
+      try { o = PV.offerteData(p, String(f.optie || ''), String(f.betaalwijze || '')); } catch (e) { return naar(res, `/intern/documenten/prijsvoorstellen/${p.sleutel}?fout=${encodeURIComponent(e.message)}`); }
+      const klant = schoon(p.klant, 120).replace(/[{}§]/g, '');
+      const data = DOCS.maak('offerte', o.taal, klant, volgnummer('offerte', Number(DOCS.vandaag().slice(0, 4))), bedrijfsgegevens());
+      data.titel = o.titel; data.regels = o.regels; data.bron = o.bron;
+      if (o.artikelen.length) data.artikelen = o.artikelen;
+      for (const [k, w] of Object.entries(o.velden)) if (k in data.velden && k !== 'nummer' && k !== 'datum') data.velden[k] = String(w);
+      const info = run('INSERT INTO documenten (soort,titel,klant,data,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?)', 'offerte', data.titel, klant, JSON.stringify(data), Date.now(), Date.now());
+      const did = Number(info.lastInsertRowid);
+      // in de tijdlijn van het project (als het voorstel bij een project hoort)
+      const pr = p.project ? TL.vindProject(p.project) : null;
+      if (pr) { try { TL.voegToe({ project_id: pr.id, soort: 'offerte', titel: `Offerte ${data.velden.nummer} gemaakt`, tekst: `Gemaakt uit ${o.bron.omschrijving}. Concept, nog niet verstuurd.`, bron: '/intern/documenten/' + did, user_id: user.id }); } catch (e) { console.error('Tijdlijn bijwerken mislukt:', e.message); } }
+      return naar(res, `/intern/documenten/${did}?ok=uitvoorstel`);
+    }
+    return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
+  }
+
   if ((pad === '/intern/contracten/nieuw' || pad === '/intern/documenten/nieuw') && methode === 'GET') return pagina('Nieuw document', v.nieuwDocument(ctx, url.searchParams.get('soort') || '', { klanten: klantenLijst(), missend: DOCS.bedrijfMissend(bedrijfsgegevens()) }));
   if ((pad === '/intern/contracten/nieuw' || pad === '/intern/documenten/nieuw') && methode === 'POST') {
     const f = await leesBody(req), soort = kies(f.soort, Object.keys(DOCS.SOORTEN).filter((k) => !DOCS.SOORTEN[k].verborgen), 'vrij'), taal = f.taal === 'en' ? 'en' : 'nl', klant = schoon(f.klant, 120).replace(/[{}§]/g, '');

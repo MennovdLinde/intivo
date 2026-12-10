@@ -624,17 +624,45 @@ ${S.waarschuwing ? `<div class="paneel waarschuw"><b>${esc(DOC.WAARSCHUWING)}.</
 }
 
 // Bibliotheek: sjablonen, daaronder alle documenten
-function documentenOverzicht(ctx, { items, groep, zoek, aantalTotaal, missend, sjabloonBestaat }) {
+function documentenOverzicht(ctx, { items, groep, zoek, aantalTotaal, missend, sjabloonBestaat, voorstellen = [] }) {
   const lab = (st) => `<span class="label ${st.k}">${esc(st.t)}</span>`;
   const chip = (g, t) => `<a href="/intern/documenten${g ? '?groep=' + encodeURIComponent(g) : ''}" class="${(groep || '') === g ? 'actief' : ''}">${esc(t)}</a>`;
   return `<div class="kop"><div><h1>Documenten</h1><p class="ondertitel">Sjablonen en zakelijke papieren</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="knop" href="/intern/documenten/nieuw" aria-label="Nieuw document">+ Nieuw document</a><a class="knop licht" href="/intern/documenten/bedrijfsgegevens">Bedrijfsgegevens</a></div></div>
 ${bedrijfMelding(missend)}
 <details class="paneel" ${aantalTotaal ? '' : 'open'}><summary style="cursor:pointer;font-weight:700">Start met een sjabloon (factuur, offerte, overeenkomsten, brief en meer)</summary>${sjablonenGrid()}</details>
+${voorstellenBlok(voorstellen)}
 <h2 style="margin:18px 0 6px">Mijn documenten</h2>
 <div class="chips">${chip('', 'Alles')}${DOC.GROEPEN.map((g) => chip(g, g)).join('')}</div>
 <form class="mailzoek" method="get" action="/intern/documenten"><input type="hidden" name="groep" value="${esc(groep)}"><input type="search" name="zoek" value="${esc(zoek)}" placeholder="Zoek op titel, klant of nummer" autocomplete="off"><button class="knop klein licht" type="submit">Zoeken</button></form>
 ${items.length ? items.map((c) => `<a class="item" href="${c.href}"><b>${esc(c.titel)}</b><span class="label grijs">${esc(c.soort)}</span>${lab(c.status)}${c.geboekt ? '<span class="label groen">in boekhouding</span>' : ''}</a>`).join('') : `<div class="paneel"><p class="leeg" style="margin:0">${aantalTotaal ? 'Niets gevonden met dit filter.' : 'Nog geen documenten. Kies hierboven een sjabloon om te beginnen.'}${sjabloonBestaat ? '' : ' Het sjabloon van de samenwerkingsovereenkomst tussen de oprichters staat niet op de server (<code>data/contracten/samenwerkingsovereenkomst.md</code>).'}</p></div>`}
 <div class="paneel"><p class="note" style="margin:0">Alle sjablonen zijn conceptteksten. Laat overeenkomsten, voorwaarden en de verwerkersovereenkomst juridisch controleren, en facturen en btw fiscaal, voordat je ze gebruikt.</p></div>`;
+}
+
+// Prijsvoorstellen bij Documenten: de pdf en een knop om er een offerte uit te maken
+const datumKort = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? new Date(iso + 'T12:00:00Z').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
+const docLabel = (st) => (st === 'ondertekend' ? '<span class="label groen">ondertekend</span>' : st === 'verstuurd' ? '<span class="label oranje">verstuurd</span>' : '<span class="label grijs">concept</span>');
+function voorstellenBlok(lijst) {
+  if (!lijst.length) return '';
+  return `<h2 style="margin:18px 0 6px">Prijsvoorstellen</h2>
+<div class="deckgrid">${lijst.map((p) => `<div class="paneel deckkaart"><h3 style="margin:0 0 4px">${esc(p.klant)}</h3><p style="margin:0 0 8px;color:var(--zacht)">${esc(p.titel)}${p.datum ? ' · ' + esc(datumKort(p.datum)) : ''}</p>
+  ${p.status ? `<p style="margin:0 0 10px"><span class="label ${p.akkoord ? 'groen' : 'oranje'}">${esc(p.status)}</span>${p.offertes.length ? ` <span class="label grijs">${p.offertes.length} ${p.offertes.length === 1 ? 'offerte' : 'offertes'}</span>` : ''}</p>` : ''}
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="knop klein${(p.opties || []).length ? '' : ' licht'}" href="/intern/documenten/prijsvoorstellen/${esc(p.sleutel)}">${(p.opties || []).length ? 'Offerte maken' : 'Openen'}</a>${p.pdfOk ? `<a class="knop klein licht" href="/intern/documenten/prijsvoorstellen/${esc(p.sleutel)}/pdf" target="_blank" rel="noopener">Bekijk pdf</a>` : ''}</div></div>`).join('')}</div>`;
+}
+function prijsvoorstelPagina(ctx, p, { fout } = {}) {
+  const geld = (n) => '€ ' + Math.round(Number(n) || 0).toLocaleString('nl-NL');
+  const bw = p.betaalwijzen || [], opties = p.opties || [];
+  const gekozen = (opties.find((o) => o.akkoord) || opties[0] || {}).sleutel;
+  const optieHtml = opties.map((o) => `<label class="pv-keuze"><input type="radio" name="optie" value="${esc(o.sleutel)}" ${o.sleutel === gekozen ? 'checked' : ''} required> <b>${esc(o.naam)}</b> · ${geld(o.prijs)} eenmalig${Number(o.maand) ? ` + ${geld(o.maand)} per maand` : ''}${o.akkoord ? ' <span class="label groen">akkoord</span>' : ''}${o.omschrijving ? `<br><small>${esc(o.omschrijving)}</small>` : ''}</label>`).join('');
+  const bwHtml = bw.length ? `<h3 style="margin:16px 0 6px">Betaalwijze</h3>${bw.map((b, i) => `<label class="pv-keuze"><input type="radio" name="betaalwijze" value="${esc(b.sleutel)}" ${(p.betaalwijzeGekozen ? b.sleutel === p.betaalwijzeGekozen : i === 0) ? 'checked' : ''} required> <b>${esc(b.naam)}</b>${b.uitleg ? `<br><small>${esc(b.uitleg)}</small>` : ''}</label>`).join('')}` : '';
+  return `<div class="kop"><div><h1>${esc(p.titel)}</h1><p class="ondertitel">${esc(p.klant)}${p.datum ? ' · ' + esc(datumKort(p.datum)) : ''}${p.status ? ' · ' + esc(p.status) : ''}</p></div><a class="knop licht" href="/intern/documenten">Terug naar de documenten</a></div>
+${fout ? `<div class="paneel"><b>${esc(fout)}</b></div>` : ''}
+${p.notitie ? `<div class="paneel"><p style="margin:0">${esc(p.notitie)}</p></div>` : ''}
+${opties.length ? `<form method="post" action="/intern/documenten/prijsvoorstellen/${esc(p.sleutel)}/offerte" class="paneel"><h2 style="margin-top:0">Offerte maken</h2>
+<p style="margin:0 0 10px">Kies wat de klant neemt. Je krijgt een offerte als concept met de prijsregels en tekst uit dit voorstel; daarna kun je alles nog aanpassen, ondertekenen en via een link laten tekenen.</p>
+<h3 style="margin:10px 0 6px">${opties.length > 1 ? 'Pakket of optie' : 'Optie'}</h3>${optieHtml}${bwHtml}
+<p style="margin:14px 0 0"><button class="knop" type="submit">Maak offerte</button></p></form>` : ''}
+${p.offertes.length ? `<div class="paneel"><h2 style="margin-top:0">Offertes uit dit voorstel</h2>${p.offertes.map((d) => `<a class="item" href="/intern/documenten/${d.id}"><b>${esc(d.titel)}</b><span class="label grijs">${esc(d.keuze.replace(p.titel + ': ', ''))}</span>${docLabel(d.status)}</a>`).join('')}</div>` : ''}
+${p.pdfOk ? `<div class="paneel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">Het voorstel</h2><span><a href="/intern/documenten/prijsvoorstellen/${esc(p.sleutel)}/pdf" target="_blank" rel="noopener">Op volledig scherm</a> · <a href="/intern/documenten/prijsvoorstellen/${esc(p.sleutel)}/pdf?download=1">Download</a></span></div><iframe class="pv-pdf" src="/intern/documenten/prijsvoorstellen/${esc(p.sleutel)}/pdf" title="${esc(p.titel)}"></iframe></div>` : '<div class="paneel"><p class="leeg" style="margin:0">De pdf van dit voorstel staat niet op de server.</p></div>'}`;
 }
 
 function bedrijfsPagina(ctx, b, { ok, fout } = {}) {
@@ -650,7 +678,7 @@ function documentPagina(ctx, d, data, o) {
   const S = DOC.SOORTEN[d.soort], hand = o.hand, vergrendeld = o.vergrendeld, dis = vergrendeld ? 'disabled' : '', doc = DOC.rendeer(d, data, hand), missen = DOC.leeg(d, data);
   const tekenen = S.tekenen !== false, intivo = hand.menno || hand.cj, klaar = d.status === 'ondertekend', definitief = d.status === 'definitief';
   const tijd = (ms) => new Date(ms).toLocaleString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
-  const meldingen = { opgeslagen: 'De gegevens zijn opgeslagen.', regels: 'De regels zijn opgeslagen.', artikelen: 'De artikelen zijn opgeslagen.', getekend: 'Je handtekening is vastgelegd.', verstuurd: 'De ondertekenlink staat klaar. Stuur hem naar de klant.', concept: 'Het document staat weer als concept.', definitief: 'Het document is definitief. Je kunt het opslaan als pdf.', gedupliceerd: 'Dit is een kopie als nieuw concept, met een nieuw nummer en de datum van vandaag.' };
+  const meldingen = { opgeslagen: 'De gegevens zijn opgeslagen.', regels: 'De regels zijn opgeslagen.', artikelen: 'De artikelen zijn opgeslagen.', getekend: 'Je handtekening is vastgelegd.', verstuurd: 'De ondertekenlink staat klaar. Stuur hem naar de klant.', concept: 'Het document staat weer als concept.', definitief: 'Het document is definitief. Je kunt het opslaan als pdf.', gedupliceerd: 'Dit is een kopie als nieuw concept, met een nieuw nummer en de datum van vandaag.', uitvoorstel: 'De offerte is gemaakt uit het prijsvoorstel. Controleer de gegevens, regels en artikelen voordat je ondertekent en verstuurt.' };
   const lab = klaar ? '<span class="label groen">ondertekend door beide partijen</span>' : definitief ? '<span class="label groen">definitief</span>' : d.status === 'verstuurd' ? '<span class="label oranje">verstuurd, wacht op de klant</span>' : intivo ? '<span class="label oranje">door Intivo ondertekend, nog niet verstuurd</span>' : '<span class="label grijs">concept</span>';
   const live = vergrendeld ? '' : ' data-live';
   const velden = `<form method="post" action="/intern/documenten/${d.id}/opslaan" class="paneel"${live}><h2 style="margin-top:0">Gegevens<span class="livestatus"></span></h2>
@@ -684,7 +712,7 @@ ${!vergrendeld ? `<form method="post" action="/intern/documenten/${d.id}/verwijd
 })();</script>`;
   return `<style>${contractCss}${docCss}</style>
 <div class="kop"><div><h1>${esc(data.titel)}</h1><span class="label grijs">${esc(S.label)}</span> ${lab}</div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="knop klein" href="/intern/documenten/${d.id}/document?print=1" target="_blank" rel="noopener">Opslaan als pdf</a><form method="post" action="/intern/documenten/${d.id}/dupliceer" style="display:inline"><button class="knop klein licht" type="submit">Dupliceren</button></form><a class="knop klein licht" href="/intern/documenten">Terug</a></div></div>
-${o.ok && meldingen[o.ok] ? `<div class="paneel"><b>${esc(meldingen[o.ok])}</b></div>` : ''}${o.fout ? `<div class="paneel"><b>${esc(o.fout)}</b></div>` : ''}
+${o.ok && meldingen[o.ok] ? `<div class="paneel"><b>${esc(meldingen[o.ok])}</b></div>` : ''}${data.bron && data.bron.voorstel ? `<p class="note" style="margin:0 0 10px">Gemaakt uit prijsvoorstel: <a href="/intern/documenten/prijsvoorstellen/${esc(data.bron.voorstel)}">${esc(data.bron.omschrijving || data.bron.voorstel)}</a></p>` : ''}${o.fout ? `<div class="paneel"><b>${esc(o.fout)}</b></div>` : ''}
 ${S.waarschuwing && !klaar ? `<div class="paneel waarschuw"><b>${esc(DOC.WAARSCHUWING)}.</b> De tekst is een standaardopzet; pas hem aan voor jullie situatie.</div>` : ''}
 ${bedrijfMelding(o.missend, S.bedrijfNodig ? 'Bedrijfsgegevens ontbreken (nodig om definitief te maken)' : 'In het briefhoofd ontbreekt')}
 ${vergrendeld && tekenen && !definitief ? (klaar ? '<div class="paneel"><p style="margin:0">Dit document is door beide partijen ondertekend en staat vast. Voor een wijziging maak je een nieuw document (bijvoorbeeld met Dupliceren).</p></div>' : '<div class="paneel"><p style="margin:0">Er staat al een handtekening onder dit document. Daarom is het vergrendeld. Met "Terug naar concept" onderaan kun je het weer aanpassen.</p></div>') : ''}${definitief ? '<div class="paneel"><p style="margin:0">Dit document is definitief en daarom vergrendeld. Met "Terug naar concept" kun je het weer aanpassen.</p></div>' : ''}
@@ -946,4 +974,4 @@ ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<di
 </script>`;
 }
 
-module.exports = { esc, contractCss, docCss, nieuwDocument, documentenOverzicht, bedrijfsPagina, documentPagina, publiekDocument, contractPagina, feedbackOverzicht, salesdecks, urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+module.exports = { esc, contractCss, docCss, nieuwDocument, documentenOverzicht, prijsvoorstelPagina, bedrijfsPagina, documentPagina, publiekDocument, contractPagina, feedbackOverzicht, salesdecks, urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
