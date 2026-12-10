@@ -15,6 +15,7 @@ const mail = require('./mail');
 const agenda = require('./agenda');
 const TL = require('./tijdlijn');
 const PV = require('./prijsvoorstellen');
+const SCAN = require('./bonscan');
 const PDF = require('./pdf');
 const tlViews = require('./tijdlijn-views');
 
@@ -620,7 +621,15 @@ async function intern(req, res, url, user) {
     const bn = q1('SELECT id FROM boeking_bonnen WHERE pad = ?', m[1] + '.' + m[2]);
     return bn ? naar(res, '/intern/boekhouding/bon/' + bn.id) : stuur(res, 404, 'Niet gevonden');
   }
-  if (pad === '/intern/boekhouding/nieuw' && methode === 'GET') return pagina('Nieuwe boeking', boekViews.formulier(ctx, null, { projecten: boekProjecten(), soort: BOEKSOORT(url.searchParams.get('soort')), vandaag: agenda.vandaag() }));
+  // Bon scannen: foto naar de AI, voorstel voor de vakken terug (er wordt niets opgeslagen)
+  if (pad === '/intern/boekhouding/scan' && methode === 'POST') {
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim();
+    const delen = []; let n = 0, teGroot = false;
+    for await (const d of req) { n += d.length; if (n > 8e6) { teGroot = true; break; } delen.push(d); }
+    if (teGroot) return json(res, 413, { ok: false, fout: 'De foto is te groot (maximaal 8 MB).' });
+    return json(res, 200, await SCAN.lees(Buffer.concat(delen), type));
+  }
+  if (pad === '/intern/boekhouding/nieuw' && methode === 'GET') return pagina('Nieuwe boeking', boekViews.formulier(ctx, null, { projecten: boekProjecten(), soort: BOEKSOORT(url.searchParams.get('soort')), vandaag: agenda.vandaag(), scan: SCAN.aan() }));
   const teGroot = (soort) => stuur(res, 413, v.app(ctx, 'Boeking', boekViews.formulier(ctx, null, { fout: 'De bestanden zijn samen te groot (maximaal 40 MB per keer). Er is niets opgeslagen. Kies minder of kleinere bonnen, of voeg ze in meerdere keren toe.', projecten: boekProjecten(), soort })));
   if (pad === '/intern/boekhouding' && methode === 'POST') {
     const { velden: f, bestanden, teGroot: groot } = await mailLees(req, BON_TOTAAL, true);

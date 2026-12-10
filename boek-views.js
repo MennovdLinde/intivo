@@ -9,13 +9,15 @@ const jsonIn = (o) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028
 const UITLEG_CAT = 'Categorieën zijn een hulpmiddel; de boekhouder of accountant bevestigt de categorisering.';
 
 // Bon toevoegen: foto maken (camera op telefoon) of bestand kiezen (foto of pdf), meerdere mogelijk. De script onderaan verzamelt de keuzes en verkleint grote foto's.
-function bonVelden(bonnen = []) {
+function bonVelden(bonnen = [], scan = false) {
   return `<div class="bonkies" data-bonkies>
+  ${scan ? '<label class="knop bonknop">Bon scannen<input type="file" accept="image/*" data-scan hidden></label>' : ''}
   <label class="knop licht bonknop">Foto maken<input type="file" accept="image/*" capture="environment" name="bon" hidden></label>
   <label class="knop licht bonknop">Foto of pdf kiezen<input type="file" accept="image/*,application/pdf" multiple name="bon" hidden></label>
   <input type="file" multiple hidden data-verzamel>
   <ul class="bonlijst" data-bonlijst aria-live="polite"></ul>
-  <p class="note" style="margin:6px 0 0">Foto, jpg, png, webp of pdf, tot 15 MB per bestand. Er wordt niets automatisch uitgelezen; de bon dient als bewijs bij de boeking.${bonnen.length ? '' : ''}</p></div>`;
+  <p class="scanmeld" data-scanmeld aria-live="polite"></p>
+  <p class="note" style="margin:6px 0 0">Foto, jpg, png, webp of pdf, tot 15 MB per bestand.${scan ? ' Met <b>Bon scannen</b> leest de AI (Claude van Anthropic) de foto en vult de vakken hierboven in; controleer ze altijd voor je opslaat. De foto wordt ook als bewijs toegevoegd.' : ' De bon dient als bewijs bij de boeking.'}${bonnen.length ? '' : ''}</p></div>`;
 }
 const bonScript = `<script>
 (function () {
@@ -30,6 +32,15 @@ const bonScript = `<script>
       return new Promise(function (ok) { c.toBlob(function (b) { ok(b && b.size < f.size ? new File([b], f.name.replace(/\\.[^.]*$/, '') + '.jpg', { type: 'image/jpeg', lastModified: f.lastModified }) : f); }, 'image/jpeg', 0.85); });
     }).catch(function () { return f; });
   }
+  function klein(f, max) {
+    if (!window.createImageBitmap) return Promise.resolve(f);
+    return createImageBitmap(f).then(function (bm) {
+      var s = Math.min(1, max / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
+      c.width = Math.round(bm.width * s); c.height = Math.round(bm.height * s);
+      c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+      return new Promise(function (ok) { c.toBlob(function (b) { ok(b || f); }, 'image/jpeg', 0.88); });
+    }).catch(function () { return f; });
+  }
   document.querySelectorAll('[data-bonkies]').forEach(function (doos) {
     var agg = doos.querySelector('[data-verzamel]'), lijst = doos.querySelector('[data-bonlijst]'), bron = doos.querySelectorAll('input[name=bon]'), files = [];
     try { new DataTransfer(); } catch (e) { return; } // te oud: de gewone velden blijven werken
@@ -38,6 +49,20 @@ const bonScript = `<script>
       var dt = new DataTransfer(); files.forEach(function (f) { dt.items.add(f); }); agg.files = dt.files;
       lijst.innerHTML = ''; files.forEach(function (f, i) { var li = document.createElement('li'); li.textContent = f.name + ' (' + formatMB(f.size) + ') '; var x = document.createElement('button'); x.type = 'button'; x.className = 'bonweg'; x.textContent = 'Weghalen'; x.onclick = function () { files.splice(i, 1); teken(); }; li.appendChild(x); lijst.appendChild(li); });
     }
+    var scan = doos.querySelector('[data-scan]'), meld = doos.querySelector('[data-scanmeld]');
+    if (scan) scan.addEventListener('change', function () {
+      var f = scan.files[0]; scan.value = ''; if (!f) return;
+      meld.className = 'scanmeld bezig'; meld.textContent = 'De bon wordt gelezen…';
+      klein(f, 1568).then(function (k) {
+        verklein(f).then(function (bewijs) { if (!files.some(function (g) { return g.name === bewijs.name && g.size === bewijs.size; })) { files.push(bewijs); teken(); } });
+        return fetch('/intern/boekhouding/scan', { method: 'POST', headers: { 'Content-Type': k.type }, body: k }).then(function (r) { return r.json(); });
+      }).then(function (j) {
+        if (!j.ok) { meld.className = 'scanmeld fout'; meld.textContent = j.fout || 'Het lezen is mislukt.'; return; }
+        if (!j.velden.leesbaar && !j.velden.regels.length) { meld.className = 'scanmeld fout'; meld.textContent = 'De bon was niet te lezen. ' + (j.velden.opmerking || 'Vul hem zelf in.'); return; }
+        if (window.boekVul) window.boekVul(j.velden);
+        meld.className = 'scanmeld ok'; meld.textContent = 'Ingevuld uit de bon. Controleer datum, bedragen, btw en categorie voor je opslaat.' + (j.velden.opmerking ? ' Let op: ' + j.velden.opmerking : '');
+      }).catch(function () { meld.className = 'scanmeld fout'; meld.textContent = 'Het lezen is mislukt. Probeer het nog eens of vul de bon zelf in.'; });
+    });
     bron.forEach(function (i) { i.addEventListener('change', function () {
       var nieuw = Array.prototype.slice.call(i.files); i.value = '';
       Promise.all(nieuw.map(verklein)).then(function (r) { r.forEach(function (f) { if (!files.some(function (g) { return g.name === f.name && g.size === f.size; })) files.push(f); }); teken(); });
@@ -108,7 +133,7 @@ ${perTarief.length > 1 ? `<p class="note" style="margin:10px 0 0">Per tarief: ${
 
 // Formulier: een of meer regels, elk met bedrag, tarief en categorie. Bedragen incl. of excl. btw (één keuze voor de hele boeking).
 // regels: [{ b: bedrag als tekst, t: tarief, c: categorie, o: omschrijving }]
-function formulier(ctx, b, { fout, projecten = [], soort, regels, modus = 'incl', bonnen = [], vandaag = '' } = {}) {
+function formulier(ctx, b, { fout, projecten = [], soort, regels, modus = 'incl', bonnen = [], vandaag = '', scan = false } = {}) {
   const nieuw = !b || !b.id, sk = (b && b.soort) || soort || 'kosten';
   const opties = (lijst, gekozen) => lijst.map((x) => `<option ${x === gekozen ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const start = regels && regels.length ? regels : [{ b: '', t: '21', c: '', o: '' }];
@@ -132,7 +157,7 @@ ${meld(fout)}
     <p class="note" style="margin:8px 0 0">${esc(UITLEG_CAT)}</p>
   </fieldset>
   <div><label><input type="checkbox" name="betaald" value="1" id="betaald" ${b ? (b.betaald ? 'checked' : '') : sk === 'kosten' ? 'checked' : ''} style="width:auto"> Betaald</label></div>
-  <div><label>Bon of factuur toevoegen</label>${bonVelden(bonnen)}</div>
+  <div><label>Bon of factuur toevoegen</label>${bonVelden(bonnen, scan)}</div>
   ${bonnen.length ? `<div><label>Bonnen bij deze boeking</label><div class="bonnen">${bonnen.map((n) => `<div class="bonkaart">${/\.(png|jpg|webp)$/.test(n.pad) ? `<a href="/intern/boekhouding/bon/${n.id}" target="_blank" rel="noopener"><img class="bonbeeld" src="/intern/boekhouding/bon/${n.id}" alt="${esc(n.naam)}" loading="lazy"></a>` : `<a class="knop klein licht" href="/intern/boekhouding/bon/${n.id}" target="_blank" rel="noopener">pdf openen</a>`}<small>${esc(n.naam)}</small><label style="font-size:14px"><input type="checkbox" name="bonweg_${n.id}" value="1" style="width:auto"> Verwijderen</label></div>`).join('')}</div></div>` : ''}
   <div><button class="knop" type="submit">Opslaan</button> <a class="knop licht" href="${nieuw ? '/intern/boekhouding' : `/intern/boekhouding/${b.id}`}">Annuleren</a></div>
 </form>
@@ -178,6 +203,11 @@ ${nieuw ? '' : `<div class="paneel"><form method="post" action="/intern/boekhoud
   function zet(regels) { wrap.innerHTML = ''; regels.forEach(function (r, i) { wrap.appendChild(rij(r, i)); }); allesBij(); }
   function lees() { return Array.prototype.map.call(wrap.querySelectorAll('.regelbox'), function (el) { var i = el.dataset.i; return { b: form['r' + i + '_b'].value, t: form['r' + i + '_t'].value, c: form['r' + i + '_c'].value, o: form['r' + i + '_o'].value }; }); }
   zet(D.regels);
+  // Bon scannen: vult de vakken met het voorstel van de AI
+  window.boekVul = function (v) {
+    ['datum', 'relatie', 'factuurnr', 'omschrijving'].forEach(function (k) { if (v[k]) form[k].value = v[k]; });
+    if (v.regels && v.regels.length) { form.querySelector('input[name=modus][value=incl]').checked = true; zet(v.regels.map(function (r) { return { b: r.b, t: r.t, c: soort() === 'kosten' ? r.c : '', o: r.o }; })); }
+  };
   document.getElementById('regelplus').onclick = function () { var l = lees(); if (l.length >= MAXR) return; var vorige = l[l.length - 1]; l.push({ b: '', t: vorige && vorige.t === '21' ? '9' : '21', c: '', o: '' }); zet(l); wrap.querySelector('.regelbox:last-child input').focus(); };
   wrap.addEventListener('click', function (e) { if (e.target.classList.contains('regelweg')) { var el = e.target.closest('.regelbox'), l = lees(); l.splice(Array.prototype.indexOf.call(wrap.children, el), 1); zet(l); } });
   wrap.addEventListener('input', allesBij);

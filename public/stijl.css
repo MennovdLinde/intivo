@@ -730,3 +730,6 @@ a.catrij{color:inherit;text-decoration:none}a.catrij:hover span{text-decoration:
 /* ---------- Prijsvoorstellen bij Documenten ---------- */
 .pv-keuze{display:block;padding:10px 12px;border:1px solid var(--rand,#dfe4f0);border-radius:10px;margin:0 0 8px;cursor:pointer;font-weight:400}.pv-keuze small{color:var(--zacht,#5d6a8c)}.pv-keuze:has(input:checked){border-color:#0034FD;background:#f2f5ff}
 .pv-pdf{width:100%;height:80vh;border:1px solid var(--rand,#dfe4f0);border-radius:8px;background:#fff}
+
+/* ---------- Bon scannen met AI ---------- */
+.scanmeld:empty{display:none}.scanmeld{margin:8px 0 0;padding:8px 12px;border-radius:8px;font-size:14.5px}.scanmeld.bezig{background:#eef2ff}.scanmeld.ok{background:#e8f6ee}.scanmeld.fout{background:#fdecea}

@@ -185,3 +185,8 @@ sudo apt-get install -y libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64
 sudo mkdir -p /opt/chrome-pdf && cd /opt/chrome-pdf && sudo npx -y @puppeteer/browsers install chrome-headless-shell@stable --path /opt/chrome-pdf
 ```
 Losse pdf downloaden: `/intern/documenten/<id>/pdf`.
+
+## Bon scannen (Boekhouding)
+Bij een nieuwe boeking staat de knop **Bon scannen**: maak of kies een foto van een bon of factuur. De browser verkleint de foto (max. 1568 px) en stuurt hem naar `/intern/boekhouding/scan`; `bonscan.js` laat Claude (Anthropic API, model `claude-haiku-4-5`, gestructureerd antwoord) leverancier, datum, bonnummer, omschrijving en per btw-tarief het bedrag incl. btw en een categorie teruggeven. Het formulier wordt ingevuld en de foto komt als bewijs bij de boeking; er wordt niets opgeslagen tot je zelf op Opslaan drukt. Wijkt de som van de regels af van het totaal op de bon, dan staat dat in de melding.
+
+Zonder pakketten (directe `fetch` naar de Messages API). Aanzetten: zet `ANTHROPIC_API_KEY=...` in `/etc/intivo.env` op de server (zelf intypen, niet in git) en draai `update.sh` (herstart). Zonder sleutel is de knop er niet. Ander model kiezen kan met `INTIVO_AI_MODEL` in hetzelfde bestand (bijv. `claude-opus-5-5`, nauwkeuriger maar duurder). Kosten: ongeveer een derde cent per bon met Haiku (schatting: ca. 1.700 tokens in, 200 uit); het aantal tokens per scan staat in het log (`journalctl -u intivo`).
