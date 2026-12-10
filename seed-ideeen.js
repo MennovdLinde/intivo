@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { db } = require('./db');
 
-const BEDRIJVEN = ['Intivo', 'Wijntje'], FASEN = ['Nieuw', 'Uitwerken', 'Valideren', 'Gestart', 'Geparkeerd'];
+const BEDRIJVEN = ['Intivo', 'Wijntje'], FASEN = ['Nieuw', 'Gestart', 'Geparkeerd'];
 
 function draai() {
   const bestand = path.join(__dirname, 'seed', 'ideeen.json');

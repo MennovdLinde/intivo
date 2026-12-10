@@ -30,7 +30,7 @@ if (process.argv[2] === 'idee-toevoegen') {
   if (!gebruiker) { console.error('Onbekende eigenaar: ' + o.eigenaar); process.exit(1); }
   const nu = Date.now();
   const id = db.prepare('INSERT INTO ideas (bedrijf,titel,samenvatting,fase,probleem,doelgroep,verdienmodel,volgende_stap,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-    .run(['Intivo', 'Wijntje'].includes(o.bedrijf) ? o.bedrijf : 'Intivo', String(o.titel).slice(0, 200), o.samenvatting || '', ['Nieuw', 'Uitwerken', 'Valideren', 'Gestart', 'Geparkeerd'].includes(o.fase) ? o.fase : 'Nieuw', o.probleem || '', o.doelgroep || '', o.verdienmodel || '', o.volgende_stap || '', gebruiker.id, nu, nu).lastInsertRowid;
+    .run(['Intivo', 'Wijntje'].includes(o.bedrijf) ? o.bedrijf : 'Intivo', String(o.titel).slice(0, 200), o.samenvatting || '', ['Nieuw', 'Gestart', 'Geparkeerd'].includes(o.fase) ? o.fase : 'Nieuw', o.probleem || '', o.doelgroep || '', o.verdienmodel || '', o.volgende_stap || '', gebruiker.id, nu, nu).lastInsertRowid;
   (o.notities || []).forEach((tekst, i) => db.prepare("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('idea',?,?,?,?)").run(id, gebruiker.id, String(tekst), nu + i));
   console.log(`Idee toegevoegd (nummer ${id}) met ${(o.notities || []).length} notities.`);
   process.exit(0);
@@ -92,7 +92,7 @@ if (process.argv[2] === 'ideeen-seed') { require('./seed-ideeen').draai(); proce
 const DEMO_PAD = new RegExp('^/intern/(' + DEMO_SLEUTELS + ')(/|$)');
 const TYPES = { '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const BEDRIJVEN = ['Intivo', 'Wijntje'];
-const FASEN = ['Nieuw', 'Uitwerken', 'Valideren', 'Gestart', 'Geparkeerd'];
+const FASEN = ['Nieuw', 'Gestart', 'Geparkeerd'];
 const STATUSSEN = ['Verkennen', 'Lopend', 'Wacht op klant', 'Gepauzeerd', 'Afgerond'];
 
 const q = (sql, ...a) => db.prepare(sql).all(...a);

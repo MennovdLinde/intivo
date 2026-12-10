@@ -114,6 +114,7 @@ try { db.exec("ALTER TABLE afspraken ADD COLUMN deelnemers TEXT NOT NULL DEFAULT
 try { db.exec('ALTER TABLE boekingen ADD COLUMN btw_cent INTEGER'); } catch (e) { /* kolom bestaat al */ }
 try { db.exec('ALTER TABLE boekingen ADD COLUMN doc_id INTEGER'); } catch (e) { /* kolom bestaat al */ } // factuur (document) waaruit de boeking is gemaakt
 try { db.exec("ALTER TABLE contracten ADD COLUMN bron TEXT NOT NULL DEFAULT ''"); } catch (e) { /* kolom bestaat al */ }
+db.exec("UPDATE ideas SET fase = 'Nieuw' WHERE fase IN ('Uitwerken', 'Valideren')"); // fasen Uitwerken en Valideren bestaan niet meer
 
 // Boekhouding: elke bestaande boeking wordt één regel (zelfde bedrag en tarief, categorie naar de nieuwe indeling) en elke bon komt in boeking_bonnen.
 // De oude kolommen in boekingen blijven ongewijzigd staan. Veilig om vaker te draaien: alleen wat nog ontbreekt wordt toegevoegd, alles in één transactie.
