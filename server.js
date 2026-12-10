@@ -54,15 +54,17 @@ const SALESDECKS = [
 const DEMOS = {
   skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}', tabs: { start: 'Start', zoek: 'Zoeken', plan: 'Plannen', dag: 'Dagplanning', dek: 'Dekking', over: 'Overzicht' }, rollen: {} },
   workforce: { naam: 'Flexstand', bestand: 'workforce.html', tabs: { dash: 'Dashboard', mens: 'Medewerkers', klant: 'Klanten en projecten', docs: 'Documenten en compliance', plan: 'Planning', oper: 'Wagenparkbeheer', fin: 'Finance', mail: 'Mail', rapp: 'Rapportage en analyse', beheer: 'Instellingen en beheer', mijn: 'Mijn werk', teken: 'Contracten (klant)' }, rollen: { admin: 'Manager', beheer: 'Administratie', mw: 'Medewerker', acc: 'Accountant', klant: 'Klant' }, css: 'footer{display:none!important}header{position:static!important}' },
+  rcassa: { naam: 'R. Cassa', bestand: 'rcassa.html', knop: 'aside button.nav.on', rolKnop: '#modeSeg button.on', alleenRol: ['portal', 'app'], tabs: { dash: 'Dashboard', plan: 'Planning', bus: 'Voertuigplanning', inbox: 'Berichten', taken: 'Taken', pa: 'Assistent', klant: 'Klanten', opdr: 'Opdrachten', kaart2: 'Locaties', team: 'Medewerkers', verlof: 'Verlof', chk: 'Checklists', werk: 'Werkorders', uren: 'Uren en marge', zones: 'Wie deed wat', fin: 'Offertes en facturen', fact: 'Factuurontwerp', inkoop: 'Inkoop en mail', sal: 'Salaris', bk: 'Boekhouding', rap: 'Rapporten', mid: 'Middelen', stock: 'Voorraad', rollen: 'Rollen en rechten', inst: 'Instellingen' }, rollen: { office: 'Kantoor', portal: 'Klantportaal', app: 'Medewerker-app' }, css: '' },
 };
+const DEMO_SLEUTELS = Object.keys(DEMOS).join('|');
 // Meldt het scherm waar je in de demo op staat aan het platform, zodat feedback daar automatisch aan gekoppeld wordt
-const onderdeelScript = (d) => `<script>(function(){var T=${JSON.stringify(d.tabs)},R=${JSON.stringify(d.rollen)},laatste='';function lees(){var b=document.querySelector('#tabs button.on,#zij button.on');var m=b&&(b.getAttribute('onclick')||'').match(/\\('([a-z]+)'\\)/);var naam=m&&T[m[1]]?T[m[1]]:(b?b.textContent.trim():'');var r=document.querySelector('select.rol');if(r&&R[r.value])naam=R[r.value]+' · '+naam;if(naam&&naam!==laatste){laatste=naam;try{parent.postMessage({intivoOnderdeel:naam},location.origin)}catch(e){}}}new MutationObserver(lees).observe(document.body,{childList:true,subtree:true});lees()})()</script>`;
+const onderdeelScript = (d) => `<script>(function(){var T=${JSON.stringify(d.tabs)},R=${JSON.stringify(d.rollen)},K=${JSON.stringify(d.knop || '#tabs button.on,#zij button.on')},RK=${JSON.stringify(d.rolKnop || '')},AR=${JSON.stringify(d.alleenRol || [])},laatste='';function lees(){var b=document.querySelector(K);var m=b&&(b.getAttribute('onclick')||'').match(/\\('([a-z0-9]+)'\\)/);var naam=m&&T[m[1]]?T[m[1]]:(b?b.textContent.trim():'');var r=document.querySelector('select.rol');if(r&&R[r.value])naam=R[r.value]+' · '+naam;var k=RK&&document.querySelector(RK);if(k&&R[k.dataset.m])naam=AR.indexOf(k.dataset.m)>=0?R[k.dataset.m]:R[k.dataset.m]+' · '+naam;if(naam&&naam!==laatste){laatste=naam;try{parent.postMessage({intivoOnderdeel:naam},location.origin)}catch(e){}}}new MutationObserver(lees).observe(document.body,{childList:true,subtree:true});lees()})()</script>`;
 // Tijdlijn: demo's en salesdecks die aan een project gekoppeld kunnen worden (demo_feedback.demo = deze sleutel)
 const demoNamen = () => ({ ...Object.fromEntries(Object.entries(DEMOS).map(([k, d]) => [k, d.naam])), ...Object.fromEntries(SALESDECKS.map((d) => ['deck-' + d.sleutel, 'salesdeck ' + d.naam])) });
 const alleDemos = () => { const k = TL.koppelingen(); return Object.entries(demoNamen()).map(([sleutel, naam]) => ({ sleutel, naam, projectId: k[sleutel] ? k[sleutel].project_id : null, projectNaam: k[sleutel] ? k[sleutel].naam : '' })); };
 const kiesDemo = (d) => (Object.keys(demoNamen()).includes(d) ? d : '');
 // Standaardkoppeling (alleen als de demo nog bij geen enkel project hoort). Nieuwe demo's koppel je op de projectpagina onder "Gekoppelde demo's".
-const STANDAARD_KOPPELING = [['skillmatrix', 'Skill matrix Intersnack'], ['workforce', 'Flexstand']];
+const STANDAARD_KOPPELING = [['skillmatrix', 'Skill matrix Intersnack'], ['workforce', 'Flexstand'], ['rcassa', 'R. Cassa platform']];
 
 // Tijdlijn-opdrachten voor de opdrachtregel (zie README):
 //   node server.js demo-versie <demo> "<omschrijving van de wijziging>" [--toch]
@@ -87,7 +89,7 @@ if (process.argv[2] === 'tijdlijn-toevoegen') {
 }
 if (process.argv[2] === 'tijdlijn-seed') { require('./seed-tijdlijn').draai({ DEMOS, DEMODIR, STANDAARD_KOPPELING }); process.exit(0); }
 if (process.argv[2] === 'ideeen-seed') { require('./seed-ideeen').draai(); process.exit(0); }
-const DEMO_PAD = /^\/intern\/(skillmatrix|workforce)/;
+const DEMO_PAD = new RegExp('^/intern/(' + DEMO_SLEUTELS + ')(/|$)');
 const TYPES = { '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const BEDRIJVEN = ['Intivo', 'Wijntje'];
 const FASEN = ['Nieuw', 'Uitwerken', 'Valideren', 'Gestart', 'Geparkeerd'];
@@ -297,7 +299,7 @@ async function intern(req, res, url, user) {
   const bedrijf = BEDRIJVEN.includes(ck.bedrijf) ? ck.bedrijf : 'Alles';
   const gebruikers = q('SELECT id, naam FROM users ORDER BY id');
   const ctx = { user, bedrijf, gebruikers, pad, geenMeldadres: !instelling('meld_mail_' + user.id), BEDRIJVEN, FASEN, STATUSSEN, nieuweAanvragen: q1("SELECT COUNT(*) AS n FROM aanvragen WHERE status = 'Nieuw'").n };
-  if (pad === '/intern' || (methode === 'GET' && !/^\/intern\/(skillmatrix|workforce)/.test(pad))) ctx.aandacht = aandacht(user).filter((x) => x.niveau !== 'laag').length;
+  if (pad === '/intern' || (methode === 'GET' && !DEMO_PAD.test(pad))) ctx.aandacht = aandacht(user).filter((x) => x.niveau !== 'laag').length;
   ctx.mailNaam = mailbox.NAMEN[user.naam] || user.naam; ctx.mailOngelezen = mailbox.status.ongelezen;
   ctx.feedbackOpen = q1("SELECT COUNT(*) AS n FROM demo_feedback WHERE parent_id IS NULL AND status = 'open'").n;
   const filter = bedrijf === 'Alles' ? ['1=1', []] : ['bedrijf = ?', [bedrijf]];
@@ -982,8 +984,8 @@ async function intern(req, res, url, user) {
     return jsonUit(feedbackLijst(fb.demo));
   }
 
-  // Demo's (skill matrix, workforce): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
-  const dm = pad.match(/^\/intern\/(skillmatrix|workforce)(\/demo)?$/);
+  // Demo's (skill matrix, Flexstand, R. Cassa): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
+  const dm = pad.match(new RegExp('^/intern/(' + DEMO_SLEUTELS + ')(/demo)?$'));
   if (dm && methode === 'GET') {
     const demo = DEMOS[dm[1]], bestand = path.join(DEMODIR, demo.bestand);
     if (!dm[2]) { ctx.modus = dm[1]; return pagina(demo.naam, v.demo(ctx, dm[1], demo.naam, demo.bestand, fs.existsSync(bestand), TL.versieInfo(dm[1]))); }

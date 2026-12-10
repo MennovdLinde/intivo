@@ -211,6 +211,7 @@ const ICO = {
   ideeen: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
   skill: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   workforce: '<rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  rcassa: '<path d="M12 2l2.4 5.4L20 8l-4.2 3.9L17 18l-5-2.9L7 18l1.2-6.1L4 8l5.6-.6z"/>',
   bel: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
   meer: '<line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>',
   vouw: '<polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>',
@@ -232,7 +233,7 @@ function app(ctx, titel, inhoud) {
     [null, [['/intern', 'Vandaag', 'home', ctx.aandacht]]],
     ['Dagelijks', [['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]],
     ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen'], ['/intern/boekhouding', 'Boekhouding', 'boek'], ['/intern/salesdecks', 'Salesdecks', 'deck'], ['/intern/documenten', 'Documenten', 'doc', 0, 'Documenten: sjablonen en zakelijke papieren'], ['/intern/alle-feedback', 'Feedback', 'chat', ctx.feedbackOpen]]],
-    ["Demo's", [['/intern/skillmatrix', 'Skill matrix', 'skill'], ['/intern/workforce', 'Workforce', 'workforce']]],
+    ["Demo's", [['/intern/skillmatrix', 'Skill matrix', 'skill'], ['/intern/workforce', 'Flexstand', 'workforce'], ['/intern/rcassa', 'R. Cassa', 'rcassa']]],
   ];
   const nav = groepen.map(([naam, lijst]) => `${naam ? `<div class="zij-groep">${esc(naam)}</div>` : ''}${lijst.map((x) => item(...x)).join('')}`).join('');
   const nieuw = [['/intern/uren', 'Uren schrijven'], ['/intern/ideeen/nieuw', 'Idee'], ['/intern/projecten/nieuw', 'Project'], ['/intern/agenda/nieuw', 'Afspraak'], ['/intern/boekhouding/nieuw', 'Boeking'], ['/intern/documenten/nieuw', 'Document'], ['/intern/mail/nieuw', 'Mail']];
