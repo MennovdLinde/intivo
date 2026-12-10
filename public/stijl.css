@@ -733,3 +733,4 @@ a.catrij{color:inherit;text-decoration:none}a.catrij:hover span{text-decoration:
 
 /* ---------- Bon scannen met AI ---------- */
 .scanmeld:empty{display:none}.scanmeld{margin:8px 0 0;padding:8px 12px;border-radius:8px;font-size:14.5px}.scanmeld.bezig{background:#eef2ff}.scanmeld.ok{background:#e8f6ee}.scanmeld.fout{background:#fdecea}
+.scanpaneel{display:flex;gap:14px 18px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;border-radius:12px;background:#f2f5ff;border-left:5px solid var(--cyaan,#02F9FE);margin-bottom:6px}.scanpaneel>div:first-child{flex:1;min-width:240px}.scanpaneel .scanmeld{flex-basis:100%;margin:0}

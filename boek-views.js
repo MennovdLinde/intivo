@@ -9,16 +9,18 @@ const jsonIn = (o) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028
 const UITLEG_CAT = 'Categorieën zijn een hulpmiddel; de boekhouder of accountant bevestigt de categorisering.';
 
 // Bon toevoegen: foto maken (camera op telefoon) of bestand kiezen (foto of pdf), meerdere mogelijk. De script onderaan verzamelt de keuzes en verkleint grote foto's.
-function bonVelden(bonnen = [], scan = false) {
-  return `<div class="bonkies" data-bonkies>
-  ${scan ? '<label class="knop bonknop">Bon scannen<input type="file" accept="image/*" data-scan hidden></label>' : ''}
+function bonVelden(bonnen = [], autoscan = false) {
+  return `<div class="bonkies" data-bonkies${autoscan ? ' data-autoscan' : ''}>
   <label class="knop licht bonknop">Foto maken<input type="file" accept="image/*" capture="environment" name="bon" hidden></label>
   <label class="knop licht bonknop">Foto of pdf kiezen<input type="file" accept="image/*,application/pdf" multiple name="bon" hidden></label>
   <input type="file" multiple hidden data-verzamel>
   <ul class="bonlijst" data-bonlijst aria-live="polite"></ul>
-  <p class="scanmeld" data-scanmeld aria-live="polite"></p>
-  <p class="note" style="margin:6px 0 0">Foto, jpg, png, webp of pdf, tot 15 MB per bestand.${scan ? ' Met <b>Bon scannen</b> leest de AI (Claude van Anthropic) de foto en vult de vakken hierboven in; controleer ze altijd voor je opslaat. De foto wordt ook als bewijs toegevoegd.' : ' De bon dient als bewijs bij de boeking.'}${bonnen.length ? '' : ''}</p></div>`;
+  <p class="note" style="margin:6px 0 0">Foto, jpg, png, webp of pdf, tot 15 MB per bestand. ${autoscan ? 'Een foto die je hier toevoegt wordt ook gelezen, zolang er nog geen bedrag is ingevuld.' : 'De bon dient als bewijs bij de boeking.'}${bonnen.length ? '' : ''}</p></div>`;
 }
+// Bovenaan een nieuwe kostenboeking: foto maken of kiezen, de AI leest de bon en vult de vakken
+const scanPaneel = `<div class="scanpaneel"><div><b>Bon scannen</b><p class="note" style="margin:2px 0 0">Maak een foto van de bon. De AI leest hem en vult de vakken hieronder in; jij controleert en drukt op Opslaan. De foto wordt als bewijs bewaard.</p></div>
+  <div class="scanacties"><label class="knop bonknop">Foto maken<input type="file" accept="image/*" capture="environment" data-scan hidden></label><label class="knop licht bonknop">Foto kiezen<input type="file" accept="image/*" data-scan hidden></label></div>
+  <p class="scanmeld" data-scanmeld aria-live="polite"></p></div>`;
 const bonScript = `<script>
 (function () {
   var MAX = 2400, GROOT = 1500000;
@@ -49,25 +51,30 @@ const bonScript = `<script>
       var dt = new DataTransfer(); files.forEach(function (f) { dt.items.add(f); }); agg.files = dt.files;
       lijst.innerHTML = ''; files.forEach(function (f, i) { var li = document.createElement('li'); li.textContent = f.name + ' (' + formatMB(f.size) + ') '; var x = document.createElement('button'); x.type = 'button'; x.className = 'bonweg'; x.textContent = 'Weghalen'; x.onclick = function () { files.splice(i, 1); teken(); }; li.appendChild(x); lijst.appendChild(li); });
     }
-    var scan = doos.querySelector('[data-scan]'), meld = doos.querySelector('[data-scanmeld]');
-    if (scan) scan.addEventListener('change', function () {
-      var f = scan.files[0]; scan.value = ''; if (!f) return;
+    function voegToe(f) { if (!files.some(function (g) { return g.name === f.name && g.size === f.size; })) { files.push(f); teken(); } }
+    function scanBestand(f) {
+      var meld = document.querySelector('[data-scanmeld]'); if (!meld) return;
       meld.className = 'scanmeld bezig'; meld.textContent = 'De bon wordt gelezen…';
       klein(f, 1568).then(function (k) {
-        verklein(f).then(function (bewijs) { if (!files.some(function (g) { return g.name === bewijs.name && g.size === bewijs.size; })) { files.push(bewijs); teken(); } });
+        verklein(f).then(voegToe);
         return fetch('/intern/boekhouding/scan', { method: 'POST', headers: { 'Content-Type': k.type }, body: k }).then(function (r) { return r.json(); });
       }).then(function (j) {
         if (!j.ok) { meld.className = 'scanmeld fout'; meld.textContent = j.fout || 'Het lezen is mislukt.'; return; }
         if (!j.velden.leesbaar && !j.velden.regels.length) { meld.className = 'scanmeld fout'; meld.textContent = 'De bon was niet te lezen. ' + (j.velden.opmerking || 'Vul hem zelf in.'); return; }
         if (window.boekVul) window.boekVul(j.velden);
-        meld.className = 'scanmeld ok'; meld.textContent = 'Ingevuld uit de bon. Controleer datum, bedragen, btw en categorie voor je opslaat.' + (j.velden.opmerking ? ' Let op: ' + j.velden.opmerking : '');
+        meld.className = 'scanmeld ok'; meld.textContent = 'Ingevuld uit de bon. Controleer datum, bedragen, btw en categorie en druk dan op Opslaan.' + (j.velden.opmerking ? ' Let op: ' + j.velden.opmerking : '');
       }).catch(function () { meld.className = 'scanmeld fout'; meld.textContent = 'Het lezen is mislukt. Probeer het nog eens of vul de bon zelf in.'; });
-    });
+    }
+    var auto = doos.hasAttribute('data-autoscan');
+    if (auto) window.bonScan = scanBestand;
     bron.forEach(function (i) { i.addEventListener('change', function () {
       var nieuw = Array.prototype.slice.call(i.files); i.value = '';
+      var foto = nieuw.filter(function (f) { return /^image\\//.test(f.type); })[0];
+      if (auto && foto && window.boekLeeg && window.boekLeeg()) scanBestand(foto);
       Promise.all(nieuw.map(verklein)).then(function (r) { r.forEach(function (f) { if (!files.some(function (g) { return g.name === f.name && g.size === f.size; })) files.push(f); }); teken(); });
     }); });
   });
+  document.querySelectorAll('[data-scan]').forEach(function (i) { i.addEventListener('change', function () { var f = i.files[0]; i.value = ''; if (f && window.bonScan) window.bonScan(f); }); });
   document.querySelectorAll('form[data-eenmalig]').forEach(function (f) { f.addEventListener('submit', function (e) { if (e.defaultPrevented) return; var k = f.querySelector('button[type=submit]'); if (k) { setTimeout(function () { k.disabled = true; k.textContent = 'Bezig met opslaan…'; }, 0); } }); });
 })();
 </script>`;
@@ -87,23 +94,8 @@ function overzicht(ctx, { per, rijen, t, soort, cat, zoek, vandaag, open, meldin
       <div class="bb ${r.soort === 'inkomst' ? 'plus' : ''}"><b>${r.soort === 'inkomst' ? '' : '–'}${esc(B.euro(r.bedrag_incl))}</b><small>excl. ${esc(B.euro(sm.excl))} · btw ${esc(B.euro(sm.btw))} · ${esc(sm.tarieven.join(' + '))}</small></div>
       <div class="ba">${r.soort === 'inkomst' ? (r.betaald ? '<span class="label groen">betaald</span>' : `<form method="post" action="/intern/boekhouding/${r.id}/betaald" style="display:inline"><button class="knop klein licht" type="submit">Markeer als betaald</button></form>`) : ''}${bonnen.length ? ` <a href="/intern/boekhouding/${r.id}#bonnen" title="${esc(bonnen.map((b) => b.naam).join(', '))}">📎 ${bonnen.length === 1 ? 'bon' : bonnen.length + ' bonnen'}</a>` : r.soort === 'kosten' ? ' <span class="label oranje">geen bon</span>' : ''}${r.doc_id ? ` <a href="/intern/documenten/${r.doc_id}">factuur</a>` : ''} <a href="/intern/boekhouding/${r.id}/bewerken">Wijzig</a></div></div>`;
   };
-  const kostenCats = B.catVoor('kosten');
   return `<div class="kop"><h1>Boekhouding</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="knop klein" href="/intern/boekhouding/nieuw?soort=kosten">+ Kosten</a><a class="knop klein" href="/intern/boekhouding/nieuw?soort=inkomst">+ Inkomst</a><a class="knop klein licht" href="/intern/boekhouding/export?p=${esc(per.code)}">Download voor de boekhouder (Excel)</a></div></div>
 ${meld(melding)}
-<form class="paneel scanbox" method="post" enctype="multipart/form-data" action="/intern/boekhouding" data-eenmalig>
-  <input type="hidden" name="soort" value="kosten"><input type="hidden" name="betaald" value="1"><input type="hidden" name="modus" value="incl"><input type="hidden" name="bedrijf" value="${esc(ctx.bedrijf === 'Alles' ? 'Intivo' : ctx.bedrijf)}"><input type="hidden" name="snel" value="1">
-  <div class="snel-kop"><h2 style="margin:0">Kosten toevoegen</h2><a href="/intern/boekhouding/nieuw?soort=kosten">Meer opties (btw splitsen, meerdere regels)</a></div>
-  <div class="snel-velden">
-    <div><label for="sn-bedrag">Bedrag incl. btw</label><input type="text" id="sn-bedrag" name="r0_b" inputmode="decimal" placeholder="36,30" required></div>
-    <div class="breed"><label for="sn-omschr">Waarvoor?</label><input type="text" id="sn-omschr" name="omschrijving" maxlength="300" placeholder="Bijvoorbeeld domein en server december" required></div>
-    <div><label for="sn-datum">Datum</label><input type="date" id="sn-datum" name="datum" value="${esc(vandaag)}" required></div>
-    <div><label for="sn-btw">Btw</label><select id="sn-btw" name="r0_t"><option value="21">21%</option><option value="9">9%</option><option value="0">0%</option></select></div>
-    <div class="breed"><label for="sn-cat">Categorie</label><select id="sn-cat" name="r0_c"><option value="${esc(B.OVERIG)}">Kies later (de boekhouder deelt in)</option>${kostenCats.filter((c) => c.n !== B.OVERIG).map((c) => `<option>${esc(c.n)}</option>`).join('')}</select></div>
-    <div class="breed"><label>Bon of factuur (foto of pdf, meerdere mogen)</label>${bonVelden()}</div>
-    <div class="snel-knop"><button class="knop" type="submit">Opslaan</button></div>
-  </div>
-  <p class="note" style="margin:8px 0 0">Staat er meer dan één btw-tarief op de bon (bijvoorbeeld 9% en 21%)? Kies dan "Meer opties" en splits de bon in regels.</p>
-</form>
 <div class="mailtabs"><span style="display:contents">${tab('kwartaal', 'Kwartaal')}${tab('maand', 'Maand')}${tab('jaar', 'Jaar')}</span></div>
 <div class="weekbalk" style="margin:6px 0 14px"><a href="${esc(url({ p: vorig, soort, cat, zoek }))}">‹ Vorige</a><h2 style="margin:0">${esc(per.titel)}</h2><a href="${esc(url({ p: volg, soort, cat, zoek }))}">Volgende ›</a></div>
 <div class="uurkpi"><div class="kpi"><b>${esc(B.euro(t.inkomst))}</b><span>Omzet excl. btw</span></div><div class="kpi"><b>${esc(B.euro(t.kosten))}</b><span>Kosten excl. btw</span></div><div class="kpi"><b>${esc(B.euro(t.resultaat))}</b><span>Resultaat</span></div><div class="kpi"><b>${esc(B.euro(Math.abs(t.btwSaldo)))}</b><span>Btw ${bt.tebetalen ? 'te betalen' : 'terug te vragen'}</span></div><div class="kpi"><b>${esc(B.euro(open.totaal))}</b><span>Nog te ontvangen${open.aantal ? ` (${open.aantal})` : ''}</span></div></div>
@@ -141,6 +133,7 @@ function formulier(ctx, b, { fout, projecten = [], soort, regels, modus = 'incl'
   return `<div class="kop"><h1>${nieuw ? (sk === 'inkomst' ? 'Nieuwe inkomst' : 'Nieuwe kosten') : 'Boeking wijzigen'}</h1></div>
 ${meld(fout)}
 <form class="paneel rij" method="post" enctype="multipart/form-data" action="${nieuw ? '/intern/boekhouding' : `/intern/boekhouding/${b.id}/bewerken`}" id="boekform" data-eenmalig>
+  ${scan && nieuw ? scanPaneel : ''}
   <div class="seg2"><label><input type="radio" name="soort" value="kosten" ${sk === 'kosten' ? 'checked' : ''}> Kosten</label><label><input type="radio" name="soort" value="inkomst" ${sk === 'inkomst' ? 'checked' : ''}> Inkomst</label></div>
   <div class="twee"><div><label for="datum">Datum</label><input type="date" id="datum" name="datum" value="${esc(b?.datum || vandaag)}" required></div>
   <div><label for="bedrijf">Bedrijf</label><select id="bedrijf" name="bedrijf">${opties(ctx.BEDRIJVEN, b?.bedrijf || (ctx.bedrijf === 'Alles' ? 'Intivo' : ctx.bedrijf))}</select></div></div>
@@ -157,7 +150,7 @@ ${meld(fout)}
     <p class="note" style="margin:8px 0 0">${esc(UITLEG_CAT)}</p>
   </fieldset>
   <div><label><input type="checkbox" name="betaald" value="1" id="betaald" ${b ? (b.betaald ? 'checked' : '') : sk === 'kosten' ? 'checked' : ''} style="width:auto"> Betaald</label></div>
-  <div><label>Bon of factuur toevoegen</label>${bonVelden(bonnen, scan)}</div>
+  <div><label>Bon of factuur toevoegen</label>${bonVelden(bonnen, scan && nieuw)}</div>
   ${bonnen.length ? `<div><label>Bonnen bij deze boeking</label><div class="bonnen">${bonnen.map((n) => `<div class="bonkaart">${/\.(png|jpg|webp)$/.test(n.pad) ? `<a href="/intern/boekhouding/bon/${n.id}" target="_blank" rel="noopener"><img class="bonbeeld" src="/intern/boekhouding/bon/${n.id}" alt="${esc(n.naam)}" loading="lazy"></a>` : `<a class="knop klein licht" href="/intern/boekhouding/bon/${n.id}" target="_blank" rel="noopener">pdf openen</a>`}<small>${esc(n.naam)}</small><label style="font-size:14px"><input type="checkbox" name="bonweg_${n.id}" value="1" style="width:auto"> Verwijderen</label></div>`).join('')}</div></div>` : ''}
   <div><button class="knop" type="submit">Opslaan</button> <a class="knop licht" href="${nieuw ? '/intern/boekhouding' : `/intern/boekhouding/${b.id}`}">Annuleren</a></div>
 </form>
@@ -204,6 +197,7 @@ ${nieuw ? '' : `<div class="paneel"><form method="post" action="/intern/boekhoud
   function lees() { return Array.prototype.map.call(wrap.querySelectorAll('.regelbox'), function (el) { var i = el.dataset.i; return { b: form['r' + i + '_b'].value, t: form['r' + i + '_t'].value, c: form['r' + i + '_c'].value, o: form['r' + i + '_o'].value }; }); }
   zet(D.regels);
   // Bon scannen: vult de vakken met het voorstel van de AI
+  window.boekLeeg = function () { return !lees().some(function (r) { return String(r.b).trim(); }); };
   window.boekVul = function (v) {
     ['datum', 'relatie', 'factuurnr', 'omschrijving'].forEach(function (k) { if (v[k]) form[k].value = v[k]; });
     if (v.regels && v.regels.length) { form.querySelector('input[name=modus][value=incl]').checked = true; zet(v.regels.map(function (r) { return { b: r.b, t: r.t, c: soort() === 'kosten' ? r.c : '', o: r.o }; })); }
