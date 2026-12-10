@@ -759,7 +759,7 @@ async function intern(req, res, url, user) {
   if ((m = pad.match(/^\/intern\/documenten\/prijsvoorstellen\/([a-z0-9-]+)(?:\/(pdf|offerte|contract))?$/))) {
     const p = PV.vind(m[1]);
     if (!p) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit prijsvoorstel staat niet op de server.</p><p><a href="/intern/documenten">Terug naar de documenten</a></p>'));
-    if (!m[2] && methode === 'GET') return pagina(p.titel, v.prijsvoorstelPagina(ctx, voorstellenMetOffertes().find((x) => x.sleutel === p.sleutel), { fout: url.searchParams.get('fout') || '' }));
+    if (!m[2] && methode === 'GET') return pagina(p.titel, v.prijsvoorstelPagina(ctx, voorstellenMetOffertes().find((x) => x.sleutel === p.sleutel), { fout: url.searchParams.get('fout') || '', maak: ['offerte', 'contract'].includes(url.searchParams.get('maak')) ? url.searchParams.get('maak') : '' }));
     if (m[2] === 'pdf' && methode === 'GET') {
       if (!PV.pdfBestaat(p)) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>De pdf van dit prijsvoorstel staat niet op de server.</p>'));
       const data = fs.readFileSync(PV.pdfPad(p));
