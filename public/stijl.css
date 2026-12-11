@@ -794,3 +794,7 @@ button.fase-knop:hover { background: #fff; color: var(--navy); }
 @media (max-width: 700px) { .idee-rij { flex-direction: column; gap: 6px; } .idee-labels { justify-content: flex-start; } .idee-balk input[type=search] { width: 100%; } .idee-snel-onder a { margin-left: 0; } }
 .idee-tekst small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 700px) { .idee-rij { align-items: stretch; } .idee-tekst { width: 100%; } }
+.kvk-rij { display: flex; gap: 10px; }
+.kvk-uit { margin-top: 10px; display: grid; gap: 0; }
+.kvk-uit button.item { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+input.kvk-nieuw { border-color: var(--groen); box-shadow: 0 0 0 3px rgba(18,128,74,.15); }

@@ -58,11 +58,49 @@ function klantenLijst(ctx, rijen, zoek) {
 <div class="klant-grid">${rijen.length ? rijen.map(kaart).join('') : `<div class="paneel"><p class="leeg" style="margin:0">${zoek ? 'Niets gevonden.' : 'Nog geen klanten.'}</p></div>`}</div>`;
 }
 
+// Zoeken in het Handelsregister en het formulier invullen met het basisprofiel (adres, postcode en plaats, branche, website)
+function kvkZoeker(ctx, begin) {
+  return `<div class="paneel kvk-zoek"><h2 style="margin:0 0 4px">Ophalen bij de KvK</h2>
+  <p class="hulp" style="margin:0 0 10px">Zoek op naam of KvK-nummer en kies het bedrijf; adres, plaats, branche en website worden ingevuld. Het btw-nummer staat niet in het Handelsregister.${ctx.kvkTest ? ' <b>Testomgeving: alleen nepbedrijven van de KvK.</b>' : ''}</p>
+  <div class="kvk-rij"><input type="search" id="kvkq" value="${esc(begin)}" placeholder="Bedrijfsnaam of KvK-nummer" autocomplete="off"><button type="button" class="knop klein" id="kvkzoek">Zoeken</button></div>
+  <div id="kvkuit" class="kvk-uit"></div></div>
+<script>
+(function () {
+  var q = document.getElementById('kvkq'), uit = document.getElementById('kvkuit');
+  function e(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function zet(naam, w, alleenLeeg) { var v = document.querySelector('#klantform [name="' + naam + '"]'); if (v && w && (!alleenLeeg || !v.value)) { v.value = w; v.classList.add('kvk-nieuw'); } }
+  function zoek() {
+    if (q.value.trim().length < 2) return;
+    uit.innerHTML = '<p class="leeg">Zoeken…</p>';
+    fetch('/intern/kvk/zoek?q=' + encodeURIComponent(q.value), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) { uit.innerHTML = '<p class="leeg">' + e(j.fout) + '</p>'; return; }
+      if (!j.resultaten.length) { uit.innerHTML = '<p class="leeg">Niets gevonden. Probeer een deel van de naam of het KvK-nummer.</p>'; return; }
+      uit.innerHTML = j.resultaten.map(function (x) { return '<button type="button" class="item kvk-keuze" data-kvk="' + e(x.kvk) + '"><b>' + e(x.naam) + '</b><small>KvK ' + e(x.kvk) + (x.plaats ? ' · ' + e([x.straat, x.plaats].filter(Boolean).join(', ')) : '') + '</small></button>'; }).join('');
+    }).catch(function () { uit.innerHTML = '<p class="leeg">Zoeken bij de KvK is niet gelukt.</p>'; });
+  }
+  document.getElementById('kvkzoek').onclick = zoek;
+  q.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); zoek(); } });
+  uit.addEventListener('click', function (ev) {
+    var b = ev.target.closest('.kvk-keuze'); if (!b) return;
+    uit.innerHTML = '<p class="leeg">Gegevens ophalen…</p>';
+    fetch('/intern/kvk/profiel?nr=' + encodeURIComponent(b.dataset.kvk), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) { uit.innerHTML = '<p class="leeg">' + e(j.fout) + '</p>'; return; }
+      var p = j.profiel;
+      zet('naam', p.naam, true); zet('kvk', p.kvk); zet('adres', p.adres); zet('plaats', p.plaats); zet('land', p.land); zet('branche', p.branche, true); zet('website', p.website, true);
+      uit.innerHTML = '<p style="margin:0"><b>' + e(p.naam) + '</b> (' + e(p.rechtsvorm || 'rechtsvorm onbekend') + ') is ingevuld. De gewijzigde velden zijn gemarkeerd; controleer ze en klik op Opslaan.</p>';
+    }).catch(function () { uit.innerHTML = '<p class="leeg">Gegevens ophalen is niet gelukt.</p>'; });
+  });
+  if (q.value) zoek();
+})();
+</script>`;
+}
+
 function klantForm(ctx, r, fout) {
   const veld = (k, label, type = 'text', extra = '') => `<div><label for="${k}">${label}</label><input type="${type}" id="${k}" name="${k}" value="${esc(r ? r[k] : '')}" ${extra}></div>`;
   return `<div class="kop"><h1>${r && r.id ? 'Klant bewerken' : 'Nieuwe klant'}</h1></div>
 ${fout ? `<div class="paneel waarschuw">${esc(fout)}</div>` : ''}
-<form class="paneel rij" method="post" action="${r && r.id ? `/intern/klanten/${r.id}/bewerken` : '/intern/klanten'}">
+${ctx.kvkAan ? kvkZoeker(ctx, ctx.kvkZoek || (r && !r.kvk ? r.naam : '')) : ''}
+<form class="paneel rij" id="klantform" method="post" action="${r && r.id ? `/intern/klanten/${r.id}/bewerken` : '/intern/klanten'}">
   ${veld('naam', 'Bedrijfsnaam', 'text', 'required maxlength="120" autofocus')}
   <div class="twee">
     <div><label for="soort">Soort</label><select id="soort" name="soort">${optie(R.SOORTEN, r ? r.soort : 'Prospect')}</select></div>
@@ -81,7 +119,7 @@ ${fout ? `<div class="paneel waarschuw">${esc(fout)}</div>` : ''}
 </form>`;
 }
 
-function klantDetail(ctx, r, { contacten, deals, projecten, documenten, notes }) {
+function klantDetail(ctx, r, { ok, contacten, deals, projecten, documenten, notes }) {
   const regel = (label, w, href) => (w ? `<p style="margin:0 0 4px"><span class="hulp" style="display:inline-block;min-width:130px;margin:0">${label}</span> ${href ? `<a href="${esc(href)}">${esc(w)}</a>` : esc(w)}</p>` : '');
   const website = r.website ? (/^https?:\/\//.test(r.website) ? r.website : 'https://' + r.website) : '';
   const gegevens = regel('KvK', r.kvk) + regel('Btw', r.btw) + regel('Adres', [r.adres, r.plaats, r.land].filter(Boolean).join(', ')) + regel('E-mail', r.email, r.email ? 'mailto:' + r.email : '')
@@ -92,7 +130,8 @@ function klantDetail(ctx, r, { contacten, deals, projecten, documenten, notes })
   const open = deals.filter((d) => d.status === 'open'), dicht = deals.filter((d) => d.status !== 'open');
   const dealItem = (d) => `<a class="item" href="/intern/deals/${d.id}"><b>${esc(d.titel)}</b><span class="label ${d.status === 'gewonnen' ? 'groen' : d.status === 'verloren' ? 'grijs' : ''}">${esc(d.status === 'open' ? d.fase : d.status)}</span><small>${esc(waarde(d))}</small></a>`;
   return `<div class="kop"><div><h1>${esc(r.naam)}</h1><span class="label ${soortKleur[r.soort] || ''}">${esc(r.soort)}</span>${bedrijfLabel(r.bedrijf)}</div>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="knop klein" href="/intern/deals/nieuw?relatie=${r.id}">+ Deal</a><a class="knop klein licht" href="/intern/documenten/nieuw?klant=${encodeURIComponent(r.naam)}">+ Document</a><a class="knop klein licht" href="/intern/klanten/${r.id}/bewerken">Bewerken</a></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">${ctx.kvkAan ? `<form method="post" action="/intern/klanten/${r.id}/kvk"><button class="knop klein licht" type="submit" title="${r.kvk ? 'Adres en gegevens opnieuw ophalen bij de KvK (kost € 0,02)' : 'Eerst het bedrijf zoeken bij de KvK'}">${r.kvk ? 'Bijwerken uit KvK' : 'Zoeken bij KvK'}</button></form>` : ''}<a class="knop klein" href="/intern/deals/nieuw?relatie=${r.id}">+ Deal</a><a class="knop klein licht" href="/intern/documenten/nieuw?klant=${encodeURIComponent(r.naam)}">+ Document</a><a class="knop klein licht" href="/intern/klanten/${r.id}/bewerken">Bewerken</a></div></div>
+${ok === 'kvk' ? '<div class="paneel" style="padding:12px 18px">De gegevens zijn bijgewerkt uit het Handelsregister.</div>' : ok === 'kvkfout' ? `<div class="paneel waarschuw">Ophalen bij de KvK is niet gelukt${ctx.kvkFout ? ': ' + esc(ctx.kvkFout) : ''}.</div>` : ''}
 <div class="twee" style="align-items:start">
   <div>
     <div class="paneel"><h2>Gegevens</h2>${gegevens || '<p class="leeg">Nog geen gegevens. <a href="/intern/klanten/' + r.id + '/bewerken">Vul ze in</a>, dan staan ze straks vanzelf in offertes, contracten en facturen.</p>'}${r.notities ? `<p style="margin:10px 0 0;white-space:pre-wrap">${esc(r.notities)}</p>` : ''}</div>

@@ -20,6 +20,7 @@ const PDF = require('./pdf');
 const tlViews = require('./tijdlijn-views');
 const REL = require('./relaties');
 const relViews = require('./relatie-views');
+const KVK = require('./kvk');
 
 // Wachtwoord wijzigen: node server.js zet-wachtwoord <naam> <nieuw wachtwoord>
 if (process.argv[2] === 'zet-wachtwoord') {
@@ -1253,7 +1254,18 @@ async function intern(req, res, url, user) {
     return naar(res, '/intern/aanvragen');
   }
 
+  // KvK: zoeken (gratis) en basisprofiel (€ 0,02 per keer) voor het klantenformulier
+  if (pad === '/intern/kvk/zoek' && methode === 'GET') {
+    if (!KVK.ingesteld()) return json(res, 503, { ok: false, fout: 'De KvK-koppeling is niet ingesteld.' });
+    try { return json(res, 200, { ok: true, test: KVK.test(), resultaten: await KVK.zoek(url.searchParams.get('q')) }); } catch (e) { return json(res, 502, { ok: false, fout: e.message }); }
+  }
+  if (pad === '/intern/kvk/profiel' && methode === 'GET') {
+    if (!KVK.ingesteld()) return json(res, 503, { ok: false, fout: 'De KvK-koppeling is niet ingesteld.' });
+    try { const p = await KVK.profiel(url.searchParams.get('nr')); return p ? json(res, 200, { ok: true, profiel: p }) : json(res, 404, { ok: false, fout: 'Dit KvK-nummer is niet gevonden.' }); } catch (e) { return json(res, 502, { ok: false, fout: e.message }); }
+  }
+
   // Klanten (klantenbestand)
+  ctx.kvkAan = KVK.ingesteld(); ctx.kvkTest = KVK.test();
   const relDocs = (rid) => q('SELECT id, soort, titel, status, gewijzigd FROM documenten WHERE relatie_id = ? ORDER BY gewijzigd DESC', rid).map((d) => ({ ...d, soortLabel: DOCS.SOORTEN[d.soort] ? DOCS.SOORTEN[d.soort].label : d.soort }));
   const relNotes = (soort, id) => q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id WHERE soort = ? AND ref_id = ? ORDER BY n.aangemaakt DESC', soort, id);
   const relVelden = (f) => ({ naam: schoon(f.naam, 120).replace(/[{}§]/g, ''), soort: kies(f.soort, REL.SOORTEN, 'Prospect'), bedrijf: kies(f.bedrijf, BEDRIJVEN, 'Intivo'), kvk: schoon(f.kvk, 30), btw: schoon(f.btw, 30), adres: schoon(f.adres, 200), plaats: schoon(f.plaats, 200), land: schoon(f.land, 60), email: schoon(f.email, 200), telefoon: schoon(f.telefoon, 50), website: schoon(f.website, 200), branche: schoon(f.branche, 80), notities: schoon(f.notities) });
@@ -1262,8 +1274,8 @@ async function intern(req, res, url, user) {
     const rijen = q(`SELECT r.*, (SELECT naam FROM contactpersonen c WHERE c.relatie_id = r.id ORDER BY hoofd DESC, id LIMIT 1) AS contact,
       (SELECT COUNT(*) FROM deals d WHERE d.relatie_id = r.id AND d.status = 'open') AS open, (SELECT COUNT(*) FROM projects p WHERE p.relatie_id = r.id) AS projecten,
       (SELECT COUNT(*) FROM documenten x WHERE x.relatie_id = r.id) AS documenten FROM relaties r
-      WHERE ${filter[0].replace('bedrijf', 'r.bedrijf')} AND (? = '' OR r.naam LIKE ? OR r.plaats LIKE ? OR r.branche LIKE ? OR EXISTS (SELECT 1 FROM contactpersonen c WHERE c.relatie_id = r.id AND c.naam LIKE ?))
-      ORDER BY (open > 0) DESC, (r.soort = 'Klant') DESC, r.naam COLLATE NOCASE`, ...filter[1], zoek, z, z, z, z);
+      WHERE ${filter[0].replace('bedrijf', 'r.bedrijf')} AND (? = '' OR r.naam LIKE ? OR r.plaats LIKE ? OR r.branche LIKE ? OR REPLACE(r.kvk, ' ', '') LIKE REPLACE(?, ' ', '') OR EXISTS (SELECT 1 FROM contactpersonen c WHERE c.relatie_id = r.id AND c.naam LIKE ?))
+      ORDER BY (open > 0) DESC, (r.soort = 'Klant') DESC, r.naam COLLATE NOCASE`, ...filter[1], zoek, z, z, z, z, z);
     return pagina('Klanten', relViews.klantenLijst(ctx, rijen, zoek));
   }
   if (pad === '/intern/klanten/nieuw' && methode === 'GET') return pagina('Nieuwe klant', relViews.klantForm(ctx, { naam: schoon(url.searchParams.get('naam'), 120), soort: 'Prospect' }));
@@ -1277,13 +1289,14 @@ async function intern(req, res, url, user) {
     REL.koppelOpNaam();
     return naar(res, '/intern/klanten/' + r.id);
   }
-  if ((m = pad.match(/^\/intern\/klanten\/(\d+)(?:\/(bewerken|contact|notitie|verwijder|mails)|\/contact\/(\d+)\/(hoofd|verwijder))?$/))) {
+  if ((m = pad.match(/^\/intern\/klanten\/(\d+)(?:\/(bewerken|contact|notitie|verwijder|mails|kvk)|\/contact\/(\d+)\/(hoofd|verwijder))?$/))) {
     const r = REL.vind(m[1]);
     if (!r) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze klant bestaat niet (meer).</p><p><a href="/intern/klanten">Naar de klanten</a></p>'));
     if (methode === 'GET' && !m[2] && !m[3]) {
-      return pagina(r.naam, relViews.klantDetail(ctx, r, { contacten: REL.contacten(r.id), deals: REL.deals('d.relatie_id = ?', r.id), projecten: q('SELECT id, naam, status FROM projects WHERE relatie_id = ? ORDER BY gewijzigd DESC', r.id), documenten: relDocs(r.id), notes: relNotes('relatie', r.id) }));
+      ctx.kvkFout = schoon(url.searchParams.get('fout'), 200);
+      return pagina(r.naam, relViews.klantDetail(ctx, r, { ok: url.searchParams.get('ok'), contacten: REL.contacten(r.id), deals: REL.deals('d.relatie_id = ?', r.id), projecten: q('SELECT id, naam, status FROM projects WHERE relatie_id = ? ORDER BY gewijzigd DESC', r.id), documenten: relDocs(r.id), notes: relNotes('relatie', r.id) }));
     }
-    if (methode === 'GET' && m[2] === 'bewerken') return pagina('Klant bewerken', relViews.klantForm(ctx, r));
+    if (methode === 'GET' && m[2] === 'bewerken') { ctx.kvkZoek = schoon(url.searchParams.get('kvk'), 100); return pagina('Klant bewerken', relViews.klantForm(ctx, r)); }
     if (methode === 'GET' && m[2] === 'mails') { // los geladen op de klant- en dealpagina (de mailserver kan even duren)
       const termen = REL.mailTermen(r.id), hoofd = REL.hoofdContact(r.id), aan = (hoofd && hoofd.email) || r.email || '';
       if (!mailbox.ingesteld() || !termen.length) return stuur(res, 200, relViews.mailFragment([], { termen, ingesteld: mailbox.ingesteld(), aan, rid: r.id }), { 'Cache-Control': 'no-store' });
@@ -1296,6 +1309,16 @@ async function intern(req, res, url, user) {
       if (c && m[4] === 'hoofd') { run('UPDATE contactpersonen SET hoofd = (id = ?) WHERE relatie_id = ?', c.id, r.id); }
       if (c && m[4] === 'verwijder') { run('DELETE FROM contactpersonen WHERE id = ?', c.id); if (c.hoofd) run('UPDATE contactpersonen SET hoofd = 1 WHERE id = (SELECT MIN(id) FROM contactpersonen WHERE relatie_id = ?)', r.id); }
       return naar(res, '/intern/klanten/' + r.id);
+    }
+    if (m[2] === 'kvk') { // gegevens bijwerken uit het Handelsregister: adres altijd, branche en website alleen als ze leeg zijn
+      if (!r.kvk) return naar(res, `/intern/klanten/${r.id}/bewerken?kvk=${encodeURIComponent(r.naam)}`);
+      let p;
+      try { p = await KVK.profiel(r.kvk); } catch (e) { return naar(res, `/intern/klanten/${r.id}?ok=kvkfout&fout=${encodeURIComponent(e.message)}`); }
+      if (!p) return naar(res, `/intern/klanten/${r.id}?ok=kvkfout&fout=${encodeURIComponent('KvK-nummer ' + r.kvk + ' is niet gevonden.')}`);
+      run('UPDATE relaties SET kvk = ?, adres = ?, plaats = ?, land = ?, branche = CASE WHEN branche = \'\' THEN ? ELSE branche END, website = CASE WHEN website = \'\' THEN ? ELSE website END, gewijzigd = ? WHERE id = ?',
+        p.kvk, p.adres || r.adres, p.plaats || r.plaats, p.land, p.branche, p.website, nu, r.id);
+      run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('relatie',?,?,?,?)", r.id, user.id, `Gegevens bijgewerkt uit KvK: ${p.naam} (${p.rechtsvorm || 'rechtsvorm onbekend'}), ${[p.adres, p.plaats].filter(Boolean).join(', ')}${p.test ? ' [testomgeving]' : ''}`, nu);
+      return naar(res, `/intern/klanten/${r.id}?ok=kvk`);
     }
     if (m[2] === 'bewerken') {
       const w = relVelden(f);
