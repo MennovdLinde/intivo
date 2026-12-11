@@ -68,6 +68,7 @@ const DEMOS = {
   skillmatrix: { naam: 'Skill matrix', bestand: 'skillmatrix.html', css: 'header,.banner,footer{display:none!important}.shell{padding-top:0}', tabs: { start: 'Start', zoek: 'Zoeken', plan: 'Plannen', dag: 'Dagplanning', dek: 'Dekking', over: 'Overzicht' }, rollen: {} },
   workforce: { naam: 'Flexstand', bestand: 'workforce.html', tabs: { dash: 'Dashboard', mens: 'Medewerkers', klant: 'Klanten en projecten', docs: 'Documenten en compliance', plan: 'Planning', oper: 'Wagenparkbeheer', fin: 'Finance', mail: 'Mail', rapp: 'Rapportage en analyse', beheer: 'Instellingen en beheer', mijn: 'Mijn werk', teken: 'Contracten (klant)' }, rollen: { admin: 'Manager', beheer: 'Administratie', mw: 'Medewerker', acc: 'Accountant', klant: 'Klant' }, css: 'footer{display:none!important}header{position:static!important}' },
   rcassa: { naam: 'R. Cassa', bestand: 'rcassa.html', knop: 'aside button.nav.on', rolKnop: '#modeSeg button.on', alleenRol: ['portal', 'app'], tabs: { dash: 'Dashboard', plan: 'Planning', bus: 'Voertuigplanning', inbox: 'Berichten', taken: 'Taken', pa: 'Assistent', klant: 'Klanten', opdr: 'Opdrachten', kaart2: 'Locaties', team: 'Medewerkers', verlof: 'Verlof', chk: 'Checklists', werk: 'Werkorders', uren: 'Uren en marge', zones: 'Wie deed wat', fin: 'Offertes en facturen', fact: 'Factuurontwerp', inkoop: 'Inkoop en mail', sal: 'Salaris', bk: 'Boekhouding', rap: 'Rapporten', mid: 'Middelen', stock: 'Voorraad', rollen: 'Rollen en rechten', inst: 'Instellingen' }, rollen: { office: 'Kantoor', portal: 'Klantportaal', app: 'Medewerker-app' }, css: '' },
+  rcassaweb: { naam: 'R. Cassa website', bestand: 'rcassa-website.html', knop: '#sectie', tabs: {}, rollen: {}, css: '' },
 };
 const DEMO_SLEUTELS = Object.keys(DEMOS).join('|');
 // Meldt het scherm waar je in de demo op staat aan het platform, zodat feedback daar automatisch aan gekoppeld wordt
@@ -77,7 +78,7 @@ const demoNamen = () => ({ ...Object.fromEntries(Object.entries(DEMOS).map(([k, 
 const alleDemos = () => { const k = TL.koppelingen(); return Object.entries(demoNamen()).map(([sleutel, naam]) => ({ sleutel, naam, projectId: k[sleutel] ? k[sleutel].project_id : null, projectNaam: k[sleutel] ? k[sleutel].naam : '' })); };
 const kiesDemo = (d) => (Object.keys(demoNamen()).includes(d) ? d : '');
 // Standaardkoppeling (alleen als de demo nog bij geen enkel project hoort). Nieuwe demo's koppel je op de projectpagina onder "Gekoppelde demo's".
-const STANDAARD_KOPPELING = [['skillmatrix', 'Skill matrix Intersnack'], ['workforce', 'Flexstand'], ['rcassa', 'R. Cassa platform']];
+const STANDAARD_KOPPELING = [['skillmatrix', 'Skill matrix Intersnack'], ['workforce', 'Flexstand'], ['rcassa', 'R. Cassa platform'], ['rcassaweb', 'R. Cassa platform']];
 
 // Tijdlijn-opdrachten voor de opdrachtregel (zie README):
 //   node server.js demo-versie <demo> "<omschrijving van de wijziging>" [--toch]
@@ -1232,7 +1233,7 @@ async function intern(req, res, url, user) {
     return jsonUit(feedbackLijst(fb.demo));
   }
 
-  // Demo's (skill matrix, Flexstand, R. Cassa): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
+  // Demo's (skill matrix, Flexstand, R. Cassa, R. Cassa website): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
   const dm = pad.match(new RegExp('^/intern/(' + DEMO_SLEUTELS + ')(/demo)?$'));
   if (dm && methode === 'GET') {
     const demo = DEMOS[dm[1]], bestand = path.join(DEMODIR, demo.bestand);
