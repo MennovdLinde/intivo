@@ -282,10 +282,10 @@ const notitieLijst = (notes) => notes.length
 
 const notitieForm = (actie) => `<form class="rij" method="post" action="${actie}"><textarea name="tekst" placeholder="Schrijf een notitie of reactie…" required></textarea><div><button class="knop klein" type="submit">Plaatsen</button></div></form>`;
 
-function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [], urenWeek = [], aandachtLijst = [] }) {
+function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [], urenWeek = [], aandachtLijst = [], sales = null }) {
   const nu = aandachtLijst.filter((x) => x.niveau !== 'laag'), laag = aandachtLijst.filter((x) => x.niveau === 'laag');
   const aandacht = `<div class="paneel aandacht"><h2>Wat vraagt aandacht${nu.length ? ` <span class="teller">${nu.length}</span>` : ''}</h2>${nu.length ? nu.map((x) => `<a class="item ${x.niveau === 'hoog' ? 'hoog' : ''}" href="${esc(x.href)}"><b>${esc(x.tekst)}</b><small>${esc(x.sub)}</small></a>`).join('') : '<p class="leeg" style="margin:0">Niets dat nu aandacht nodig heeft. Fijn.</p>'}${laag.map((x) => `<a class="item" href="${esc(x.href)}"><b>${esc(x.tekst)}</b><small>${esc(x.sub)}</small></a>`).join('')}</div>`;
-  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1></div>${aandacht}
+  return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1></div>${aandacht}${sales ? require('./relatie-views').salesPaneel(sales) : ''}
 <div class="twee" style="align-items:start">
   <div>
     <div class="paneel"><h2>Lopende projecten</h2>${projecten.length ? projecten.map((p) => `<a class="item" href="/intern/projecten/${p.id}"><b>${esc(p.naam)}</b>${statusLabel(p.status)}${ctx.bedrijf === 'Alles' ? bedrijfLabel(p.bedrijf) : ''}<br><small>${p.klant ? esc(p.klant) + ' · ' : ''}${p.open} open ${p.open === 1 ? 'taak' : 'taken'}</small></a>`).join('') : '<p class="leeg">Geen lopende projecten.</p>'}</div>

@@ -257,6 +257,9 @@ function aandacht(user) {
     const d = Math.round((Date.parse(pr.deadline + 'T12:00:00Z') - Date.parse(vandaag + 'T12:00:00Z')) / 864e5);
     lijst.push({ niveau: d < 0 ? 'hoog' : 'normaal', tekst: `${pr.naam}: ${d < 0 ? `deadline ${-d} ${-d === 1 ? 'dag' : 'dagen'} verstreken` : d === 0 ? 'deadline is vandaag' : `deadline over ${d} ${d === 1 ? 'dag' : 'dagen'}`}`, sub: 'Project', href: '/intern/projecten/' + pr.id });
   }
+  // Klaargezette maandfacturen die nog in concept staan
+  const conceptMaand = q("SELECT id, klant, titel FROM documenten WHERE soort = 'factuur' AND status = 'concept' AND json_extract(data, '$.periode') IS NOT NULL ORDER BY aangemaakt");
+  if (conceptMaand.length) lijst.push({ niveau: 'normaal', tekst: `${conceptMaand.length} ${conceptMaand.length === 1 ? 'maandfactuur staat' : 'maandfacturen staan'} klaar om te controleren en te versturen`, sub: conceptMaand.slice(0, 3).map((x) => x.klant).join(', '), href: conceptMaand.length === 1 ? '/intern/documenten/' + conceptMaand[0].id : '/intern/documenten?groep=Financieel' });
   // Deals van jou (of zonder eigenaar) zonder volgende stap, met een verlopen stap of een stap voor vandaag
   for (const d of REL.deals("d.status = 'open' AND (d.eigenaar_id = ? OR d.eigenaar_id IS NULL) AND (d.stap = '' OR d.stap_datum <= ?)", user.id, vandaag).slice(0, 6)) {
     const st = relViews.stapStatus(d, vandaag);
@@ -303,6 +306,46 @@ const docPdf = async (id) => {
 };
 const pngOk = (png) => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png) && png.length <= 150000 && Buffer.from(png.slice(22), 'base64').subarray(0, 4).toString('latin1') === '\x89PNG';
 const docStatusLabel = (d, h) => (d.status === 'ondertekend' ? { k: 'groen', t: 'ondertekend' } : d.status === 'definitief' ? { k: 'groen', t: 'definitief' } : d.status === 'verstuurd' ? { k: 'oranje', t: 'verstuurd, wacht op klant' } : (h.menno || h.cj) ? { k: 'oranje', t: 'door Intivo getekend' } : { k: 'grijs', t: 'concept' });
+const bedrijfsgegevens = () => { let o = {}; try { o = JSON.parse(instelling('bedrijfsgegevens') || '{}'); } catch (e) { o = {}; } return Object.fromEntries(DOCS.BEDRIJF_VELDEN.map((x) => [x.key, String(o[x.key] ?? x.standaard ?? '')])); };
+// Documentnummer per soort en per jaar: hoogste bestaande nummer + 1 (blijft kloppen als een concept wordt verwijderd)
+const NR_VOORVOEGSEL = { platform: 'OVK-', rcassa: 'OVK-', offerte: '', factuur: '', creditnota: 'CN-', herinnering: 'HR-', opdrachtbevestiging: 'OB-', samenwerking: 'SO-', verwerkers: 'VW-' };
+const volgnummer = (soort, jaar) => {
+  const pre = soort in NR_VOORVOEGSEL ? NR_VOORVOEGSEL[soort] : 'DOC-';
+  let max = 0;
+  for (const x of q('SELECT data FROM documenten WHERE soort = ?', soort)) { let n = ''; try { n = String((JSON.parse(x.data).velden || {}).nummer || ''); } catch (e) { n = ''; } const mm = n.match(/^(.*?)(\d{4})-(\d+)$/); if (mm && mm[1] === pre && Number(mm[2]) === jaar) max = Math.max(max, Number(mm[3])); }
+  return pre + jaar + '-' + String(max + 1).padStart(3, '0');
+};
+
+// Maandfactuur (concept) voor een gewonnen deal met een maandbedrag; jullie controleren en versturen hem zelf
+function maakMaandfactuur(d, periode, userId) {
+  const r = REL.vind(d.relatie_id);
+  const vorige = q1("SELECT data FROM documenten WHERE relatie_id = ? ORDER BY gewijzigd DESC LIMIT 1", d.relatie_id);
+  let taal = 'nl'; try { if (vorige && JSON.parse(vorige.data).taal === 'en') taal = 'en'; } catch (e) { /* standaard nl */ }
+  const data = DOCS.maak('factuur', taal, r.naam, volgnummer('factuur', Number(DOCS.vandaag().slice(0, 4))), bedrijfsgegevens());
+  REL.vulDocument(data, r, REL.hoofdContact(r.id), 'factuur');
+  const maandTekst = REL.periodeNaam(periode, taal);
+  data.titel = (taal === 'en' ? 'Invoice ' : 'Factuur ') + maandTekst;
+  data.velden.referentie = d.titel;
+  data.regels = [{ o: (taal === 'en' ? 'Monthly platform fee ' : 'Maandelijkse platformkosten ') + maandTekst + ' (' + d.titel + ')', aantal: '1', eenheid: taal === 'en' ? 'month' : 'maand', prijs: String(d.maand), soort: 'eenmalig', btw: '21' }];
+  data.deal_id = d.id; data.periode = periode;
+  const did = Number(run('INSERT INTO documenten (soort,titel,klant,data,relatie_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?)', 'factuur', data.titel, data.klant, JSON.stringify(data), r.id, Date.now(), Date.now()).lastInsertRowid);
+  run('UPDATE deals SET gefactureerd_tot = CASE WHEN gefactureerd_tot < ? THEN ? ELSE gefactureerd_tot END WHERE id = ?', periode, periode, d.id);
+  dealNotitie(d.id, userId || d.eigenaar_id, `Maandfactuur ${maandTekst} klaargezet (concept ${data.velden.nummer})`);
+  return did;
+}
+// Eén keer per dag: concept-maandfacturen voor de deals waarvan de maand nog niet gefactureerd is
+function maandfacturen() {
+  const vandaag = agenda.vandaag();
+  if (instelling('maandfacturen_dag') === vandaag) return;
+  zetInstelling('maandfacturen_dag', vandaag);
+  for (const d of REL.teFactureren(vandaag)) {
+    try {
+      const did = maakMaandfactuur(d, REL.periodeVan(vandaag), null);
+      push.naarIedereen({ titel: 'Maandfactuur klaar om te controleren', tekst: `${d.klant}: ${REL.periodeNaam(REL.periodeVan(vandaag))}`, url: '/intern/documenten/' + did, tag: 'maandfactuur-' + did }).catch(pushFout);
+    } catch (e) { console.error('Maandfactuur voor deal ' + d.id + ' mislukt:', e.message); }
+  }
+}
+
 // ---- Deals bijwerken vanuit andere onderdelen (documenten)
 const dealNotitie = (dealId, userId, tekst) => run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('deal',?,?,?,?)", dealId, userId || q1('SELECT MIN(id) AS id FROM users').id, tekst, Date.now());
 // Deal gewonnen: status, klant wordt Klant, eventueel een project met een regel in de tijdlijn. Geeft het project-id terug.
@@ -395,7 +438,8 @@ async function intern(req, res, url, user) {
     const urenWeek = q('SELECT user_id, SUM(minuten) AS minuten FROM uren WHERE datum >= ? AND datum <= ? GROUP BY user_id', U.maandag(agenda.vandaag()), U.plusDagen(U.maandag(agenda.vandaag()), 6));
     const aandachtLijst = aandacht(user);
     zetInstelling('gezien_' + user.id, String(Date.now())); // volgende keer: wat is er nieuw sinds nu
-    return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes, afspraken, urenWeek, aandachtLijst }));
+    const sales = REL.cijfers(filter[0].replace('bedrijf', 'd.bedrijf'), filter[1], agenda.vandaag());
+    return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes, afspraken, urenWeek, aandachtLijst, sales }));
   }
 
   // Agenda
@@ -726,7 +770,6 @@ async function intern(req, res, url, user) {
   const SIGKEY = { Menno: 'menno', 'C.J.': 'cj' };
   const contractHand = (cid) => { const h = {}; for (const r of q('SELECT h.*, u.naam FROM handtekeningen h JOIN users u ON u.id = h.user_id WHERE h.contract_id = ?', cid)) if (SIGKEY[r.naam]) h[SIGKEY[r.naam]] = { png: r.png, tijd: r.tijd, ip: r.ip, hash: r.hash, naam: r.naam, user_id: r.user_id }; return h; };
   // Bedrijfsgegevens (één plek): naam, adres, KvK, btw, IBAN. Documenten nemen er bij het maken een kopie van.
-  const bedrijfsgegevens = () => { let o = {}; try { o = JSON.parse(instelling('bedrijfsgegevens') || '{}'); } catch (e) { o = {}; } return Object.fromEntries(DOCS.BEDRIJF_VELDEN.map((x) => [x.key, String(o[x.key] ?? x.standaard ?? '')])); };
   // Documentenbibliotheek: sjablonen om te starten, daaronder alles wat er is (documenten en het contract tussen de oprichters). /intern/contracten blijft werken.
   if ((pad === '/intern/contracten' || pad === '/intern/documenten') && methode === 'GET') {
     if (pad === '/intern/contracten') return naar(res, '/intern/documenten' + url.search);
@@ -807,13 +850,6 @@ async function intern(req, res, url, user) {
 
   // Nieuw document (+ op de contractenpagina): offerte, overeenkomst, geheimhouding, leeg document
   // Documentnummer per soort en per jaar: hoogste bestaande nummer + 1 (blijft kloppen als een concept wordt verwijderd)
-  const NR_VOORVOEGSEL = { platform: 'OVK-', rcassa: 'OVK-', offerte: '', factuur: '', creditnota: 'CN-', herinnering: 'HR-', opdrachtbevestiging: 'OB-', samenwerking: 'SO-', verwerkers: 'VW-' };
-  const volgnummer = (soort, jaar) => {
-    const pre = soort in NR_VOORVOEGSEL ? NR_VOORVOEGSEL[soort] : 'DOC-';
-    let max = 0;
-    for (const x of q('SELECT data FROM documenten WHERE soort = ?', soort)) { let n = ''; try { n = String((JSON.parse(x.data).velden || {}).nummer || ''); } catch (e) { n = ''; } const mm = n.match(/^(.*?)(\d{4})-(\d+)$/); if (mm && mm[1] === pre && Number(mm[2]) === jaar) max = Math.max(max, Number(mm[3])); }
-    return pre + jaar + '-' + String(max + 1).padStart(3, '0');
-  };
   // klantnamen uit eerdere documenten, projecten en boekingen als keuzelijst
   const klantenLijst = () => [...new Set([...q('SELECT naam AS n FROM relaties'), ...q("SELECT klant AS n FROM documenten WHERE klant != ''"), ...q("SELECT klant AS n FROM projects WHERE klant != ''"), ...q("SELECT relatie AS n FROM boekingen WHERE soort = 'inkomst' AND relatie != ''")].map((x) => x.n))].sort((x, y) => x.localeCompare(y, 'nl'));
   // Prijsvoorstellen (pdf in data/prijsvoorstellen) en offertes die daaruit gemaakt zijn
@@ -1307,12 +1343,13 @@ async function intern(req, res, url, user) {
     meld(user, req, `Nieuwe deal van ${user.naam}: ${w.titel}`, [`${user.naam} heeft een nieuwe deal toegevoegd: ${w.titel} (${REL.vind(w.relatie_id).naam}).`], '/intern/deals/' + id);
     return naar(res, '/intern/deals/' + id);
   }
-  if ((m = pad.match(/^\/intern\/deals\/(\d+)(?:\/(bewerken|fase|stap|gewonnen|verloren|heropen|notitie|verwijder))?$/))) {
+  if ((m = pad.match(/^\/intern\/deals\/(\d+)(?:\/(bewerken|fase|stap|gewonnen|verloren|heropen|notitie|verwijder|facturatie|maandfactuur))?$/))) {
     const d = REL.deal(m[1]);
     if (!d) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze deal bestaat niet (meer).</p><p><a href="/intern/pijplijn">Naar de pijplijn</a></p>'));
     if (methode === 'GET' && !m[2]) {
       const project = d.project_id ? q1('SELECT id, naam, status FROM projects WHERE id = ?', d.project_id) : null;
-      return pagina(d.titel, relViews.dealDetail(ctx, d, { contacten: REL.contacten(d.relatie_id), documenten: relDocs(d.relatie_id), notes: relNotes('deal', d.id), project, vandaag: ctx.vandaag, ok: url.searchParams.get('ok') }));
+      const facturen = q("SELECT id, titel, status, data FROM documenten WHERE relatie_id = ? AND soort = 'factuur' ORDER BY gewijzigd DESC", d.relatie_id).filter((x) => { try { return JSON.parse(x.data).deal_id === d.id; } catch (e) { return false; } }).map(({ data, ...x }) => x);
+      return pagina(d.titel, relViews.dealDetail(ctx, d, { contacten: REL.contacten(d.relatie_id), documenten: relDocs(d.relatie_id), notes: relNotes('deal', d.id), project, facturen, vandaag: ctx.vandaag, ok: url.searchParams.get('ok') }));
     }
     if (methode === 'GET' && m[2] === 'bewerken') return pagina('Deal bewerken', relViews.dealForm(ctx, d, { klanten: REL.namen(), contacten: REL.contacten(d.relatie_id) }));
     if (methode !== 'POST') return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
@@ -1347,6 +1384,14 @@ async function intern(req, res, url, user) {
       run("UPDATE deals SET status = 'open', reden = '', gesloten = NULL, gewijzigd = ? WHERE id = ?", nu, d.id);
       notitieBijDeal(d.id, 'Deal weer opengezet');
       ok = 'heropend';
+    } else if (m[2] === 'facturatie' && d.status === 'gewonnen') {
+      const start = REL.datumOk(f.factuur_start);
+      run('UPDATE deals SET factuur_start = ?, maand = ?, gewijzigd = ? WHERE id = ?', start, f.maand !== undefined ? REL.bedrag(f.maand) : d.maand, nu, d.id);
+      notitieBijDeal(d.id, start ? `Maandfactuur aan vanaf ${start.split('-').reverse().join('-')}` : 'Maandfactuur uitgezet');
+      ok = 'facturatie';
+    } else if (m[2] === 'maandfactuur' && d.status === 'gewonnen' && d.maand > 0) {
+      const did = maakMaandfactuur(d, REL.periodeVan(ctx.vandaag), user.id);
+      return naar(res, '/intern/documenten/' + did);
     } else if (m[2] === 'notitie') {
       if (schoon(f.tekst)) { notitieBijDeal(d.id, schoon(f.tekst)); run('UPDATE deals SET gewijzigd = ? WHERE id = ?', nu, d.id);
         meld(user, req, `Notitie van ${user.naam} bij deal: ${d.titel.slice(0, 100)}`, [`${user.naam} heeft een notitie toegevoegd bij de deal "${d.titel}":`, '', kort(f.tekst)], '/intern/deals/' + d.id); }
@@ -1572,6 +1617,7 @@ function tik() {
   mailbox.controleer();
   try {
     agImp.periodiek();
+    maandfacturen();
     const nu = new Date(new Date().toLocaleString('en-US', { timeZone: agenda.ZONE }));
     const vandaag = agenda.vandaag(), min = nu.getHours() * 60 + nu.getMinutes();
     run("DELETE FROM instellingen WHERE sleutel LIKE 'gepusht_%' AND sleutel NOT LIKE ?", '%' + vandaag + '%');

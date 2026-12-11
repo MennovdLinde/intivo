@@ -28,6 +28,9 @@ CREATE INDEX IF NOT EXISTS deals_relatie ON deals (relatie_id);
 `);
 try { db.exec('ALTER TABLE projects ADD COLUMN relatie_id INTEGER REFERENCES relaties(id) ON DELETE SET NULL'); } catch (e) { /* kolom bestaat al */ }
 try { db.exec('ALTER TABLE documenten ADD COLUMN relatie_id INTEGER REFERENCES relaties(id) ON DELETE SET NULL'); } catch (e) { /* kolom bestaat al */ }
+// Maandfactuur: vanaf welke datum (leeg = niet) en tot en met welke maand ('JJJJ-MM') er al een factuur is gemaakt
+try { db.exec("ALTER TABLE deals ADD COLUMN factuur_start TEXT NOT NULL DEFAULT ''"); } catch (e) { /* kolom bestaat al */ }
+try { db.exec("ALTER TABLE deals ADD COLUMN gefactureerd_tot TEXT NOT NULL DEFAULT ''"); } catch (e) { /* kolom bestaat al */ }
 
 // Fases met de standaardkans (%) die geldt zolang er geen eigen kans is ingevuld
 const FASES = [['Lead', 10], ['Kennismaking', 20], ['Demo', 40], ['Prijsvoorstel', 60], ['Onderhandeling', 80]];
@@ -168,6 +171,27 @@ function dealVoorDoc(doc, data) {
   return open.length === 1 ? deal(open[0].id) : null;
 }
 
+// ---- Maandfacturen en cijfers
+const periodeVan = (datum) => String(datum || '').slice(0, 7);
+const periodeNaam = (periode, taal) => new Date(periode + '-15T12:00:00Z').toLocaleDateString(taal === 'en' ? 'en-GB' : 'nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+// Gewonnen deals met een maandbedrag waarvoor de factuur van deze maand nog gemaakt moet worden
+const teFactureren = (vandaag) => deals("d.status = 'gewonnen' AND d.maand > 0 AND d.factuur_start != '' AND d.factuur_start <= ? AND d.gefactureerd_tot < ?", vandaag, periodeVan(vandaag));
+// Cijfers voor Vandaag en de pijplijn (waar = filter op bedrijf)
+function cijfers(waar, args, vandaag) {
+  const alle = deals(waar, ...args), open = alle.filter((d) => d.status === 'open'), gewonnen = alle.filter((d) => d.status === 'gewonnen'), verloren = alle.filter((d) => d.status === 'verloren');
+  const m = Number(vandaag.slice(5, 7)), kwartaalStart = Date.parse(`${vandaag.slice(0, 4)}-${String(m - ((m - 1) % 3)).padStart(2, '0')}-01T00:00:00`);
+  const som = (l, f) => l.reduce((x, d) => x + f(d), 0);
+  const kwartaal = gewonnen.filter((d) => (d.gesloten || 0) >= kwartaalStart);
+  const loopt = gewonnen.filter((d) => d.maand > 0 && d.factuur_start && d.factuur_start <= vandaag);
+  return {
+    open: open.length, openEenmalig: som(open, (d) => d.eenmalig), openMaand: som(open, (d) => d.maand), gewogen: som(open, gewogen),
+    laat: open.filter((d) => !d.stap || (d.stap_datum && d.stap_datum < vandaag)).length,
+    kwartaal: kwartaal.length, kwartaalEenmalig: som(kwartaal, (d) => d.eenmalig), kwartaalMaand: som(kwartaal, (d) => d.maand),
+    mrr: som(gewonnen, (d) => d.maand), mrrLoopt: som(loopt, (d) => d.maand), mrrWacht: gewonnen.filter((d) => d.maand > 0 && !(d.factuur_start && d.factuur_start <= vandaag)).length,
+    winst: gewonnen.length + verloren.length ? Math.round(100 * gewonnen.length / (gewonnen.length + verloren.length)) : null, gewonnen: gewonnen.length, verloren: verloren.length,
+  };
+}
+
 // Seed uit een json-bestand (niet in git): [{ klant: { naam, ..., contacten: [] }, deal: { titel, fase, ... }, project: 'naam van bestaand project' }]
 function seed(lijst, eigenaarNaam) {
   const eig = q1('SELECT id FROM users WHERE naam = ? COLLATE NOCASE', eigenaarNaam || 'Menno');
@@ -191,4 +215,4 @@ function seed(lijst, eigenaarNaam) {
   return { nieuw: n, bestond: al };
 }
 
-module.exports = { WIN_SOORTEN, FASE_BIJ_VERSTUREN, dealVoorDoc, mailTermen, FASES, FASE_NAMEN, SOORTEN, standaardKans, kansVan, gewogen, vind, vindNaam, vindOfMaak, namen, contacten, hoofdContact, maak, voegContactToe, vulDocument, migreer, koppelOpNaam, hernoem, deal, deals, maakDeal, bedrag, kansUit, datumOk, seed };
+module.exports = { periodeVan, periodeNaam, teFactureren, cijfers, WIN_SOORTEN, FASE_BIJ_VERSTUREN, dealVoorDoc, mailTermen, FASES, FASE_NAMEN, SOORTEN, standaardKans, kansVan, gewogen, vind, vindNaam, vindOfMaak, namen, contacten, hoofdContact, maak, voegContactToe, vulDocument, migreer, koppelOpNaam, hernoem, deal, deals, maakDeal, bedrag, kansUit, datumOk, seed };

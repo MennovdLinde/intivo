@@ -37,6 +37,18 @@ function mailFragment(rijen, { termen, ingesteld, aan, rid, fout }) {
     + `<p class="hulp" style="margin:8px 0 0">Gezocht op ${esc(termen.join(', '))}, in Postvak IN en Verzonden.</p>` + nieuw;
 }
 
+// Cijfers op Vandaag
+function salesPaneel(c) {
+  const blok = (label, waarde, sub, kl = '') => `<div><small>${label}</small><b class="${kl}">${waarde}</b>${sub ? `<span class="hulp" style="display:block;margin:0">${sub}</span>` : ''}</div>`;
+  return `<div class="paneel"><h2>Verkoop</h2><div class="pijp-tot" style="padding:0;box-shadow:none;background:none;border:0">
+    ${blok('Open pijplijn', esc(eur(c.openEenmalig)), `${c.open} ${c.open === 1 ? 'deal' : 'deals'}${c.openMaand ? ' · + ' + esc(eur(c.openMaand)) + ' p/m' : ''}`)}
+    ${blok('Gewogen (1e jaar)', esc(eur(c.gewogen)), 'naar kans per fase')}
+    ${blok('Gewonnen dit kwartaal', String(c.kwartaal), c.kwartaal ? esc(eur(c.kwartaalEenmalig)) + (c.kwartaalMaand ? ' + ' + esc(eur(c.kwartaalMaand)) + ' p/m' : '') : '')}
+    ${blok('Vaste maandomzet', esc(eur(c.mrrLoopt)), c.mrr > c.mrrLoopt ? `plus ${esc(eur(c.mrr - c.mrrLoopt))} p/m die op de startdatum wacht` : 'uit gewonnen deals')}
+    ${blok('Stap verlopen of ontbreekt', String(c.laat), '', c.laat ? 'rood' : '')}
+  </div><p style="margin:10px 0 0"><a href="/intern/pijplijn">Naar de pijplijn</a>${c.winst !== null ? ` · ${c.winst}% gewonnen (${c.gewonnen} van ${c.gewonnen + c.verloren} afgeronde deals)` : ''}</p></div>`;
+}
+
 // ---- Klanten
 function klantenLijst(ctx, rijen, zoek) {
   const kaart = (r) => `<a class="item" href="/intern/klanten/${r.id}"><b>${esc(r.naam)}</b><span class="label ${soortKleur[r.soort] || ''}">${esc(r.soort)}</span>${ctx.bedrijf === 'Alles' ? bedrijfLabel(r.bedrijf) : ''}
@@ -121,7 +133,8 @@ function pijplijn(ctx, open, gesloten, { toon, vandaag }) {
     <div><small title="Eenmalig plus een jaar maandbedrag, maal de kans">Gewogen (1e jaar)</small><b>${eur(som(open, R.gewogen))}</b></div>
     <div><small>Stap verlopen of ontbreekt</small><b class="${laat ? 'rood' : ''}">${laat}</b></div></div>`;
   const gew = gesloten.filter((d) => d.status === 'gewonnen'), ver = gesloten.filter((d) => d.status === 'verloren');
-  const geslotenHtml = `<div class="twee" style="align-items:start">
+  const redenen = {}; for (const d of ver) { const k = (d.reden || 'geen reden').toLowerCase(); redenen[k] = (redenen[k] || 0) + 1; }
+  const geslotenHtml = `${gew.length + ver.length ? `<div class="paneel pijp-tot"><div><small>Gewonnen</small><b>${Math.round(100 * gew.length / (gew.length + ver.length))}%</b></div><div><small>Gewonnen eenmalig</small><b>${eur(som(gew, (d) => d.eenmalig))}</b></div><div><small>Gewonnen per maand</small><b>${eur(som(gew, (d) => d.maand))}</b></div><div><small>Meest genoemde reden verloren</small><b style="font-size:16px">${esc(Object.entries(redenen).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + ' (' + n + ')')[0] || '–')}</b></div></div>` : ''}<div class="twee" style="align-items:start">
     <div class="paneel"><h2>Gewonnen <span class="label groen">${gew.length}</span></h2>${gew.length ? gew.map((d) => `<a class="item" href="/intern/deals/${d.id}"><b>${esc(d.titel)}</b><small>${esc(d.klant)} · ${esc(waarde(d))}${d.gesloten ? ' · ' + moment(d.gesloten) : ''}</small></a>`).join('') : '<p class="leeg">Nog geen gewonnen deals.</p>'}</div>
     <div class="paneel"><h2>Verloren <span class="label grijs">${ver.length}</span></h2>${ver.length ? ver.map((d) => `<a class="item" href="/intern/deals/${d.id}"><b>${esc(d.titel)}</b><small>${esc(d.klant)}${d.reden ? ' · ' + esc(d.reden) : ''}</small></a>`).join('') : '<p class="leeg">Nog geen verloren deals.</p>'}</div></div>`;
   return `<div class="kop"><div><h1>Pijplijn</h1><p class="hulp" style="margin:0">Sleep een deal naar de volgende fase. Elke deal heeft een volgende stap met een datum; is die er niet of verlopen, dan kleurt hij rood.</p></div>
@@ -185,17 +198,33 @@ ${fout ? `<div class="paneel waarschuw">${esc(fout)}</div>` : ''}
 </form>`;
 }
 
-function dealDetail(ctx, d, { contacten, documenten, notes, project, vandaag, ok }) {
+function factuurPaneel(d, facturen, vandaag) {
+  const periode = R.periodeVan(vandaag), loopt = d.factuur_start && d.factuur_start <= vandaag, gedaan = d.gefactureerd_tot >= periode;
+  const status = !d.maand ? 'Er staat geen maandbedrag bij deze deal.' : !d.factuur_start ? 'Staat uit. Vul de startdatum in, bijvoorbeeld de datum waarop het platform live gaat.'
+    : !loopt ? `Start op ${dag(d.factuur_start)}. Vanaf dan staat er elke maand een concept-factuur klaar.` : `Loopt. Elke maand op de 1e staat er een concept-factuur klaar${d.gefactureerd_tot ? '; laatst gemaakt voor ' + R.periodeNaam(d.gefactureerd_tot) : ''}.`;
+  return `<div class="paneel"><h2>Maandfactuur</h2><p style="margin:0 0 12px">${esc(status)}</p>
+  <form class="stapform" method="post" action="/intern/deals/${d.id}/facturatie">
+    <div><label for="maand">Bedrag per maand (€, excl. btw)</label><input type="text" id="maand" name="maand" inputmode="numeric" value="${d.maand || ''}"></div>
+    <div><label for="factuur_start">Factureren vanaf</label><input type="date" id="factuur_start" name="factuur_start" value="${esc(d.factuur_start)}"></div>
+    <div><button class="knop klein" type="submit">Opslaan</button></div>
+  </form>
+  <p class="hulp" style="margin:8px 0 0">Het platform maakt alleen een concept met de klantgegevens, één regel en 21% btw. Jullie controleren, maken hem definitief en versturen hem zelf. Datum leegmaken zet het uit.</p>
+  ${d.maand ? `<form method="post" action="/intern/deals/${d.id}/maandfactuur" style="margin-top:10px" ${gedaan ? `onsubmit="return confirm('Voor ${esc(R.periodeNaam(periode))} is al een factuur gemaakt. Toch nog een?')"` : ''}><button class="knop klein licht" type="submit">Nu een factuur maken voor ${esc(R.periodeNaam(periode))}</button></form>` : ''}
+  ${facturen.length ? `<h3 style="font-size:15px;margin:16px 0 6px">Maandfacturen</h3>${facturen.map((x) => `<a class="item" href="/intern/documenten/${x.id}"><b>${esc(x.titel)}</b><span class="label ${x.status === 'definitief' ? 'groen' : 'grijs'}">${esc(x.status)}</span></a>`).join('')}` : ''}</div>`;
+}
+
+function dealDetail(ctx, d, { contacten, documenten, notes, project, facturen = [], vandaag, ok }) {
   const s = stapStatus(d, vandaag), open = d.status === 'open';
   const fasen = R.FASE_NAMEN.map((f, i) => { const nu = d.fase === f, voorbij = R.FASE_NAMEN.indexOf(d.fase) > i;
     return open && !nu ? `<form method="post" action="/intern/deals/${d.id}/fase"><input type="hidden" name="fase" value="${esc(f)}"><button type="submit" class="fase-knop ${voorbij ? 'voorbij' : ''}">${esc(f)}</button></form>` : `<span class="fase-knop ${nu ? 'nu' : 'voorbij'}">${esc(f)}</span>`; }).join('');
-  const meld = { opgeslagen: 'Opgeslagen.', stap: 'Volgende stap bijgewerkt.', gewonnen: 'Gewonnen! Het project staat klaar.', verloren: 'Deal op verloren gezet.', heropend: 'Deal is weer open.' }[ok];
+  const meld = { facturatie: 'Maandfactuur bijgewerkt.', opgeslagen: 'Opgeslagen.', stap: 'Volgende stap bijgewerkt.', gewonnen: 'Gewonnen! Het project staat klaar.', verloren: 'Deal op verloren gezet.', heropend: 'Deal is weer open.' }[ok];
   const contact = d.contact ? `<p style="margin:0 0 4px"><b>${esc(d.contact)}</b></p><p style="margin:0">${[d.contact_email ? `<a href="mailto:${esc(d.contact_email)}">${esc(d.contact_email)}</a>` : '', d.contact_tel ? `<a href="tel:${esc(d.contact_tel)}">${esc(d.contact_tel)}</a>` : ''].filter(Boolean).join(' · ')}</p>` : '<p class="leeg" style="margin:0">Geen contactpersoon gekozen.</p>';
   return `<div class="kop"><div><h1>${esc(d.titel)}</h1><a href="/intern/klanten/${d.relatie_id}" class="label">${esc(d.klant)}</a><span class="label ${d.status === 'gewonnen' ? 'groen' : d.status === 'verloren' ? 'grijs' : 'oranje'}">${esc(open ? d.fase : d.status)}</span>${bedrijfLabel(d.bedrijf)}
   <small style="color:var(--zacht)"> ${esc(waarde(d))} · kans ${R.kansVan(d)}%${d.verwacht ? ' · verwacht rond ' + dag(d.verwacht) : ''}${d.eigenaar ? ' · ' + esc(d.eigenaar) : ''}</small></div>
 <div><a class="knop klein licht" href="/intern/deals/${d.id}/bewerken">Bewerken</a></div></div>
 ${meld ? `<div class="paneel" style="padding:12px 18px">${esc(meld)}</div>` : ''}
 <div class="paneel fase-balk">${fasen}</div>
+${d.status === 'gewonnen' ? factuurPaneel(d, facturen, vandaag) : ''}
 ${open ? `<div class="paneel"><h2>Volgende stap</h2><p class="dstap groot ${s.k}" style="margin:0 0 12px">${esc(s.t)}</p>
   <form class="stapform" method="post" action="/intern/deals/${d.id}/stap">
     <div><label for="stap">Nieuwe volgende stap</label><input type="text" id="stap" name="stap" required maxlength="200" placeholder="Wat is de volgende actie?"></div>
@@ -224,4 +253,4 @@ ${mailPaneel(d.relatie_id)}
 </div>`;
 }
 
-module.exports = { mailFragment, klantenLijst, klantForm, klantDetail, pijplijn, dealForm, dealDetail, stapStatus };
+module.exports = { salesPaneel, mailFragment, klantenLijst, klantForm, klantDetail, pijplijn, dealForm, dealDetail, stapStatus };
