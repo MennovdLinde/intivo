@@ -229,16 +229,16 @@ const ico = (n) => `<svg class="ic" viewBox="0 0 24 24" width="20" height="20" f
 function app(ctx, titel, inhoud) {
   const sm = Boolean(ctx.modus);
   const teller = (n) => (n ? `<span class="teller">${n}</span>` : '');
-  const actief = (h) => (h === '/intern' ? ctx.pad === h : h === '/intern/documenten' ? /^\/intern\/(documenten|contracten)/.test(ctx.pad) : h === '/intern/pijplijn' ? /^\/intern\/(pijplijn|deals)/.test(ctx.pad) : ctx.pad.startsWith(h));
+  const actief = (h) => (h === '/intern' ? ctx.pad === h : h === '/intern/documenten' ? /^\/intern\/(documenten|contracten)/.test(ctx.pad) : h === '/intern/pijplijn' ? /^\/intern\/(pijplijn|deals|projecten)/.test(ctx.pad) : ctx.pad.startsWith(h));
   const item = (h, t, i, n, tip) => `<a href="${h}" class="${actief(h) ? 'actief' : ''}" title="${esc(tip || t)}">${ico(i)}<span class="t">${esc(t)}</span>${teller(n)}</a>`;
   const groepen = [
     [null, [['/intern', 'Vandaag', 'home', ctx.aandacht]]],
     ['Dagelijks', [['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]],
-    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/pijplijn', 'Pijplijn', 'pijp', 0, 'Pijplijn: deals van lead tot contract'], ['/intern/klanten', 'Klanten', 'klant', 0, 'Klanten: bedrijfsgegevens en contactpersonen'], ['/intern/projecten', 'Projecten', 'projecten'], ['/intern/ideeen', 'Ideeën', 'ideeen'], ['/intern/boekhouding', 'Boekhouding', 'boek'], ['/intern/salesdecks', 'Salesdecks', 'deck'], ['/intern/documenten', 'Documenten', 'doc', 0, 'Documenten: sjablonen en zakelijke papieren'], ['/intern/alle-feedback', 'Feedback', 'chat', ctx.feedbackOpen]]],
+    ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/pijplijn', 'Pijplijn', 'pijp', 0, 'Pijplijn: deals van lead tot contract'], ['/intern/klanten', 'Klanten', 'klant', 0, 'Klanten: bedrijfsgegevens en contactpersonen'], ['/intern/documenten', 'Documenten', 'doc', 0, 'Documenten: sjablonen en zakelijke papieren'], ['/intern/boekhouding', 'Boekhouding', 'boek'], ['/intern/salesdecks', 'Salesdecks', 'deck'], ['/intern/alle-feedback', 'Feedback', 'chat', ctx.feedbackOpen], ['/intern/ideeen', 'Ideeën', 'ideeen', 0, 'Ideeën: eigen plannen; met een klant erbij door naar de pijplijn']]],
     ["Demo's", [['/intern/skillmatrix', 'Skill matrix', 'skill'], ['/intern/workforce', 'Flexstand', 'workforce'], ['/intern/rcassa', 'R. Cassa', 'rcassa']]],
   ];
   const nav = groepen.map(([naam, lijst]) => `${naam ? `<div class="zij-groep">${esc(naam)}</div>` : ''}${lijst.map((x) => item(...x)).join('')}`).join('');
-  const nieuw = [['/intern/uren', 'Uren schrijven'], ['/intern/deals/nieuw', 'Deal'], ['/intern/klanten/nieuw', 'Klant'], ['/intern/ideeen/nieuw', 'Idee'], ['/intern/projecten/nieuw', 'Project'], ['/intern/agenda/nieuw', 'Afspraak'], ['/intern/boekhouding/nieuw', 'Boeking'], ['/intern/documenten/nieuw', 'Document'], ['/intern/mail/nieuw', 'Mail']];
+  const nieuw = [['/intern/uren', 'Uren schrijven'], ['/intern/deals/nieuw', 'Deal'], ['/intern/klanten/nieuw', 'Klant'], ['/intern/ideeen?snel=1', 'Idee'], ['/intern/agenda/nieuw', 'Afspraak'], ['/intern/boekhouding/nieuw', 'Boeking'], ['/intern/documenten/nieuw', 'Document'], ['/intern/mail/nieuw', 'Mail']];
   const bedrijven = ['Alles', ...ctx.BEDRIJVEN];
   const onder = [['/intern', 'Vandaag', 'home', ctx.aandacht], ['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]
     .map(([h, t, i, n]) => `<a href="${h}" class="${actief(h) ? 'actief' : ''}">${ico(i)}<span>${t}</span>${teller(n)}</a>`).join('');
@@ -282,14 +282,14 @@ const notitieLijst = (notes) => notes.length
 
 const notitieForm = (actie) => `<form class="rij" method="post" action="${actie}"><textarea name="tekst" placeholder="Schrijf een notitie of reactie…" required></textarea><div><button class="knop klein" type="submit">Plaatsen</button></div></form>`;
 
-function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [], urenWeek = [], aandachtLijst = [], sales = null }) {
+function dashboard(ctx, { ideeen, taken, notes, afspraken = [], urenWeek = [], aandachtLijst = [], sales = null, stappen = [] }) {
   const nu = aandachtLijst.filter((x) => x.niveau !== 'laag'), laag = aandachtLijst.filter((x) => x.niveau === 'laag');
   const aandacht = `<div class="paneel aandacht"><h2>Wat vraagt aandacht${nu.length ? ` <span class="teller">${nu.length}</span>` : ''}</h2>${nu.length ? nu.map((x) => `<a class="item ${x.niveau === 'hoog' ? 'hoog' : ''}" href="${esc(x.href)}"><b>${esc(x.tekst)}</b><small>${esc(x.sub)}</small></a>`).join('') : '<p class="leeg" style="margin:0">Niets dat nu aandacht nodig heeft. Fijn.</p>'}${laag.map((x) => `<a class="item" href="${esc(x.href)}"><b>${esc(x.tekst)}</b><small>${esc(x.sub)}</small></a>`).join('')}</div>`;
   return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1></div>${aandacht}${sales ? require('./relatie-views').salesPaneel(sales) : ''}
 <div class="twee" style="align-items:start">
   <div>
-    <div class="paneel"><h2>Lopende projecten</h2>${projecten.length ? projecten.map((p) => `<a class="item" href="/intern/projecten/${p.id}"><b>${esc(p.naam)}</b>${statusLabel(p.status)}${ctx.bedrijf === 'Alles' ? bedrijfLabel(p.bedrijf) : ''}<br><small>${p.klant ? esc(p.klant) + ' · ' : ''}${p.open} open ${p.open === 1 ? 'taak' : 'taken'}</small></a>`).join('') : '<p class="leeg">Geen lopende projecten.</p>'}</div>
-    <div class="paneel"><h2>Ideeën in de maak</h2>${ideeen.length ? ideeen.map((i) => `<a class="item" href="/intern/ideeen/${i.id}"><b>${esc(i.titel)}</b><span class="label grijs">${esc(i.fase)}</span>${ctx.bedrijf === 'Alles' ? bedrijfLabel(i.bedrijf) : ''}</a>`).join('') : '<p class="leeg">Nog geen ideeën.</p>'}</div>
+    <div class="paneel"><h2>Volgende stappen in de pijplijn</h2>${stappen.length ? stappen.map((d) => { const st = require('./relatie-views').stapStatus(d, ctx.vandaag); return `<a class="item" href="/intern/deals/${d.id}"><b>${esc(d.titel)}</b><span class="label grijs">${esc(d.fase)}</span>${ctx.bedrijf === 'Alles' ? bedrijfLabel(d.bedrijf) : ''}<small class="deal-klant">${esc(d.klant)}</small><span class="dstap ${st.k}">${esc(st.t)}</span></a>`; }).join('') : '<p class="leeg">Geen open deals.</p>'}<p style="margin:10px 0 0"><a href="/intern/pijplijn">Naar de pijplijn</a></p></div>
+    <div class="paneel"><h2>Nieuwe ideeën</h2>${ideeen.length ? ideeen.map((i) => `<a class="item" href="/intern/ideeen/${i.id}"><b>${esc(i.titel)}</b><span class="label grijs">${esc(i.fase)}</span>${ctx.bedrijf === 'Alles' ? bedrijfLabel(i.bedrijf) : ''}</a>`).join('') : '<p class="leeg">Nog geen ideeën.</p>'}</div>
   </div>
   <div>
     <div class="paneel"><h2>Komende afspraken</h2>${afspraken.length ? afspraken.map((a) => a.extern ? `<div class="item extern"><b>${esc(a.titel)}</b><span class="label grijs">Agenda van ${esc(a.wie)}</span><br><small>${afspraakMoment(a)}</small></div>` : `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}<br><small>${afspraakMoment(a)}${a.locatie ? ' · ' + esc(a.locatie) : ''}</small></a>`).join('') : '<p class="leeg">Geen afspraken gepland.</p>'}<p style="margin:10px 0 0"><a href="/intern/agenda">Naar de agenda</a></p></div>
@@ -300,12 +300,28 @@ function dashboard(ctx, { projecten, ideeen, taken, notes, afspraken = [], urenW
 </div>`;
 }
 
-function ideeenLijst(ctx, ideeen) {
-  const kolommen = ctx.FASEN.map((f) => {
-    const lijst = ideeen.filter((i) => i.fase === f);
-    return `<div class="kolom"><h3>${f}<span>${lijst.length}</span></h3>${lijst.map((i) => `<a class="item" href="/intern/ideeen/${i.id}"><b>${esc(i.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(i.bedrijf) : ''}<small>${esc(i.eigenaar || '')}</small></a>`).join('')}</div>`;
-  }).join('');
-  return `<div class="kop"><h1>Ideeën</h1><a class="knop" href="/intern/ideeen/nieuw">+ Nieuw idee</a></div><div class="kanban">${kolommen}</div>`;
+const ideeStatus = (i) => (i.deal_id ? { k: 'groen', t: 'In de pijplijn' } : i.fase === 'Geparkeerd' ? { k: 'grijs', t: 'Geparkeerd' } : i.fase === 'Gestart' ? { k: 'groen', t: 'Gestart' } : { k: '', t: 'Nieuw' });
+const kortDatum = (ms) => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
+function ideeenLijst(ctx, ideeen, { toon = '', zoek = '', nieuw = 0 } = {}) {
+  const groep = (i) => (i.deal_id ? 'pijplijn' : i.fase === 'Geparkeerd' ? 'geparkeerd' : 'nieuw');
+  const tel = { '': ideeen.length, nieuw: 0, pijplijn: 0, geparkeerd: 0 };
+  for (const i of ideeen) tel[groep(i)]++;
+  const z = zoek.toLowerCase();
+  const lijst = ideeen.filter((i) => (!toon || groep(i) === toon) && (!z || [i.titel, i.samenvatting, i.probleem, i.doelgroep].join(' ').toLowerCase().includes(z)));
+  const chip = (k, t) => `<a href="/intern/ideeen${k ? '?f=' + k : ''}" class="${toon === k ? 'actief' : ''}">${t} <span class="teltje">${tel[k]}</span></a>`;
+  const rij = (i) => { const st = ideeStatus(i); return `<a class="idee-rij${i.id === nieuw ? ' net' : ''}" href="/intern/ideeen/${i.id}">
+    <div class="idee-tekst"><b>${esc(i.titel)}</b>${i.samenvatting ? `<p>${esc(i.samenvatting)}</p>` : ''}
+      <small>${[i.eigenaar, 'bijgewerkt ' + kortDatum(i.gewijzigd), i.notities ? i.notities + (i.notities === 1 ? ' notitie' : ' notities') : '', i.deal_id ? 'deal met ' + (i.deal_klant || '') : i.volgende_stap ? 'volgende stap: ' + i.volgende_stap : ''].filter(Boolean).map(esc).join(' · ')}</small></div>
+    <div class="idee-labels"><span class="label ${st.k}">${st.t}</span>${ctx.bedrijf === 'Alles' ? bedrijfLabel(i.bedrijf) : ''}</div></a>`; };
+  return `<div class="kop"><div><h1>Ideeën</h1><p class="hulp" style="margin:0">Eigen plannen en productideeën. Vind je er een klant voor, dan zet je het met één knop door naar de pijplijn.</p></div></div>
+<form class="paneel idee-snel" method="post" action="/intern/ideeen"><input type="hidden" name="snel" value="1">
+  <input type="text" name="titel" placeholder="Nieuw idee: wat is het, in een paar woorden?" maxlength="200" required ${ctx.snel ? 'autofocus' : ''}>
+  <textarea name="samenvatting" rows="2" placeholder="Korte uitleg: voor wie, welk probleem, hoe verdienen we eraan (mag leeg)"></textarea>
+  <div class="idee-snel-onder"><select name="bedrijf" aria-label="Bedrijf">${optie(ctx.BEDRIJVEN, huidigBedrijf(ctx, null))}</select><button class="knop klein" type="submit">Idee toevoegen</button><a href="/intern/ideeen/nieuw">Uitgebreid invullen</a></div>
+</form>
+<div class="idee-balk"><div class="schakel">${chip('', 'Alle')}${chip('nieuw', 'Nieuw')}${chip('pijplijn', 'In de pijplijn')}${chip('geparkeerd', 'Geparkeerd')}</div>
+  <form method="get" action="/intern/ideeen">${toon ? `<input type="hidden" name="f" value="${toon}">` : ''}<input type="search" name="zoek" value="${esc(zoek)}" placeholder="Zoeken in ideeën"></form></div>
+<div class="paneel idee-lijst">${lijst.length ? lijst.map(rij).join('') : `<p class="leeg" style="margin:0">${zoek || toon ? 'Geen ideeën gevonden.' : 'Nog geen ideeën. Typ hierboven je eerste.'}</p>`}</div>`;
 }
 
 const optie = (lijst, gekozen) => lijst.map((x) => `<option ${x === gekozen ? 'selected' : ''}>${esc(x)}</option>`).join('');
@@ -333,16 +349,25 @@ function ideeForm(ctx, i) {
 </form>`;
 }
 
-function ideeDetail(ctx, i, notes) {
-  const blok = (t, w) => w ? `<h3 style="font-size:15px;margin-top:16px">${t}</h3><p style="margin:0;white-space:pre-wrap">${esc(w)}</p>` : '';
-  return `<div class="kop"><div><h1>${esc(i.titel)}</h1><span class="label grijs">${esc(i.fase)}</span>${bedrijfLabel(i.bedrijf)}<small style="color:var(--zacht)"> ${i.eigenaar ? 'Eigenaar: ' + esc(i.eigenaar) : ''}</small></div>
-<div><a class="knop klein licht" href="/intern/ideeen/${i.id}/bewerken">Bewerken</a></div></div>
-<div class="paneel">${i.samenvatting ? `<p style="margin-top:0;white-space:pre-wrap">${esc(i.samenvatting)}</p>` : ''}${blok('Probleem', i.probleem)}${blok('Voor wie', i.doelgroep)}${blok('Verdienmodel', i.verdienmodel)}${blok('Volgende stap', i.volgende_stap)}</div>
+function ideeDetail(ctx, i, notes, klanten = []) {
+  const st = ideeStatus(i);
+  const blok = (t, w) => (w ? `<div class="idee-blok"><h3>${t}</h3><p>${esc(w)}</p></div>` : '');
+  const inhoud = blok('Probleem', i.probleem) + blok('Voor wie', i.doelgroep) + blok('Verdienmodel', i.verdienmodel) + blok('Volgende stap', i.volgende_stap);
+  const pijplijn = i.deal_id
+    ? `<div class="paneel"><h2>In de pijplijn</h2><a class="item" href="/intern/deals/${i.deal_id}"><b>${esc(i.deal_titel || i.titel)}</b><span class="label ${i.deal_status === 'gewonnen' ? 'groen' : i.deal_status === 'verloren' ? 'grijs' : 'oranje'}">${esc(i.deal_status === 'open' ? i.deal_fase : i.deal_status)}</span><small class="deal-klant">${esc(i.deal_klant || '')}</small></a></div>`
+    : `<form class="paneel rij" method="post" action="/intern/ideeen/${i.id}/deal"><h2 style="margin:0">Klant gevonden?</h2><p class="hulp" style="margin:0">Zet het idee door naar de pijplijn. Er komt een deal in de fase Lead met de tekst van dit idee.</p>
+      <div><label for="klant">Klant</label><input type="text" id="klant" name="klant" required maxlength="120" list="klantlijst" autocomplete="off" placeholder="Bestaande klant of nieuwe naam"><datalist id="klantlijst">${klanten.map((k) => `<option value="${esc(k)}">`).join('')}</datalist></div>
+      <div class="twee"><div><label for="contact">Contactpersoon</label><input type="text" id="contact" name="contact" maxlength="120"></div><div><label for="contact_email">E-mail</label><input type="email" id="contact_email" name="contact_email"></div></div>
+      <div><button class="knop" type="submit">Door naar de pijplijn</button></div></form>`;
+  return `<p style="margin:0 0 8px"><a href="/intern/ideeen">← Alle ideeën</a></p>
+<div class="kop"><div><h1>${esc(i.titel)}</h1><span class="label ${st.k}">${st.t}</span>${bedrijfLabel(i.bedrijf)}<small style="color:var(--zacht)"> ${i.eigenaar ? esc(i.eigenaar) + ' · ' : ''}bijgewerkt ${kortDatum(i.gewijzigd)}</small></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="knop klein licht" href="/intern/ideeen/${i.id}/bewerken">Bewerken</a>${i.deal_id ? '' : `<form method="post" action="/intern/ideeen/${i.id}/fase"><input type="hidden" name="fase" value="${i.fase === 'Geparkeerd' ? 'Nieuw' : 'Geparkeerd'}"><button class="knop klein licht" type="submit">${i.fase === 'Geparkeerd' ? 'Weer oppakken' : 'Parkeren'}</button></form>`}</div></div>
+<div class="twee" style="align-items:start">
+  <div><div class="paneel">${i.samenvatting ? `<p class="idee-intro">${esc(i.samenvatting)}</p>` : '<p class="leeg" style="margin:0">Nog geen uitleg. <a href="/intern/ideeen/' + i.id + '/bewerken">Vul het idee aan</a>.</p>'}${inhoud}</div></div>
+  <div>${pijplijn}</div>
+</div>
 <div class="paneel"><h2>Notities en reacties</h2>${notitieForm(`/intern/ideeen/${i.id}/notitie`)}${notitieLijst(notes)}</div>
-<div class="paneel" style="display:flex;gap:10px;flex-wrap:wrap">
-  ${i.fase !== 'Gestart' ? `<form method="post" action="/intern/ideeen/${i.id}/project"><button class="knop klein" type="submit">Omzetten naar project</button></form>` : ''}
-  <form method="post" action="/intern/ideeen/${i.id}/verwijder" onsubmit="return confirm('Dit idee en de notities definitief verwijderen?')"><button class="knop klein licht" type="submit">Verwijderen</button></form>
-</div>`;
+<div class="paneel"><form method="post" action="/intern/ideeen/${i.id}/verwijder" onsubmit="return confirm('Dit idee en de notities definitief verwijderen?')"><button class="knop klein licht" type="submit">Idee verwijderen</button></form></div>`;
 }
 
 function projectenLijst(ctx, projecten) {

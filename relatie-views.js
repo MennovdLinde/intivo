@@ -52,7 +52,7 @@ function salesPaneel(c) {
 // ---- Klanten
 function klantenLijst(ctx, rijen, zoek) {
   const kaart = (r) => `<a class="item" href="/intern/klanten/${r.id}"><b>${esc(r.naam)}</b><span class="label ${soortKleur[r.soort] || ''}">${esc(r.soort)}</span>${ctx.bedrijf === 'Alles' ? bedrijfLabel(r.bedrijf) : ''}
-  <small>${[r.plaats, r.contact, r.open ? r.open + ' open ' + (r.open === 1 ? 'deal' : 'deals') : '', r.projecten ? r.projecten + ' ' + (r.projecten === 1 ? 'project' : 'projecten') : '', r.documenten ? r.documenten + ' ' + (r.documenten === 1 ? 'document' : 'documenten') : ''].filter(Boolean).map(esc).join(' · ')}</small></a>`;
+  <small>${[r.plaats, r.contact, r.open ? r.open + ' open ' + (r.open === 1 ? 'deal' : 'deals') : '', r.documenten ? r.documenten + ' ' + (r.documenten === 1 ? 'document' : 'documenten') : ''].filter(Boolean).map(esc).join(' · ')}</small></a>`;
   return `<div class="kop"><div><h1>Klanten</h1><p class="hulp" style="margin:0">Bedrijfsgegevens en contactpersonen op één plek. Offertes, contracten en facturen vullen ze vanzelf in.</p></div><a class="knop" href="/intern/klanten/nieuw">+ Nieuwe klant</a></div>
 <form class="paneel" method="get" action="/intern/klanten" style="display:flex;gap:10px;padding:12px 16px"><input type="search" name="zoek" value="${esc(zoek)}" placeholder="Zoek op naam, plaats, branche of contactpersoon" style="flex:1"><button class="knop klein" type="submit">Zoeken</button></form>
 <div class="klant-grid">${rijen.length ? rijen.map(kaart).join('') : `<div class="paneel"><p class="leeg" style="margin:0">${zoek ? 'Niets gevonden.' : 'Nog geen klanten.'}</p></div>`}</div>`;
@@ -104,13 +104,12 @@ function klantDetail(ctx, r, { contacten, deals, projecten, documenten, notes })
   </div>
   <div>
     <div class="paneel"><h2>Deals</h2>${open.length || dicht.length ? open.concat(dicht).map(dealItem).join('') : '<p class="leeg">Nog geen deals.</p>'}<p style="margin:8px 0 0"><a href="/intern/deals/nieuw?relatie=${r.id}">Nieuwe deal voor ${esc(r.naam)}</a></p></div>
-    <div class="paneel"><h2>Projecten</h2>${projecten.length ? projecten.map((p) => `<a class="item" href="/intern/projecten/${p.id}"><b>${esc(p.naam)}</b><span class="label grijs">${esc(p.status)}</span></a>`).join('') : '<p class="leeg">Nog geen projecten.</p>'}</div>
     <div class="paneel"><h2>Documenten</h2>${documenten.length ? documenten.map((d) => `<a class="item" href="/intern/documenten/${d.id}"><b>${esc(d.titel)}</b><span class="label ${d.status === 'ondertekend' || d.status === 'definitief' ? 'groen' : d.status === 'verstuurd' ? 'oranje' : 'grijs'}">${esc(d.status)}</span><small>${esc(d.soortLabel)} · ${moment(d.gewijzigd)}</small></a>`).join('') : '<p class="leeg">Nog geen documenten.</p>'}</div>
   </div>
 </div>
 ${mailPaneel(r.id)}
 <div class="paneel"><h2>Notities</h2>${notities(`/intern/klanten/${r.id}/notitie`, notes)}</div>
-<div class="paneel"><form method="post" action="/intern/klanten/${r.id}/verwijder" onsubmit="return confirm('Deze klant en de contactpersonen verwijderen?')"><button class="knop klein licht" type="submit">Klant verwijderen</button> <span class="hulp">Kan alleen zolang er geen deals, projecten of documenten aan hangen.</span></form></div>`;
+<div class="paneel"><form method="post" action="/intern/klanten/${r.id}/verwijder" onsubmit="return confirm('Deze klant en de contactpersonen verwijderen?')"><button class="knop klein licht" type="submit">Klant verwijderen</button> <span class="hulp">Kan alleen zolang er geen deals of documenten aan hangen.</span></form></div>`;
 }
 
 // ---- Pijplijn
@@ -213,7 +212,23 @@ function factuurPaneel(d, facturen, vandaag) {
   ${facturen.length ? `<h3 style="font-size:15px;margin:16px 0 6px">Maandfacturen</h3>${facturen.map((x) => `<a class="item" href="/intern/documenten/${x.id}"><b>${esc(x.titel)}</b><span class="label ${x.status === 'definitief' ? 'groen' : 'grijs'}">${esc(x.status)}</span></a>`).join('')}` : ''}</div>`;
 }
 
-function dealDetail(ctx, d, { contacten, documenten, notes, project, facturen = [], vandaag, ok }) {
+// Uitvoering (voorheen Projecten): taken en de tijdlijn met demoversies en feedback, op de dealpagina
+function uitvoeringPaneel(ctx, d, p, u) {
+  if (!p) return `<div class="paneel" id="uitvoering"><h2>Uitvoering</h2><p class="leeg" style="margin:0 0 10px">${d.status === 'open' ? 'Nog niet gestart. Wordt automatisch aangemaakt als de deal gewonnen is.' : 'Er zijn geen taken of tijdlijn bij deze deal.'}</p>
+    <form method="post" action="/intern/deals/${d.id}/uitvoering"><button class="knop klein licht" type="submit">Taken en tijdlijn nu al starten</button> <span class="hulp">bijvoorbeeld voor een demo met feedbackrondes</span></form></div>`;
+  const taken = u.taken.length ? u.taken.map((t) => `<div class="taak ${t.klaar ? 'klaar' : ''}">
+    <form method="post" action="/intern/taken/${t.id}/vink"><button class="vink" type="submit" aria-label="Afvinken">${t.klaar ? '✓' : ''}</button></form>
+    <span class="t">${esc(t.titel)}${t.eigenaar ? ` <small style="color:var(--zacht)">· ${esc(t.eigenaar)}</small>` : ''}</span>
+    <form method="post" action="/intern/taken/${t.id}/verwijder"><button class="weg" type="submit" aria-label="Verwijderen">×</button></form></div>`).join('') : '<p class="leeg">Nog geen taken.</p>';
+  return `<div class="paneel" id="uitvoering"><h2>Uitvoering <span class="label grijs" style="vertical-align:middle">${esc(p.status)}</span>${p.deadline ? ` <small style="color:var(--zacht);font-size:14px;font-weight:400">deadline ${dag(p.deadline)}</small>` : ''}</h2>
+  <h3 style="font-size:15px;margin:4px 0 8px">Taken</h3>${taken}
+  <form class="taakform" method="post" action="/intern/projecten/${p.id}/taak">
+    <input type="text" name="titel" placeholder="Nieuwe taak…" required><select name="eigenaar_id" aria-label="Eigenaar">${eigenaarOpties(ctx, ctx.user.id)}</select><button class="knop klein" type="submit">Toevoegen</button></form>
+  <p style="margin:10px 0 0"><a href="/intern/projecten/${p.id}/bewerken">Status en deadline wijzigen</a></p></div>
+${u.tijdlijn}`;
+}
+
+function dealDetail(ctx, d, { contacten, documenten, notes, project, uitvoering, facturen = [], vandaag, ok }) {
   const s = stapStatus(d, vandaag), open = d.status === 'open';
   const fasen = R.FASE_NAMEN.map((f, i) => { const nu = d.fase === f, voorbij = R.FASE_NAMEN.indexOf(d.fase) > i;
     return open && !nu ? `<form method="post" action="/intern/deals/${d.id}/fase"><input type="hidden" name="fase" value="${esc(f)}"><button type="submit" class="fase-knop ${voorbij ? 'voorbij' : ''}">${esc(f)}</button></form>` : `<span class="fase-knop ${nu ? 'nu' : 'voorbij'}">${esc(f)}</span>`; }).join('');
@@ -240,13 +255,13 @@ ${open ? `<div class="paneel"><h2>Volgende stap</h2><p class="dstap groot ${s.k}
     <div class="paneel"><h2>Documenten van ${esc(d.klant)}</h2>${documenten.length ? documenten.map((x) => `<a class="item" href="/intern/documenten/${x.id}"><b>${esc(x.titel)}</b><span class="label ${x.status === 'ondertekend' ? 'groen' : x.status === 'verstuurd' ? 'oranje' : 'grijs'}">${esc(x.status)}</span><small>${esc(x.soortLabel)}</small></a>`).join('') : '<p class="leeg">Nog geen documenten.</p>'}
       <p style="margin:8px 0 0"><a href="/intern/documenten/nieuw?soort=offerte&klant=${encodeURIComponent(d.klant)}&deal=${d.id}">Offerte maken</a> · <a href="/intern/documenten/nieuw?klant=${encodeURIComponent(d.klant)}&deal=${d.id}">Ander document</a> · <a href="/intern/documenten">Prijsvoorstellen</a></p>
       ${open ? '<p class="hulp" style="margin:8px 0 0">Verstuur je een offerte of contract, dan schuift deze deal mee naar de goede fase. Tekent de klant, dan staat hij vanzelf op gewonnen en komt er een project.</p>' : ''}</div>
-    ${project ? `<div class="paneel"><h2>Project</h2><a class="item" href="/intern/projecten/${project.id}"><b>${esc(project.naam)}</b><span class="label grijs">${esc(project.status)}</span></a></div>` : ''}
   </div>
 </div>
+${uitvoeringPaneel(ctx, d, project, uitvoering)}
 ${mailPaneel(d.relatie_id)}
 <div class="paneel"><h2>Geschiedenis en notities</h2>${notities(`/intern/deals/${d.id}/notitie`, notes)}</div>
 <div class="paneel" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-  ${open ? `<form method="post" action="/intern/deals/${d.id}/gewonnen" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="knop klein" type="submit">Gewonnen</button>${project ? '' : '<label style="margin:0;font-weight:400"><input type="checkbox" name="project" value="1" checked> maak er een project van</label>'}</form>
+  ${open ? `<form method="post" action="/intern/deals/${d.id}/gewonnen" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="knop klein" type="submit">Gewonnen</button></form>
   <form method="post" action="/intern/deals/${d.id}/verloren" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="text" name="reden" placeholder="Reden (bijv. te duur, andere partij)" maxlength="200" required style="min-width:240px"><button class="knop klein licht" type="submit">Verloren</button></form>`
     : `<form method="post" action="/intern/deals/${d.id}/heropen"><button class="knop klein licht" type="submit">Weer openzetten</button></form>`}
   <form method="post" action="/intern/deals/${d.id}/verwijder" onsubmit="return confirm('Deze deal en de notities verwijderen?')" style="margin-left:auto"><button class="knop klein licht" type="submit">Verwijderen</button></form>

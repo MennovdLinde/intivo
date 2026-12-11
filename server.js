@@ -42,6 +42,7 @@ if (process.argv[2] === 'idee-toevoegen') {
 }
 init();
 REL.migreer();
+REL.projectenNaarDeals();
 // Klanten en deals uit een bestand (niet in git): node server.js deals-seed <bestand.json> [eigenaar]
 if (process.argv[2] === 'deals-seed') {
   try { const r = REL.seed(JSON.parse(fs.readFileSync(process.argv[3], 'utf8')), process.argv[4]); console.log(`Deals: ${r.nieuw} toegevoegd, ${r.bestond} bestonden al.`); } catch (e) { console.error('Mislukt: ' + e.message); process.exit(1); }
@@ -428,7 +429,6 @@ async function intern(req, res, url, user) {
   }
 
   if (pad === '/intern' && methode === 'GET') {
-    const projecten = q(`SELECT p.*, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.klaar = 0) AS open FROM projects p WHERE ${filter[0]} AND status != 'Afgerond' ORDER BY gewijzigd DESC`, ...filter[1]);
     const ideeen = q(`SELECT * FROM ideas WHERE ${filter[0]} AND fase NOT IN ('Gestart','Geparkeerd') ORDER BY gewijzigd DESC LIMIT 8`, ...filter[1]);
     const taken = q(`SELECT t.*, p.naam AS project FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.klaar = 0 AND t.eigenaar_id = ? AND ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY t.id`, user.id, ...filter[1]);
     const notes = q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id ORDER BY n.aangemaakt DESC LIMIT 6');
@@ -439,7 +439,8 @@ async function intern(req, res, url, user) {
     const aandachtLijst = aandacht(user);
     zetInstelling('gezien_' + user.id, String(Date.now())); // volgende keer: wat is er nieuw sinds nu
     const sales = REL.cijfers(filter[0].replace('bedrijf', 'd.bedrijf'), filter[1], agenda.vandaag());
-    return pagina('Overzicht', v.dashboard(ctx, { projecten, ideeen, taken, notes, afspraken, urenWeek, aandachtLijst, sales }));
+    const stappen = REL.deals(`d.status = 'open' AND ${filter[0].replace('bedrijf', 'd.bedrijf')}`, ...filter[1]).sort((a, b) => (a.stap_datum || '0').localeCompare(b.stap_datum || '0')).slice(0, 6);
+    return pagina('Overzicht', v.dashboard(ctx, { ideeen, taken, notes, afspraken, urenWeek, aandachtLijst, sales, stappen }));
   }
 
   // Agenda
@@ -1343,13 +1344,23 @@ async function intern(req, res, url, user) {
     meld(user, req, `Nieuwe deal van ${user.naam}: ${w.titel}`, [`${user.naam} heeft een nieuwe deal toegevoegd: ${w.titel} (${REL.vind(w.relatie_id).naam}).`], '/intern/deals/' + id);
     return naar(res, '/intern/deals/' + id);
   }
-  if ((m = pad.match(/^\/intern\/deals\/(\d+)(?:\/(bewerken|fase|stap|gewonnen|verloren|heropen|notitie|verwijder|facturatie|maandfactuur))?$/))) {
+  if ((m = pad.match(/^\/intern\/deals\/(\d+)(?:\/(bewerken|fase|stap|gewonnen|verloren|heropen|notitie|verwijder|facturatie|maandfactuur|uitvoering))?$/))) {
     const d = REL.deal(m[1]);
     if (!d) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze deal bestaat niet (meer).</p><p><a href="/intern/pijplijn">Naar de pijplijn</a></p>'));
     if (methode === 'GET' && !m[2]) {
-      const project = d.project_id ? q1('SELECT id, naam, status FROM projects WHERE id = ?', d.project_id) : null;
+      const project = d.project_id ? q1('SELECT p.*, u.naam AS eigenaar FROM projects p LEFT JOIN users u ON u.id = p.eigenaar_id WHERE p.id = ?', d.project_id) : null;
+      let uitvoering = null;
+      if (project) {
+        const tlFilter = Object.keys(TL.SOORTEN).includes(url.searchParams.get('tl')) ? url.searchParams.get('tl') : '';
+        uitvoering = {
+          taken: q('SELECT t.*, u.naam AS eigenaar FROM tasks t LEFT JOIN users u ON u.id = t.eigenaar_id WHERE project_id = ? ORDER BY klaar, t.id', project.id),
+          tijdlijn: tlViews.tijdlijnPaneel(ctx, project, TL.regels(project.id, demoNamen()), { filter: tlFilter, volgorde: url.searchParams.get('volg') === 'oud' ? 'oud' : 'nieuw', demos: TL.demosVan(project.id), alleDemos: alleDemos() }),
+        };
+      }
       const facturen = q("SELECT id, titel, status, data FROM documenten WHERE relatie_id = ? AND soort = 'factuur' ORDER BY gewijzigd DESC", d.relatie_id).filter((x) => { try { return JSON.parse(x.data).deal_id === d.id; } catch (e) { return false; } }).map(({ data, ...x }) => x);
-      return pagina(d.titel, relViews.dealDetail(ctx, d, { contacten: REL.contacten(d.relatie_id), documenten: relDocs(d.relatie_id), notes: relNotes('deal', d.id), project, facturen, vandaag: ctx.vandaag, ok: url.searchParams.get('ok') }));
+      // notities van de deal en (van vroeger) van het project samen
+      const notes = relNotes('deal', d.id).concat(project ? relNotes('project', project.id) : []).sort((a, b) => b.aangemaakt - a.aangemaakt);
+      return pagina(d.titel, relViews.dealDetail(ctx, d, { contacten: REL.contacten(d.relatie_id), documenten: relDocs(d.relatie_id), notes, project, uitvoering, facturen, vandaag: ctx.vandaag, ok: url.searchParams.get('ok') }));
     }
     if (methode === 'GET' && m[2] === 'bewerken') return pagina('Deal bewerken', relViews.dealForm(ctx, d, { klanten: REL.namen(), contacten: REL.contacten(d.relatie_id) }));
     if (methode !== 'POST') return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
@@ -1372,7 +1383,7 @@ async function intern(req, res, url, user) {
       }
       ok = 'stap';
     } else if (m[2] === 'gewonnen' && d.status === 'open') {
-      winDeal(d, { userId: user.id, project: f.project === '1' });
+      winDeal(d, { userId: user.id, project: true });
       meld(user, req, `Deal gewonnen: ${d.titel}`, [`${user.naam} heeft de deal "${d.titel}" (${d.klant}) op gewonnen gezet.`], '/intern/deals/' + d.id);
       ok = 'gewonnen';
     } else if (m[2] === 'verloren' && d.status === 'open') {
@@ -1384,6 +1395,10 @@ async function intern(req, res, url, user) {
       run("UPDATE deals SET status = 'open', reden = '', gesloten = NULL, gewijzigd = ? WHERE id = ?", nu, d.id);
       notitieBijDeal(d.id, 'Deal weer opengezet');
       ok = 'heropend';
+    } else if (m[2] === 'uitvoering' && !d.project_id) { // taken en tijdlijn al voor het winnen (bijv. een demo)
+      const pid = Number(run('INSERT INTO projects (bedrijf,naam,klant,status,omschrijving,eigenaar_id,relatie_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?)', d.bedrijf, d.titel, d.klant, d.status === 'gewonnen' ? 'Lopend' : 'Verkennen', d.omschrijving, d.eigenaar_id || user.id, d.relatie_id, nu, nu).lastInsertRowid);
+      run('UPDATE deals SET project_id = ?, gewijzigd = ? WHERE id = ?', pid, nu, d.id);
+      return naar(res, `/intern/deals/${d.id}#uitvoering`);
     } else if (m[2] === 'facturatie' && d.status === 'gewonnen') {
       const start = REL.datumOk(f.factuur_start);
       run('UPDATE deals SET factuur_start = ?, maand = ?, gewijzigd = ? WHERE id = ?', start, f.maand !== undefined ? REL.bedrag(f.maand) : d.maand, nu, d.id);
@@ -1418,26 +1433,29 @@ async function intern(req, res, url, user) {
 
   // Ideeën
   if (pad === '/intern/ideeen' && methode === 'GET') {
-    const ideeen = q(`SELECT i.*, u.naam AS eigenaar FROM ideas i LEFT JOIN users u ON u.id = i.eigenaar_id WHERE ${filter[0].replace('bedrijf', 'i.bedrijf')} ORDER BY i.gewijzigd DESC`, ...filter[1]);
-    return pagina('Ideeën', v.ideeenLijst(ctx, ideeen));
+    const ideeen = q(`SELECT i.*, u.naam AS eigenaar, (SELECT COUNT(*) FROM notes n WHERE n.soort = 'idea' AND n.ref_id = i.id) AS notities, d.titel AS deal_titel, d.status AS deal_status, r.naam AS deal_klant
+      FROM ideas i LEFT JOIN users u ON u.id = i.eigenaar_id LEFT JOIN deals d ON d.id = i.deal_id LEFT JOIN relaties r ON r.id = d.relatie_id WHERE ${filter[0].replace('bedrijf', 'i.bedrijf')} ORDER BY i.gewijzigd DESC`, ...filter[1]);
+    const toon = ['nieuw', 'pijplijn', 'geparkeerd'].includes(url.searchParams.get('f')) ? url.searchParams.get('f') : '';
+    ctx.snel = url.searchParams.get('snel') === '1';
+    return pagina('Ideeën', v.ideeenLijst(ctx, ideeen, { toon, zoek: schoon(url.searchParams.get('zoek'), 100), nieuw: Number(url.searchParams.get('nieuw')) || 0 }));
   }
   if (pad === '/intern/ideeen/nieuw' && methode === 'GET') return pagina('Nieuw idee', v.ideeForm(ctx, null));
   if (pad === '/intern/ideeen' && methode === 'POST') {
     const f = await leesBody(req);
-    if (!schoon(f.titel)) return naar(res, '/intern/ideeen/nieuw');
+    if (!schoon(f.titel)) return naar(res, f.snel === '1' ? '/intern/ideeen' : '/intern/ideeen/nieuw');
     const nu = Date.now();
     const id = run('INSERT INTO ideas (bedrijf,titel,samenvatting,fase,probleem,doelgroep,verdienmodel,volgende_stap,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       kies(f.bedrijf, BEDRIJVEN, 'Intivo'), schoon(f.titel, 200), schoon(f.samenvatting), 'Nieuw', schoon(f.probleem), schoon(f.doelgroep), schoon(f.verdienmodel), schoon(f.volgende_stap), user.id, nu, nu).lastInsertRowid;
     meld(user, req, `Nieuw idee van ${user.naam}: ${schoon(f.titel, 120)}`, [`${user.naam} heeft een nieuw idee toegevoegd (${kies(f.bedrijf, BEDRIJVEN, 'Intivo')}):`, '', schoon(f.titel, 200), ...(schoon(f.samenvatting) ? ['', kort(f.samenvatting)] : [])], '/intern/ideeen/' + id);
-    return naar(res, '/intern/ideeen/' + id);
+    return naar(res, f.snel === '1' ? '/intern/ideeen?nieuw=' + id : '/intern/ideeen/' + id);
   }
-  if ((m = pad.match(/^\/intern\/ideeen\/(\d+)(?:\/(bewerken|notitie|project|verwijder))?$/))) {
+  if ((m = pad.match(/^\/intern\/ideeen\/(\d+)(?:\/(bewerken|notitie|project|verwijder|deal|fase))?$/))) {
     const id = Number(m[1]);
-    const idee = q1('SELECT i.*, u.naam AS eigenaar FROM ideas i LEFT JOIN users u ON u.id = i.eigenaar_id WHERE i.id = ?', id);
+    const idee = q1('SELECT i.*, u.naam AS eigenaar, d.titel AS deal_titel, d.status AS deal_status, d.fase AS deal_fase, r.naam AS deal_klant FROM ideas i LEFT JOIN users u ON u.id = i.eigenaar_id LEFT JOIN deals d ON d.id = i.deal_id LEFT JOIN relaties r ON r.id = d.relatie_id WHERE i.id = ?', id);
     if (!idee) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit idee bestaat niet (meer).</p>'));
     if (methode === 'GET' && !m[2]) {
       const notes = q("SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id WHERE soort = 'idea' AND ref_id = ? ORDER BY n.aangemaakt DESC", id);
-      return pagina(idee.titel, v.ideeDetail(ctx, idee, notes));
+      return pagina(idee.titel, v.ideeDetail(ctx, idee, notes, REL.namen()));
     }
     if (methode === 'GET' && m[2] === 'bewerken') return pagina('Idee bewerken', v.ideeForm(ctx, idee));
     if (methode === 'POST') {
@@ -1449,6 +1467,18 @@ async function intern(req, res, url, user) {
       } else if (m[2] === 'notitie') {
         if (schoon(f.tekst)) { run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('idea',?,?,?,?)", id, user.id, schoon(f.tekst), nu); run('UPDATE ideas SET gewijzigd=? WHERE id=?', nu, id);
           meld(user, req, `Reactie van ${user.naam} bij idee: ${idee.titel.slice(0, 100)}`, [`${user.naam} heeft gereageerd bij het idee "${idee.titel}":`, '', kort(f.tekst)], '/intern/ideeen/' + id); }
+      } else if (m[2] === 'deal' && !idee.deal_id) { // klant gevonden: door naar de pijplijn
+        const r = REL.vindOfMaak(schoon(f.klant, 120).replace(/[{}§]/g, ''), idee.bedrijf);
+        if (!r) return naar(res, '/intern/ideeen/' + id + '?fout=klant');
+        const cid = schoon(f.contact) ? REL.voegContactToe(r.id, { naam: f.contact, email: f.contact_email }) : (REL.hoofdContact(r.id) || {}).id;
+        const tekst = [idee.samenvatting, idee.probleem ? 'Probleem: ' + idee.probleem : '', idee.verdienmodel ? 'Verdienmodel: ' + idee.verdienmodel : ''].filter(Boolean).join('\n\n');
+        const did = REL.maakDeal({ relatie_id: r.id, contact_id: cid, titel: idee.titel, bedrijf: idee.bedrijf, fase: 'Lead', omschrijving: tekst, eigenaar_id: idee.eigenaar_id || user.id, stap: idee.volgende_stap || 'Kennismaking plannen', stap_datum: U.plusDagen(agenda.vandaag(), 2), bron: 'idee:' + id });
+        run("UPDATE ideas SET deal_id = ?, fase = 'Gestart', gewijzigd = ? WHERE id = ?", did, nu, id);
+        run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('deal',?,?,?,?)", did, user.id, `Komt uit het idee "${idee.titel}"`, nu);
+        meld(user, req, `Idee naar de pijplijn: ${idee.titel.slice(0, 100)}`, [`${user.naam} heeft voor het idee "${idee.titel}" een klant gevonden: ${r.naam}. Het staat nu als deal in de pijplijn.`], '/intern/deals/' + did);
+        return naar(res, '/intern/deals/' + did);
+      } else if (m[2] === 'fase') {
+        run('UPDATE ideas SET fase = ?, gewijzigd = ? WHERE id = ?', kies(f.fase, FASEN, idee.fase), nu, id);
       } else if (m[2] === 'project') {
         const pid = run('INSERT INTO projects (bedrijf,naam,klant,status,omschrijving,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?)',
           idee.bedrijf, idee.titel, '', 'Verkennen', idee.samenvatting, idee.eigenaar_id || user.id, nu, nu).lastInsertRowid;
@@ -1479,11 +1509,13 @@ async function intern(req, res, url, user) {
   }
 
   // Projecten
-  if (pad === '/intern/projecten' && methode === 'GET') {
-    const projecten = q(`SELECT p.*, u.naam AS eigenaar, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.klaar = 0) AS open FROM projects p LEFT JOIN users u ON u.id = p.eigenaar_id WHERE ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY p.gewijzigd DESC`, ...filter[1]);
-    return pagina('Projecten', v.projectenLijst(ctx, projecten));
+  // Projecten staat niet meer in het menu: de deal is de plek voor taken en tijdlijn (uitvoering)
+  if (pad === '/intern/projecten' && methode === 'GET') return naar(res, '/intern/pijplijn');
+  if (pad === '/intern/projecten/nieuw' && methode === 'GET') return naar(res, '/intern/deals/nieuw');
+  if ((m = pad.match(/^\/intern\/projecten\/(\d+)$/)) && methode === 'GET' && url.searchParams.get('los') !== '1') {
+    const dl = REL.dealVanProject(m[1]);
+    if (dl) return naar(res, '/intern/deals/' + dl.id + url.search);
   }
-  if (pad === '/intern/projecten/nieuw' && methode === 'GET') { ctx.klanten = REL.namen(); return pagina('Nieuw project', v.projectForm(ctx, null)); }
   if (pad === '/intern/projecten' && methode === 'POST') {
     const f = await leesBody(req);
     if (!schoon(f.naam)) return naar(res, '/intern/projecten/nieuw');

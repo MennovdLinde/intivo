@@ -764,3 +764,33 @@ button.fase-knop:hover { background: #fff; color: var(--navy); }
 @media (max-width: 900px) { .kanban.pijp { grid-template-columns: repeat(5, 78vw); } }
 .stapform { display: grid; grid-template-columns: 1fr 170px auto; gap: 12px; align-items: end; }
 @media (max-width: 700px) { .stapform { grid-template-columns: 1fr; } }
+.taakform { display: grid; grid-template-columns: 1fr 150px auto; gap: 10px; margin-top: 12px; }
+@media (max-width: 700px) { .taakform { grid-template-columns: 1fr; } }
+
+/* ---------- Ideeën (één lijst) ---------- */
+.idee-snel { display: grid; gap: 10px; padding: 18px 20px; }
+.idee-snel input[type=text] { font-size: 18px; font-weight: 700; }
+.idee-snel textarea { min-height: 0; }
+.idee-snel-onder { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.idee-snel-onder select { width: auto; }
+.idee-snel-onder a { font-size: 14px; margin-left: auto; }
+.idee-balk { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 14px; }
+.idee-balk input[type=search] { width: 240px; }
+.schakel .teltje { font-weight: 400; opacity: .7; margin-left: 2px; }
+.idee-lijst { padding: 6px 8px; }
+.idee-rij { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; padding: 16px 14px; border-radius: 16px; text-decoration: none; color: var(--tekst); border-bottom: 1px solid rgba(10,30,90,.07); transition: background .15s; }
+.idee-rij:last-child { border-bottom: 0; }
+.idee-rij:hover { background: rgba(255,255,255,.75); }
+.idee-rij.net { background: rgba(6,221,252,.12); }
+.idee-tekst { min-width: 0; }
+.idee-tekst b { display: block; color: var(--navy); font-size: 17px; margin-bottom: 2px; }
+.idee-tekst p { margin: 0 0 6px; color: var(--tekst); font-size: 15px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.idee-tekst small { color: var(--zacht); font-size: 13px; }
+.idee-labels { flex: none; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.idee-intro { margin: 0 0 6px; font-size: 18px; line-height: 1.6; white-space: pre-wrap; }
+.idee-blok { margin-top: 18px; }
+.idee-blok h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--zacht); margin: 0 0 4px; }
+.idee-blok p { margin: 0; white-space: pre-wrap; }
+@media (max-width: 700px) { .idee-rij { flex-direction: column; gap: 6px; } .idee-labels { justify-content: flex-start; } .idee-balk input[type=search] { width: 100%; } .idee-snel-onder a { margin-left: 0; } }
+.idee-tekst small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 700px) { .idee-rij { align-items: stretch; } .idee-tekst { width: 100%; } }

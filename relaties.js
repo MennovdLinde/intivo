@@ -31,6 +31,7 @@ try { db.exec('ALTER TABLE documenten ADD COLUMN relatie_id INTEGER REFERENCES r
 // Maandfactuur: vanaf welke datum (leeg = niet) en tot en met welke maand ('JJJJ-MM') er al een factuur is gemaakt
 try { db.exec("ALTER TABLE deals ADD COLUMN factuur_start TEXT NOT NULL DEFAULT ''"); } catch (e) { /* kolom bestaat al */ }
 try { db.exec("ALTER TABLE deals ADD COLUMN gefactureerd_tot TEXT NOT NULL DEFAULT ''"); } catch (e) { /* kolom bestaat al */ }
+try { db.exec('ALTER TABLE ideas ADD COLUMN deal_id INTEGER REFERENCES deals(id) ON DELETE SET NULL'); } catch (e) { /* kolom bestaat al */ } // idee doorgezet naar de pijplijn
 
 // Fases met de standaardkans (%) die geldt zolang er geen eigen kans is ingevuld
 const FASES = [['Lead', 10], ['Kennismaking', 20], ['Demo', 40], ['Prijsvoorstel', 60], ['Onderhandeling', 80]];
@@ -120,6 +121,25 @@ function migreer() {
   koppelOpNaam();
 }
 
+// Eenmalig (12-12): Projecten staat niet meer in het menu; elk project zonder deal krijgt er een, zodat alles via de pijplijn te vinden is
+const PROJECT_NAAR_DEAL = { Lopend: ['gewonnen', 'Onderhandeling'], Afgerond: ['gewonnen', 'Onderhandeling'], Gepauzeerd: ['verloren', 'Kennismaking'], 'Wacht op klant': ['open', 'Onderhandeling'], Verkennen: ['open', 'Kennismaking'] };
+function projectenNaarDeals() {
+  if (q1("SELECT 1 AS x FROM instellingen WHERE sleutel = 'projecten_naar_deals_v1'")) return;
+  let n = 0;
+  for (const p of q('SELECT * FROM projects p WHERE NOT EXISTS (SELECT 1 FROM deals d WHERE d.project_id = p.id)')) {
+    const r = (p.relatie_id && vind(p.relatie_id)) || vindOfMaak(!p.klant || GEEN_NAAM.test(p.klant) ? p.naam : p.klant, p.bedrijf);
+    if (!r) continue;
+    const [status, fase] = PROJECT_NAAR_DEAL[p.status] || ['open', 'Kennismaking'];
+    const id = maakDeal({ relatie_id: r.id, contact_id: (hoofdContact(r.id) || {}).id, titel: p.naam, bedrijf: p.bedrijf, fase, omschrijving: p.omschrijving, eigenaar_id: p.eigenaar_id, project_id: p.id, bron: 'project' });
+    if (status !== 'open') run('UPDATE deals SET status = ?, reden = ?, gesloten = ? WHERE id = ?', status, status === 'verloren' ? 'Project stond op gepauzeerd' : '', p.gewijzigd, id);
+    run("UPDATE projects SET relatie_id = ?, klant = CASE WHEN klant = '' OR klant = 'Naam volgt' THEN ? ELSE klant END WHERE id = ?", r.id, r.naam, p.id);
+    n++;
+  }
+  run("INSERT INTO instellingen (sleutel, waarde) VALUES ('projecten_naar_deals_v1', ?)", String(Date.now()));
+  if (n) console.log(`Pijplijn: ${n} project(en) zonder deal omgezet naar een deal.`);
+}
+const dealVanProject = (pid) => q1('SELECT id FROM deals WHERE project_id = ? ORDER BY id LIMIT 1', Number(pid) || 0) || null;
+
 // Nieuwe naam: projecten en documenten die nog niet getekend of definitief zijn gaan mee
 function hernoem(r, naam) {
   if (!naam || naam === r.naam) return;
@@ -208,6 +228,7 @@ function seed(lijst, eigenaarNaam) {
     if (!x.deal) continue;
     if (q1('SELECT 1 AS x FROM deals WHERE relatie_id = ? AND titel = ? COLLATE NOCASE', r.id, t(x.deal.titel))) { al++; continue; }
     const pr = x.project ? q1('SELECT id FROM projects WHERE naam = ? COLLATE NOCASE', x.project) : null;
+    if (pr && dealVanProject(pr.id)) { al++; continue; } // project heeft al een deal (omgezet)
     if (pr) run("UPDATE projects SET relatie_id = ?, klant = CASE WHEN klant = '' THEN ? ELSE klant END WHERE id = ?", r.id, r.naam, pr.id);
     maakDeal({ ...x.deal, relatie_id: r.id, bedrijf: r.bedrijf, contact_id: cids[0] || null, eigenaar_id: eig ? eig.id : null, project_id: pr ? pr.id : null, bron: 'seed' });
     n++;
@@ -215,4 +236,4 @@ function seed(lijst, eigenaarNaam) {
   return { nieuw: n, bestond: al };
 }
 
-module.exports = { periodeVan, periodeNaam, teFactureren, cijfers, WIN_SOORTEN, FASE_BIJ_VERSTUREN, dealVoorDoc, mailTermen, FASES, FASE_NAMEN, SOORTEN, standaardKans, kansVan, gewogen, vind, vindNaam, vindOfMaak, namen, contacten, hoofdContact, maak, voegContactToe, vulDocument, migreer, koppelOpNaam, hernoem, deal, deals, maakDeal, bedrag, kansUit, datumOk, seed };
+module.exports = { projectenNaarDeals, dealVanProject, periodeVan, periodeNaam, teFactureren, cijfers, WIN_SOORTEN, FASE_BIJ_VERSTUREN, dealVoorDoc, mailTermen, FASES, FASE_NAMEN, SOORTEN, standaardKans, kansVan, gewogen, vind, vindNaam, vindOfMaak, namen, contacten, hoofdContact, maak, voegContactToe, vulDocument, migreer, koppelOpNaam, hernoem, deal, deals, maakDeal, bedrag, kansUit, datumOk, seed };
