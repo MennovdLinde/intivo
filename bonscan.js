@@ -14,37 +14,41 @@ const schema = () => ({
   type: 'object',
   properties: {
     leesbaar: { type: 'boolean', description: 'false als de foto geen bon of factuur is of niet te lezen is' },
-    leverancier: { type: 'string', description: 'naam van de winkel of leverancier, zonder rechtsvorm als dat niet nodig is' },
+    leverancier: { type: 'string', description: 'naam van de winkel, het restaurant of de leverancier zoals in het logo, de koptekst, het adres of de website op de bon' },
     datum: { type: 'string', description: 'datum van de bon als JJJJ-MM-DD, leeg als onbekend' },
-    bonnummer: { type: 'string', description: 'bon- of factuurnummer, leeg als er geen is' },
+    bonnummer: { type: 'string', description: 'alleen een echt bon-, kassabon- of factuurnummer; een tafelnummer, kassanummer, aantal couverts of bediening is GEEN bonnummer. Leeg als er geen is' },
     omschrijving: { type: 'string', description: 'korte omschrijving in het Nederlands van wat er gekocht is, maximaal 8 woorden' },
     regels: {
       type: 'array',
-      description: 'één regel per btw-tarief op de bon',
+      description: 'één regel per btw-tarief uit de btw-specificatie op de bon',
       items: {
         type: 'object',
         properties: {
-          bedrag_incl: { type: 'number', description: 'bedrag inclusief btw voor dit tarief, in euro' },
           tarief: { type: 'string', enum: B.TARIEVEN.map((t) => t.code) },
+          bedrag_excl: { type: 'number', description: 'bedrag exclusief btw (omzet, netto, excl.) voor dit tarief zoals op de bon, 0 als het er niet staat' },
+          btw_bedrag: { type: 'number', description: 'btw-bedrag voor dit tarief zoals op de bon, 0 als het er niet staat' },
+          bedrag_incl: { type: 'number', description: 'bedrag inclusief btw (incl., bruto) voor dit tarief zoals op de bon, 0 als het er niet staat' },
           categorie: { type: 'string', enum: B.catVoor('kosten').map((c) => c.n) },
-          omschrijving: { type: 'string', description: 'korte omschrijving van wat onder dit tarief valt, mag leeg' },
         },
-        required: ['bedrag_incl', 'tarief', 'categorie', 'omschrijving'],
+        required: ['tarief', 'bedrag_excl', 'btw_bedrag', 'bedrag_incl', 'categorie'],
         additionalProperties: false,
       },
     },
     totaal_incl: { type: 'number', description: 'totaalbedrag inclusief btw zoals op de bon' },
-    opmerking: { type: 'string', description: 'korte opmerking in het Nederlands als iets onzeker is (bijvoorbeeld geen btw-specificatie of onleesbaar), anders leeg' },
+    opmerking: { type: 'string', description: 'alleen invullen als de gebruiker iets moet controleren omdat het onzeker is of ontbreekt (bijvoorbeeld geen btw-specificatie of een onleesbaar bedrag); kort, in het Nederlands. Geen opmerkingen over wat goed ging of wat je bewust leeg liet. Meestal leeg.' },
   },
   required: ['leesbaar', 'leverancier', 'datum', 'bonnummer', 'omschrijving', 'regels', 'totaal_incl', 'opmerking'],
   additionalProperties: false,
 });
 
-const OPDRACHT = `Lees deze bon of factuur voor de boekhouding van een Nederlands bedrijf.
-- Gebruik de btw-specificatie op de bon: maak per btw-tarief één regel met het bedrag inclusief btw voor dat tarief. De regels samen zijn het totaal van de bon.
-- Staat er geen btw-specificatie op, maak dan één regel met het totaal en het meest waarschijnlijke tarief, en zeg dat in de opmerking.
-- Kies per regel de best passende categorie uit de lijst. Twijfel je, kies dan "${B.OVERIG}".
-- Neem bedragen en de datum precies over van de bon. Verzin niets: wat je niet kunt lezen laat je leeg.`;
+const vandaag = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
+const opdracht = () => `Lees deze bon of factuur voor de boekhouding van een Nederlands bedrijf. Vandaag is het ${vandaag()}; bonnen zijn meestal van de afgelopen weken.
+- Neem de datum exact over van de bon, inclusief het jaartal zoals het er staat.
+- Neem de btw-specificatie over: per btw-tarief één regel met de bedragen zoals ze op de bon staan. Let goed op welke kolom wat is: "omzet", "netto" en "excl." zijn bedragen zonder btw, "incl." en "bruto" met btw. Vul een bedrag dat niet op de bon staat in als 0.
+- Staat er geen btw-specificatie op, maak dan één regel met het totaal als bedrag inclusief btw en het meest waarschijnlijke tarief, en zeg dat in de opmerking.
+- Een tafelnummer, kassanummer of het aantal couverts is geen bonnummer.
+- Kies per regel de best passende categorie. Toelichting: ${B.catVoor('kosten').filter((c) => c.u).map((c) => c.n + ': ' + c.u).join(' ')} Eten en drinken in een restaurant of café is Representatiekosten, tenzij het duidelijk om iets anders gaat. Twijfel je, kies dan "${B.OVERIG}".
+- Verzin niets: wat je niet kunt lezen laat je leeg.`;
 
 // Leest de foto en geeft { ok, velden } of { ok: false, fout } terug
 async function lees(buf, type) {
@@ -58,7 +62,7 @@ async function lees(buf, type) {
       body: JSON.stringify({
         model: MODEL, max_tokens: 16000, ...(NIEUW ? { fallbacks: 'default' } : {}),
         output_config: { ...(NIEUW ? { effort: 'low' } : {}), format: { type: 'json_schema', schema: schema() } },
-        messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: type, data: buf.toString('base64') } }, { type: 'text', text: OPDRACHT }] }],
+        messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: type, data: buf.toString('base64') } }, { type: 'text', text: opdracht() }] }],
       }),
       signal: AbortSignal.timeout(120000),
     });
@@ -75,18 +79,27 @@ async function lees(buf, type) {
   return { ok: true, velden: schoon(o) };
 }
 
-// Alleen geldige waarden doorgeven aan het formulier
+// Alleen geldige waarden doorgeven aan het formulier. Het bedrag incl. btw per tarief rekenen we zelf na:
+// staan excl. en btw op de bon, dan is incl. = excl. + btw; we kiezen de reeks die optelt tot het totaal op de bon.
 function schoon(o) {
   const str = (s, max) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, max);
-  const komma = (n) => (Number.isFinite(n) && n > 0 && n < 1e7 ? n.toFixed(2).replace('.', ',') : '');
-  const regels = (Array.isArray(o.regels) ? o.regels : []).slice(0, 12)
-    .map((r) => ({ b: komma(Number(r.bedrag_incl)), t: B.TARIEVEN.some((t) => t.code === r.tarief) ? r.tarief : '21', c: B.catBestaat(r.categorie, 'kosten') ? r.categorie : B.OVERIG, o: str(r.omschrijving, 120) }))
-    .filter((r) => r.b);
-  const totaal = Number(o.totaal_incl), som = regels.reduce((s, r) => s + Number(r.b.replace(',', '.')), 0);
-  const opm = [str(o.opmerking, 300)];
-  if (Number.isFinite(totaal) && totaal > 0 && regels.length && Math.abs(som - totaal) > 0.02) opm.push(`De regels (€ ${som.toFixed(2).replace('.', ',')}) wijken af van het totaal op de bon (€ ${totaal.toFixed(2).replace('.', ',')}).`);
+  const n = (x) => { const v = Number(x); return Number.isFinite(v) && v > 0 && v < 1e7 ? Math.round(v * 100) : 0; };
+  const komma = (c) => (c / 100).toFixed(2).replace('.', ',');
+  const ruw = (Array.isArray(o.regels) ? o.regels : []).slice(0, 12).map((r) => ({ t: B.TARIEVEN.some((t) => t.code === r.tarief) ? r.tarief : '21', c: B.catBestaat(r.categorie, 'kosten') ? r.categorie : B.OVERIG, incl: n(r.bedrag_incl), som: n(r.bedrag_excl) && n(r.btw_bedrag) ? n(r.bedrag_excl) + n(r.btw_bedrag) : 0 }));
+  const totaal = n(o.totaal_incl), opm = [str(o.opmerking, 300)];
+  const reeks = (k) => (ruw.every((r) => r[k]) ? ruw.map((r) => r[k]) : null);
+  const optel = (l) => l.reduce((a, b) => a + b, 0);
+  const kandidaten = [reeks('som'), reeks('incl')].filter(Boolean);
+  let gekozen = kandidaten.find((l) => totaal && Math.abs(optel(l) - totaal) <= 2) || kandidaten[0] || ruw.map((r) => r.incl || r.som);
+  if (!gekozen.length && totaal) gekozen = [];
+  const regels = ruw.map((r, i) => ({ b: gekozen[i] ? komma(gekozen[i]) : '', t: r.t, c: r.c, o: '' })).filter((r) => r.b);
+  if (!regels.length && totaal) regels.push({ b: komma(totaal), t: '21', c: B.OVERIG, o: '' });
+  if (totaal && regels.length && Math.abs(optel(gekozen) - totaal) > 2) opm.push(`De regels (€ ${komma(optel(gekozen))}) wijken af van het totaal op de bon (€ ${komma(totaal)}).`);
+  // datum: in de toekomst of meer dan 4 maanden oud is verdacht (vaak een verkeerd gelezen jaartal)
+  let datum = /^\d{4}-\d{2}-\d{2}$/.test(o.datum || '') ? o.datum : '';
+  if (datum) { const dagen = (Date.parse(vandaag()) - Date.parse(datum)) / 864e5; if (dagen < -1 || dagen > 120) opm.push(`Controleer de datum: gelezen als ${datum.split('-').reverse().join('-')}.`); }
   return {
-    leesbaar: o.leesbaar !== false, relatie: str(o.leverancier, 120), datum: /^\d{4}-\d{2}-\d{2}$/.test(o.datum || '') ? o.datum : '',
+    leesbaar: o.leesbaar !== false, relatie: str(o.leverancier, 120), datum,
     factuurnr: str(o.bonnummer, 60), omschrijving: str(o.omschrijving, 300), regels, opmerking: opm.filter(Boolean).join(' '),
   };
 }
