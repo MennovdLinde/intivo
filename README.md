@@ -203,3 +203,8 @@ Startvulling (niet in git, `seed/deals-start.json`): R. Cassa, Flexstand, Inters
 scp seed/deals-start.json kamlinde@149.210.154.237:/opt/intivo/seed/
 cd /opt/intivo && sudo -u intivo node server.js deals-seed seed/deals-start.json Menno
 ```
+
+## Pijplijn stap 3: de flow aan elkaar (11 december)
+- **Documenten schuiven de deal mee.** Een offerte, opdrachtbevestiging of overeenkomst hoort bij de deal waarvandaan hij gemaakt is (links op de dealpagina geven `deal=<id>` mee, opgeslagen als `data.deal_id`), anders bij de enige open deal van die klant. Versturen (link maken of verzenden) zet de deal op Prijsvoorstel (offerte) of Onderhandeling (contract) als hij nog eerder stond, met een notitie, en plant "Reactie op de offerte navragen" over 5 dagen als er geen stap in de toekomst staat. Tekent de klant via de link, dan wordt de deal **gewonnen**: bedragen uit de prijsregels van het getekende document, project aangemaakt (of het bestaande op Lopend), regel in de tijdlijn, pushmelding. Code: `dealNaDocument` en `winDeal` in `server.js`.
+- **Mail op de klant- en dealpagina.** Mails in Postvak IN en Verzonden van info@intivo.nl van en naar de klant, gezocht op het domein van de klant (als dat geen gmail/hotmail enz. is) en anders op de losse adressen van de contactpersonen. Wordt los geladen (`/intern/klanten/<id>/mails`) zodat de pagina niet op de mailserver wacht. Met een knop om een mail te sturen aan het hoofdcontact.
+- **Volgende stappen in de agenda.** De agenda toont de volgende stappen van open deals op hun datum, en de agenda-link (Google/Apple) bevat ze als hele-dag-items voor de eigenaar van de deal.

@@ -23,6 +23,20 @@ function stapStatus(d, vandaag) {
   return { k: d.stap_datum === vandaag ? 'vandaag' : '', t: d.stap + ' · ' + (d.stap_datum === vandaag ? 'vandaag' : dag(d.stap_datum)) };
 }
 
+// Mails met deze klant (los geladen, zodat de pagina niet op de mailserver wacht)
+const mailPaneel = (rid) => `<div class="paneel"><h2>Mail</h2><div data-mails="/intern/klanten/${rid}/mails"><p class="leeg" style="margin:0">Mails ophalen…</p></div></div>
+<script>(function(){var b=document.querySelector('[data-mails]');if(!b)return;fetch(b.dataset.mails,{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error();return r.text()}).then(function(h){b.innerHTML=h}).catch(function(){b.innerHTML='<p class="leeg" style="margin:0">Mail ophalen is niet gelukt.</p>'})})();</script>`;
+function mailFragment(rijen, { termen, ingesteld, aan, rid, fout }) {
+  const nieuw = aan ? `<p style="margin:10px 0 0"><a class="knop klein" href="/intern/mail/nieuw?aan=${encodeURIComponent(aan)}">Mail sturen aan ${esc(aan)}</a></p>` : '';
+  if (!ingesteld) return '<p class="leeg" style="margin:0">De mailbox is niet ingesteld.</p>';
+  if (!termen.length) return `<p class="leeg" style="margin:0">Nog geen e-mailadres bij deze klant. Voeg het toe bij de <a href="/intern/klanten/${rid}">contactpersonen</a>, dan verschijnen de mails hier.</p>`;
+  const wie = (lijst) => (lijst || []).map((x) => x.naam || x.adres).join(', ');
+  const tijd = (ms) => (ms ? new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Amsterdam' }) : '');
+  const lijst = rijen.map((m) => `<a class="item" href="/intern/mail/lees?map=${encodeURIComponent(m.map)}&uid=${m.uid}"><b>${m.gelezen || m.verzonden ? '' : '● '}${esc(m.onderwerp || '(geen onderwerp)')}</b><small>${m.verzonden ? 'Aan ' + esc(wie(m.aan)) : 'Van ' + esc(wie(m.van))} · ${tijd(m.ms)}</small></a>`).join('');
+  return (fout ? `<p class="leeg" style="margin:0">Mail ophalen is niet gelukt: ${esc(fout)}</p>` : lijst || '<p class="leeg" style="margin:0">Nog geen mails met deze klant in info@intivo.nl.</p>')
+    + `<p class="hulp" style="margin:8px 0 0">Gezocht op ${esc(termen.join(', '))}, in Postvak IN en Verzonden.</p>` + nieuw;
+}
+
 // ---- Klanten
 function klantenLijst(ctx, rijen, zoek) {
   const kaart = (r) => `<a class="item" href="/intern/klanten/${r.id}"><b>${esc(r.naam)}</b><span class="label ${soortKleur[r.soort] || ''}">${esc(r.soort)}</span>${ctx.bedrijf === 'Alles' ? bedrijfLabel(r.bedrijf) : ''}
@@ -82,6 +96,7 @@ function klantDetail(ctx, r, { contacten, deals, projecten, documenten, notes })
     <div class="paneel"><h2>Documenten</h2>${documenten.length ? documenten.map((d) => `<a class="item" href="/intern/documenten/${d.id}"><b>${esc(d.titel)}</b><span class="label ${d.status === 'ondertekend' || d.status === 'definitief' ? 'groen' : d.status === 'verstuurd' ? 'oranje' : 'grijs'}">${esc(d.status)}</span><small>${esc(d.soortLabel)} · ${moment(d.gewijzigd)}</small></a>`).join('') : '<p class="leeg">Nog geen documenten.</p>'}</div>
   </div>
 </div>
+${mailPaneel(r.id)}
 <div class="paneel"><h2>Notities</h2>${notities(`/intern/klanten/${r.id}/notitie`, notes)}</div>
 <div class="paneel"><form method="post" action="/intern/klanten/${r.id}/verwijder" onsubmit="return confirm('Deze klant en de contactpersonen verwijderen?')"><button class="knop klein licht" type="submit">Klant verwijderen</button> <span class="hulp">Kan alleen zolang er geen deals, projecten of documenten aan hangen.</span></form></div>`;
 }
@@ -194,10 +209,12 @@ ${open ? `<div class="paneel"><h2>Volgende stap</h2><p class="dstap groot ${s.k}
   </div>
   <div>
     <div class="paneel"><h2>Documenten van ${esc(d.klant)}</h2>${documenten.length ? documenten.map((x) => `<a class="item" href="/intern/documenten/${x.id}"><b>${esc(x.titel)}</b><span class="label ${x.status === 'ondertekend' ? 'groen' : x.status === 'verstuurd' ? 'oranje' : 'grijs'}">${esc(x.status)}</span><small>${esc(x.soortLabel)}</small></a>`).join('') : '<p class="leeg">Nog geen documenten.</p>'}
-      <p style="margin:8px 0 0"><a href="/intern/documenten/nieuw?soort=offerte&klant=${encodeURIComponent(d.klant)}">Offerte maken</a> · <a href="/intern/documenten/nieuw?klant=${encodeURIComponent(d.klant)}">Ander document</a> · <a href="/intern/documenten">Prijsvoorstellen</a></p></div>
+      <p style="margin:8px 0 0"><a href="/intern/documenten/nieuw?soort=offerte&klant=${encodeURIComponent(d.klant)}&deal=${d.id}">Offerte maken</a> · <a href="/intern/documenten/nieuw?klant=${encodeURIComponent(d.klant)}&deal=${d.id}">Ander document</a> · <a href="/intern/documenten">Prijsvoorstellen</a></p>
+      ${open ? '<p class="hulp" style="margin:8px 0 0">Verstuur je een offerte of contract, dan schuift deze deal mee naar de goede fase. Tekent de klant, dan staat hij vanzelf op gewonnen en komt er een project.</p>' : ''}</div>
     ${project ? `<div class="paneel"><h2>Project</h2><a class="item" href="/intern/projecten/${project.id}"><b>${esc(project.naam)}</b><span class="label grijs">${esc(project.status)}</span></a></div>` : ''}
   </div>
 </div>
+${mailPaneel(d.relatie_id)}
 <div class="paneel"><h2>Geschiedenis en notities</h2>${notities(`/intern/deals/${d.id}/notitie`, notes)}</div>
 <div class="paneel" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
   ${open ? `<form method="post" action="/intern/deals/${d.id}/gewonnen" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="knop klein" type="submit">Gewonnen</button>${project ? '' : '<label style="margin:0;font-weight:400"><input type="checkbox" name="project" value="1" checked> maak er een project van</label>'}</form>
@@ -207,4 +224,4 @@ ${open ? `<div class="paneel"><h2>Volgende stap</h2><p class="dstap groot ${s.k}
 </div>`;
 }
 
-module.exports = { klantenLijst, klantForm, klantDetail, pijplijn, dealForm, dealDetail, stapStatus };
+module.exports = { mailFragment, klantenLijst, klantForm, klantDetail, pijplijn, dealForm, dealDetail, stapStatus };

@@ -192,6 +192,27 @@ function maak({ push, instelling, zetInstelling }) {
     } catch (e) { console.error('Kopie in Verzonden mislukt:', e.message); }
   }
 
+  // Mails van en naar bepaalde adressen of domeinen (voor de klant- en dealpagina), uit Postvak IN en Verzonden, nieuwste eerst
+  async function metAdressen(termen, max = 12) {
+    const ts = [...new Set(termen.map((t) => String(t || '').trim().toLowerCase().replace(/["\\\r\n]/g, '')).filter((t) => t.length >= 4))].slice(0, 8);
+    if (!ts.length) return [];
+    const een = (t) => `OR FROM "${t}" TO "${t}"`;
+    const crit = ts.reduceRight((rest, t) => (rest ? `OR ${een(t)} ${rest}` : een(t)), '');
+    return metMappen(async (i, mappen, r) => {
+      const uit = [];
+      for (const map of [r.inbox, r.verzonden].filter(Boolean)) {
+        await i.kies(map);
+        const uids = (await i.zoek(crit)).slice(-max);
+        if (!uids.length) continue;
+        for (const o of await i.haal(uids, 'UID FLAGS BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)]')) {
+          const k = kopSectie(o); const h = k ? mime.leesKopBericht(k[1]) : { van: [], aan: [], onderwerp: '', datum: '' };
+          uit.push({ map, uid: o.uid, verzonden: map === r.verzonden, gelezen: o.flags.includes('\\Seen'), ...h, ms: Date.parse(h.datum) || 0 });
+        }
+      }
+      return uit.sort((a, b) => b.ms - a.ms).slice(0, max);
+    });
+  }
+
   // elke paar minuten: aantal ongelezen mails en een pushmelding bij nieuwe mail
   let bezig = false;
   async function controleer() {
@@ -217,7 +238,7 @@ function maak({ push, instelling, zetInstelling }) {
     } catch (e) { status.fout = e.message; console.error('Mailcontrole mislukt:', e.message); } finally { bezig = false; }
   }
 
-  return { status, lijst, lees, htmlDeel, bijlage, actie, voorbeeld, verstuur, controleer, ingesteld: imap.ingesteld, NAMEN, mooiHtml, STIJLEN };
+  return { status, lijst, lees, htmlDeel, bijlage, actie, voorbeeld, verstuur, controleer, metAdressen, ingesteld: imap.ingesteld, NAMEN, mooiHtml, STIJLEN };
 }
 
 // ---- formulier met bijlagen (multipart/form-data) lezen, zonder pakketten

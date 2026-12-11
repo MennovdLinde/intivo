@@ -412,13 +412,15 @@ const afspraakMoment = (a) => {
   const d = new Date(a.datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
   return d + (a.begin ? ` · ${a.begin}${a.eind && a.eind !== a.begin ? '–' + a.eind : ''}` : ' · hele dag');
 };
-function agendaLijst(ctx, afspraken, { alle, feedUrl, webcalUrl, vandaag, extern = [], bron = {}, bronMelding }) {
+function agendaLijst(ctx, afspraken, { dealStappen = [], alle, feedUrl, webcalUrl, vandaag, extern = [], bron = {}, bronMelding }) {
   const perDag = new Map();
-  for (const a of [...afspraken, ...extern.map((e) => ({ ...e, extern: true }))]) { if (!perDag.has(a.datum)) perDag.set(a.datum, []); perDag.get(a.datum).push(a); }
+  for (const a of [...afspraken, ...extern.map((e) => ({ ...e, extern: true })), ...dealStappen]) { if (!perDag.has(a.datum)) perDag.set(a.datum, []); perDag.get(a.datum).push(a); }
   const dagen = [...perDag].sort((x, y) => (alle ? y[0].localeCompare(x[0]) : x[0].localeCompare(y[0])));
   const tijdTekst = (a) => (a.begin ? esc(a.begin) + (a.eind && a.eind !== a.begin ? '–' + esc(a.eind) : '') + ' · ' : '');
   const lijst = dagen.map(([datum, rijen]) => `<div class="paneel"><h2>${datum === vandaag ? 'Vandaag · ' : ''}${esc(new Date(datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h2>
-    ${rijen.sort((x, y) => (x.begin || '').localeCompare(y.begin || '')).map((a) => a.extern
+    ${rijen.sort((x, y) => (x.begin || '').localeCompare(y.begin || '')).map((a) => a.deal
+      ? `<a class="item" href="/intern/deals/${a.id}"><b>${esc(a.titel)}</b><span class="label oranje">Volgende stap deal</span><br><small>${esc(a.sub)}</small></a>`
+      : a.extern
       ? `<div class="item extern"><b>${tijdTekst(a)}${esc(a.titel)}</b><span class="label grijs">Agenda van ${esc(a.wie)}</span>${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}</div>`
       : `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${tijdTekst(a)}${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}${a.deelnemers ? `<span class="label grijs">Alleen ${esc(ctx.gebruikers.filter((u) => String(a.deelnemers).split(',').map(Number).includes(u.id)).map((u) => u.naam).join(' en '))}</span>` : ''}${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}${a.notities ? `<br><small>${esc(a.notities.slice(0, 140))}</small>` : ''}</a>`).join('')}</div>`).join('');
   const meld = { ok: 'Je agenda is ingelezen.', fout: 'Het inlezen is niet gelukt: ' + (bron.fout || 'onbekende fout'), link: 'Deze link wordt niet herkend. Gebruik de privé-link (iCal) van Google Agenda, iCloud of Outlook.', weg: 'Je agenda is losgekoppeld en de ingelezen afspraken zijn verwijderd.' }[bronMelding];
@@ -605,19 +607,19 @@ const docCss = `.docgrid{display:grid;grid-template-columns:minmax(320px,450px) 
 const sigScript = () => `<script>(function(){var c=document.getElementById('sigpad');if(!c)return;var ctx=c.getContext('2d'),tekent=false,getekend=false;function maat(){var r=c.getBoundingClientRect(),d=window.devicePixelRatio||1;c.width=Math.round(r.width*d);c.height=Math.round(r.height*d);ctx.scale(d,d);ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#0a1f52'}maat();function pos(e){var r=c.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}c.addEventListener('pointerdown',function(e){tekent=true;c.setPointerCapture(e.pointerId);var p=pos(e);ctx.beginPath();ctx.moveTo(p.x,p.y);e.preventDefault()});c.addEventListener('pointermove',function(e){if(!tekent)return;var p=pos(e);ctx.lineTo(p.x,p.y);ctx.stroke();getekend=true;e.preventDefault()});function stop(){tekent=false}c.addEventListener('pointerup',stop);c.addEventListener('pointercancel',stop);document.getElementById('sigwis').onclick=function(){ctx.clearRect(0,0,c.width,c.height);getekend=false};document.getElementById('tekenform').onsubmit=function(e){if(!getekend){e.preventDefault();alert('Zet eerst je handtekening. / Please sign first.');return}var t=document.createElement('canvas');t.width=600;t.height=Math.round(600*c.height/c.width);t.getContext('2d').drawImage(c,0,0,t.width,t.height);document.getElementById('sigpng').value=t.toDataURL('image/png')}})();</script>`;
 
 // Sjablonenraster, per groep. Wordt getoond op de pagina Documenten en bij "Nieuw document".
-function sjablonenGrid(klant = '') {
-  return DOC.GROEPEN.map((g) => `<h2 class="sjgroep">${esc(g)}</h2><div class="sjgrid">${DOC.VOLGORDE.filter((k) => DOC.SOORTEN[k] && !DOC.SOORTEN[k].verborgen && DOC.SOORTEN[k].groep === g && k !== 'rcassa').map((k) => { const x = DOC.SOORTEN[k]; return `<a class="sjkaart" href="/intern/documenten/nieuw?soort=${k}${klant ? '&klant=' + encodeURIComponent(klant) : ''}"><b>${esc(x.label)}</b><span class="uitleg">${esc(x.uitleg)}</span>${x.waarschuwing ? `<small class="label oranje" style="align-self:flex-start">${esc(DOC.WAARSCHUWING)}</small>` : ''}</a>`; }).join('')}</div>`).join('');
+function sjablonenGrid(klant = '', deal = 0) {
+  return DOC.GROEPEN.map((g) => `<h2 class="sjgroep">${esc(g)}</h2><div class="sjgrid">${DOC.VOLGORDE.filter((k) => DOC.SOORTEN[k] && !DOC.SOORTEN[k].verborgen && DOC.SOORTEN[k].groep === g && k !== 'rcassa').map((k) => { const x = DOC.SOORTEN[k]; return `<a class="sjkaart" href="/intern/documenten/nieuw?soort=${k}${klant ? '&klant=' + encodeURIComponent(klant) : ''}${deal ? '&deal=' + deal : ''}"><b>${esc(x.label)}</b><span class="uitleg">${esc(x.uitleg)}</span>${x.waarschuwing ? `<small class="label oranje" style="align-self:flex-start">${esc(DOC.WAARSCHUWING)}</small>` : ''}</a>`; }).join('')}</div>`).join('');
 }
 const bedrijfMelding = (missend, tekst) => (missend && missend.length ? `<div class="paneel waarschuw"><b>${esc(tekst || 'Bedrijfsgegevens ontbreken')}:</b> ${esc(missend.join(', '))}. <a href="/intern/documenten/bedrijfsgegevens">Invullen bij Bedrijfsgegevens</a></div>` : '');
 
 function nieuwDocument(ctx, soort, o = {}) {
   const S = DOC.SOORTEN[soort];
   if (!S || S.verborgen) return `<div class="kop"><div><h1>Nieuw document</h1><p class="ondertitel">Kies een sjabloon</p></div></div>
-${o.klant ? `<p class="hulp" style="margin:-8px 0 14px">Voor ${esc(o.klant)}: de gegevens uit het klantenbestand worden ingevuld.</p>` : ''}${bedrijfMelding(o.missend)}${sjablonenGrid(o.klant)}
+${o.klant ? `<p class="hulp" style="margin:-8px 0 14px">Voor ${esc(o.klant)}: de gegevens uit het klantenbestand worden ingevuld.</p>` : ''}${bedrijfMelding(o.missend)}${sjablonenGrid(o.klant, o.deal)}
 <p><a href="/intern/documenten">Terug naar de documenten</a></p>`;
   return `<div class="kop"><h1>Nieuw: ${esc(S.label)}</h1></div>
 ${S.waarschuwing ? `<div class="paneel waarschuw"><b>${esc(DOC.WAARSCHUWING)}.</b> De tekst is een standaardopzet en geen juridisch advies.</div>` : ''}${S.bedrijfNodig ? bedrijfMelding(o.missend, 'Nog invullen bij Bedrijfsgegevens (nodig om definitief te maken)') : ''}
-<form method="post" action="/intern/documenten/nieuw" class="paneel"><input type="hidden" name="soort" value="${soort}">
+<form method="post" action="/intern/documenten/nieuw" class="paneel"><input type="hidden" name="soort" value="${soort}">${o.deal ? `<input type="hidden" name="deal" value="${Number(o.deal)}">` : ''}
 <p style="margin:0 0 10px">${esc(S.uitleg)}</p>
 <label for="klant">${soort === 'brief' || soort === 'vrij' ? 'Aan wie?' : 'Voor welke klant?'}</label><input type="text" id="klant" name="klant" value="${esc(o.klant || '')}" maxlength="120" required list="klantenlijst" autocomplete="off"><datalist id="klantenlijst">${(o.klanten || []).map((k) => `<option value="${esc(k)}">`).join('')}</datalist>
 <p class="note" style="margin:4px 0 0">Kies een klant uit de lijst of typ een nieuwe naam (die komt dan in het klantenbestand). Adres, KvK, btw-nummer en hoofdcontactpersoon komen uit het klantenbestand.</p>

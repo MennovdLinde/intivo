@@ -144,6 +144,30 @@ function maakDeal(o) {
     bedrag(o.eenmalig), bedrag(o.maand), kansUit(o.kans), datumOk(o.verwacht), o.eigenaar_id || null, t(o.stap), datumOk(o.stap_datum), t(o.bron, 60), o.project_id || null, nu, nu).lastInsertRowid);
 }
 
+// Zoektermen voor mail: alle e-mailadressen van de klant en het domein als dat van het bedrijf zelf is (niet gmail, hotmail enz.)
+const GENERIEK = /^(gmail|googlemail|hotmail|outlook|live|msn|icloud|me|mac|yahoo|ziggo|kpnmail|kpnplanet|planet|hetnet|home|xs4all|casema|chello|telfort|tele2|online|upcmail|gmx|proton|protonmail|aol|intivo)\./i;
+function mailTermen(rid) {
+  const r = vind(rid);
+  if (!r) return [];
+  const adressen = [r.email, ...contacten(rid).map((c) => c.email)].map((x) => String(x || '').trim().toLowerCase()).filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
+  const domeinen = adressen.map((x) => x.split('@')[1]).filter((dm) => !GENERIEK.test(dm));
+  const termen = [...new Set(domeinen)];
+  for (const a of adressen) if (!termen.some((dm) => a.endsWith('@' + dm))) termen.push(a);
+  return termen;
+}
+
+// Documenten die een deal verder brengen: versturen zet de deal in de goede fase, tekenen door de klant maakt hem gewonnen
+const WIN_SOORTEN = ['offerte', 'opdrachtbevestiging', 'overeenkomst', 'platform', 'rcassa'];
+const FASE_BIJ_VERSTUREN = { offerte: 'Prijsvoorstel', opdrachtbevestiging: 'Onderhandeling', overeenkomst: 'Onderhandeling', platform: 'Onderhandeling', rcassa: 'Onderhandeling' };
+// De deal bij een document: de deal waaruit het gemaakt is, anders de enige open deal van die klant
+function dealVoorDoc(doc, data) {
+  const eigen = data && data.deal_id ? q1("SELECT id FROM deals WHERE id = ? AND status = 'open'", Number(data.deal_id)) : null;
+  if (eigen) return deal(eigen.id);
+  if (!doc.relatie_id) return null;
+  const open = q("SELECT id FROM deals WHERE relatie_id = ? AND status = 'open'", doc.relatie_id);
+  return open.length === 1 ? deal(open[0].id) : null;
+}
+
 // Seed uit een json-bestand (niet in git): [{ klant: { naam, ..., contacten: [] }, deal: { titel, fase, ... }, project: 'naam van bestaand project' }]
 function seed(lijst, eigenaarNaam) {
   const eig = q1('SELECT id FROM users WHERE naam = ? COLLATE NOCASE', eigenaarNaam || 'Menno');
@@ -167,4 +191,4 @@ function seed(lijst, eigenaarNaam) {
   return { nieuw: n, bestond: al };
 }
 
-module.exports = { FASES, FASE_NAMEN, SOORTEN, standaardKans, kansVan, gewogen, vind, vindNaam, vindOfMaak, namen, contacten, hoofdContact, maak, voegContactToe, vulDocument, migreer, koppelOpNaam, hernoem, deal, deals, maakDeal, bedrag, kansUit, datumOk, seed };
+module.exports = { WIN_SOORTEN, FASE_BIJ_VERSTUREN, dealVoorDoc, mailTermen, FASES, FASE_NAMEN, SOORTEN, standaardKans, kansVan, gewogen, vind, vindNaam, vindOfMaak, namen, contacten, hoofdContact, maak, voegContactToe, vulDocument, migreer, koppelOpNaam, hernoem, deal, deals, maakDeal, bedrag, kansUit, datumOk, seed };
