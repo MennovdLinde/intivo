@@ -1,0 +1,170 @@
+'use strict';
+// Klantenbestand (relaties met contactpersonen) en de salespijplijn (deals).
+// Eén plek voor bedrijfsgegevens: offertes, contracten en facturen vullen ze vanzelf in.
+// Een deal loopt door de fases Lead → Onderhandeling en wordt gewonnen (wordt een project) of verloren (met reden).
+const { db } = require('./db');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS relaties (
+  id INTEGER PRIMARY KEY, naam TEXT NOT NULL UNIQUE COLLATE NOCASE, bedrijf TEXT NOT NULL DEFAULT 'Intivo', soort TEXT NOT NULL DEFAULT 'Prospect',
+  kvk TEXT NOT NULL DEFAULT '', btw TEXT NOT NULL DEFAULT '', adres TEXT NOT NULL DEFAULT '', plaats TEXT NOT NULL DEFAULT '', land TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '', telefoon TEXT NOT NULL DEFAULT '', website TEXT NOT NULL DEFAULT '', branche TEXT NOT NULL DEFAULT '', notities TEXT NOT NULL DEFAULT '',
+  aangemaakt INTEGER NOT NULL, gewijzigd INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contactpersonen (
+  id INTEGER PRIMARY KEY, relatie_id INTEGER NOT NULL REFERENCES relaties(id) ON DELETE CASCADE, naam TEXT NOT NULL, functie TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '', telefoon TEXT NOT NULL DEFAULT '', hoofd INTEGER NOT NULL DEFAULT 0, aangemaakt INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS contactpersonen_relatie ON contactpersonen (relatie_id);
+CREATE TABLE IF NOT EXISTS deals (
+  id INTEGER PRIMARY KEY, relatie_id INTEGER NOT NULL REFERENCES relaties(id), contact_id INTEGER REFERENCES contactpersonen(id) ON DELETE SET NULL,
+  titel TEXT NOT NULL, bedrijf TEXT NOT NULL DEFAULT 'Intivo', fase TEXT NOT NULL DEFAULT 'Lead', omschrijving TEXT NOT NULL DEFAULT '',
+  eenmalig INTEGER NOT NULL DEFAULT 0, maand INTEGER NOT NULL DEFAULT 0, kans INTEGER, verwacht TEXT NOT NULL DEFAULT '',
+  eigenaar_id INTEGER REFERENCES users(id) ON DELETE SET NULL, stap TEXT NOT NULL DEFAULT '', stap_datum TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open', reden TEXT NOT NULL DEFAULT '', project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+  bron TEXT NOT NULL DEFAULT '', aangemaakt INTEGER NOT NULL, gewijzigd INTEGER NOT NULL, gesloten INTEGER
+);
+CREATE INDEX IF NOT EXISTS deals_relatie ON deals (relatie_id);
+`);
+try { db.exec('ALTER TABLE projects ADD COLUMN relatie_id INTEGER REFERENCES relaties(id) ON DELETE SET NULL'); } catch (e) { /* kolom bestaat al */ }
+try { db.exec('ALTER TABLE documenten ADD COLUMN relatie_id INTEGER REFERENCES relaties(id) ON DELETE SET NULL'); } catch (e) { /* kolom bestaat al */ }
+
+// Fases met de standaardkans (%) die geldt zolang er geen eigen kans is ingevuld
+const FASES = [['Lead', 10], ['Kennismaking', 20], ['Demo', 40], ['Prijsvoorstel', 60], ['Onderhandeling', 80]];
+const FASE_NAMEN = FASES.map((f) => f[0]);
+const SOORTEN = ['Prospect', 'Klant', 'Partner', 'Leverancier', 'Oud-klant'];
+const standaardKans = (fase) => (FASES.find((f) => f[0] === fase) || [0, 10])[1];
+const kansVan = (d) => (d.status === 'gewonnen' ? 100 : d.status === 'verloren' ? 0 : d.kans == null ? standaardKans(d.fase) : d.kans);
+const gewogen = (d) => Math.round((d.eenmalig + 12 * d.maand) * kansVan(d) / 100); // eenmalig plus een jaar maandbedrag
+
+const q = (sql, ...a) => db.prepare(sql).all(...a);
+const q1 = (sql, ...a) => db.prepare(sql).get(...a);
+const run = (sql, ...a) => db.prepare(sql).run(...a);
+const t = (s, max = 200) => String(s ?? '').trim().slice(0, max);
+const GEEN_NAAM = /^(naam volgt|onbekend|-|\?)$/i;
+
+const vind = (id) => q1('SELECT * FROM relaties WHERE id = ?', Number(id) || 0) || null;
+const vindNaam = (naam) => (t(naam) ? q1('SELECT * FROM relaties WHERE naam = ? COLLATE NOCASE', t(naam)) || null : null);
+const namen = () => q('SELECT naam FROM relaties ORDER BY naam COLLATE NOCASE').map((r) => r.naam);
+const contacten = (rid) => q('SELECT * FROM contactpersonen WHERE relatie_id = ? ORDER BY hoofd DESC, id', rid);
+const hoofdContact = (rid) => contacten(rid)[0] || null;
+
+function maak(o) {
+  const nu = Date.now();
+  return vind(run(`INSERT INTO relaties (naam,bedrijf,soort,kvk,btw,adres,plaats,land,email,telefoon,website,branche,notities,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    t(o.naam, 120), o.bedrijf || 'Intivo', SOORTEN.includes(o.soort) ? o.soort : 'Prospect', t(o.kvk, 30), t(o.btw, 30), t(o.adres), t(o.plaats), t(o.land, 60),
+    t(o.email), t(o.telefoon, 50), t(o.website), t(o.branche, 80), t(o.notities, 4000), nu, nu).lastInsertRowid);
+}
+// Bestaande relatie op naam, of een nieuwe (alleen de naam) als hij er nog niet is
+const vindOfMaak = (naam, bedrijf) => vindNaam(naam) || (t(naam) && !GEEN_NAAM.test(t(naam)) ? maak({ naam, bedrijf }) : null);
+
+function voegContactToe(rid, o) {
+  const naam = t(o.naam, 120);
+  if (!naam) return null;
+  const al = q1('SELECT * FROM contactpersonen WHERE relatie_id = ? AND naam = ? COLLATE NOCASE', rid, naam);
+  if (al) { // aanvullen wat nog leeg is
+    run('UPDATE contactpersonen SET functie = CASE WHEN functie = \'\' THEN ? ELSE functie END, email = CASE WHEN email = \'\' THEN ? ELSE email END, telefoon = CASE WHEN telefoon = \'\' THEN ? ELSE telefoon END WHERE id = ?', t(o.functie, 120), t(o.email), t(o.telefoon, 50), al.id);
+    return al.id;
+  }
+  const eerste = !q1('SELECT 1 AS x FROM contactpersonen WHERE relatie_id = ?', rid);
+  return Number(run('INSERT INTO contactpersonen (relatie_id,naam,functie,email,telefoon,hoofd,aangemaakt) VALUES (?,?,?,?,?,?,?)', rid, naam, t(o.functie, 120), t(o.email), t(o.telefoon, 50), eerste ? 1 : 0, Date.now()).lastInsertRowid);
+}
+
+// Klantgegevens in een nieuw document zetten (alleen velden die het sjabloon kent). Facturen gaan naar het algemene/factuuradres.
+const FACTUURSOORTEN = ['factuur', 'creditnota', 'herinnering'];
+function vulDocument(data, r, c, soort) {
+  if (!r) return data;
+  data.klant = r.naam;
+  const v = data.velden || (data.velden = {});
+  const zet = (k, w) => { if (k in v && w) v[k] = w; };
+  if (c) zet('contact', c.naam + (c.functie && !FACTUURSOORTEN.includes(soort) ? ', ' + c.functie : ''));
+  zet('klant_adres', r.adres); zet('klant_plaats', r.plaats); zet('klant_btw', r.btw); zet('kvk_klant', r.kvk);
+  if (r.adres) zet('adres_klant', [r.adres, r.plaats].filter(Boolean).join(', '));
+  const mail = FACTUURSOORTEN.includes(soort) ? r.email || (c && c.email) : (c && c.email) || r.email;
+  if (mail) data.email = mail;
+  return data;
+}
+
+// Projecten en documenten zonder relatie koppelen op klantnaam (draait bij elke start; goedkoop)
+function koppelOpNaam() {
+  run("UPDATE projects SET relatie_id = (SELECT r.id FROM relaties r WHERE r.naam = projects.klant COLLATE NOCASE) WHERE relatie_id IS NULL AND klant != ''");
+  run("UPDATE documenten SET relatie_id = (SELECT r.id FROM relaties r WHERE r.naam = documenten.klant COLLATE NOCASE) WHERE relatie_id IS NULL AND klant != ''");
+}
+
+// Eenmalig: klantnamen die al in documenten, projecten en boekingen staan worden relaties, met adres en contactpersoon uit het laatste document.
+function migreer() {
+  if (q1("SELECT 1 AS x FROM instellingen WHERE sleutel = 'relaties_migratie_v1'")) return koppelOpNaam();
+  db.exec('BEGIN');
+  try {
+    const bron = [...q("SELECT klant AS n, 'Intivo' AS b FROM documenten WHERE klant != ''"), ...q("SELECT klant AS n, bedrijf AS b FROM projects WHERE klant != ''"), ...q("SELECT relatie AS n, bedrijf AS b FROM boekingen WHERE soort = 'inkomst' AND relatie != ''")];
+    let nieuw = 0;
+    for (const { n, b } of bron) {
+      if (GEEN_NAAM.test(t(n)) || vindNaam(n)) continue;
+      const r = maak({ naam: n, bedrijf: b === 'Wijntje' ? 'Wijntje' : 'Intivo' }); nieuw++;
+      for (const d of q('SELECT data FROM documenten WHERE klant = ? COLLATE NOCASE ORDER BY gewijzigd DESC', n)) {
+        let o; try { o = JSON.parse(d.data); } catch (e) { continue; }
+        const v = o.velden || {}, x = vind(r.id);
+        const vul = { adres: x.adres || v.klant_adres || '', plaats: x.plaats || v.klant_plaats || '', kvk: x.kvk || v.kvk_klant || '', btw: x.btw || v.klant_btw || '' };
+        if (!vul.adres && v.adres_klant) vul.adres = v.adres_klant;
+        run('UPDATE relaties SET adres = ?, plaats = ?, kvk = ?, btw = ? WHERE id = ?', t(vul.adres), t(vul.plaats), t(vul.kvk, 30), t(vul.btw, 30), r.id);
+        if (v.contact) { const [naam, ...functie] = String(v.contact).split(','); voegContactToe(r.id, { naam, functie: functie.join(',').trim(), email: o.email || '' }); }
+      }
+    }
+    run("INSERT INTO instellingen (sleutel, waarde) VALUES ('relaties_migratie_v1', ?)", String(Date.now()));
+    db.exec('COMMIT');
+    if (nieuw) console.log(`Klantenbestand: ${nieuw} klant(en) overgenomen uit documenten, projecten en boekingen.`);
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  koppelOpNaam();
+}
+
+// Nieuwe naam: projecten en documenten die nog niet getekend of definitief zijn gaan mee
+function hernoem(r, naam) {
+  if (!naam || naam === r.naam) return;
+  run('UPDATE projects SET klant = ? WHERE relatie_id = ?', naam, r.id);
+  for (const d of q("SELECT id, data FROM documenten WHERE relatie_id = ? AND status = 'concept' AND NOT EXISTS (SELECT 1 FROM doc_handtekeningen h WHERE h.doc_id = documenten.id)", r.id)) {
+    let o; try { o = JSON.parse(d.data); } catch (e) { continue; }
+    o.klant = naam;
+    run('UPDATE documenten SET klant = ?, data = ? WHERE id = ?', naam, JSON.stringify(o), d.id);
+  }
+}
+
+// ---- Deals
+const deal = (id) => q1(`SELECT d.*, r.naam AS klant, c.naam AS contact, c.email AS contact_email, c.telefoon AS contact_tel, u.naam AS eigenaar
+  FROM deals d JOIN relaties r ON r.id = d.relatie_id LEFT JOIN contactpersonen c ON c.id = d.contact_id LEFT JOIN users u ON u.id = d.eigenaar_id WHERE d.id = ?`, Number(id) || 0) || null;
+const deals = (waar = '1=1', ...a) => q(`SELECT d.*, r.naam AS klant, c.naam AS contact, u.naam AS eigenaar FROM deals d JOIN relaties r ON r.id = d.relatie_id
+  LEFT JOIN contactpersonen c ON c.id = d.contact_id LEFT JOIN users u ON u.id = d.eigenaar_id WHERE ${waar} ORDER BY d.gewijzigd DESC`, ...a);
+const bedrag = (x) => Math.max(0, Math.min(1e9, Math.round(Number(String(x ?? '').replace(/[€\s.]/g, '').replace(',', '.')) || 0)));
+const kansUit = (x) => (String(x ?? '').trim() === '' ? null : Math.max(0, Math.min(100, Math.round(Number(x) || 0))));
+const datumOk = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? String(x) : '');
+
+function maakDeal(o) {
+  const nu = Date.now();
+  return Number(run(`INSERT INTO deals (relatie_id,contact_id,titel,bedrijf,fase,omschrijving,eenmalig,maand,kans,verwacht,eigenaar_id,stap,stap_datum,bron,project_id,aangemaakt,gewijzigd)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, o.relatie_id, o.contact_id || null, t(o.titel), o.bedrijf || 'Intivo', FASE_NAMEN.includes(o.fase) ? o.fase : 'Lead', t(o.omschrijving, 4000),
+    bedrag(o.eenmalig), bedrag(o.maand), kansUit(o.kans), datumOk(o.verwacht), o.eigenaar_id || null, t(o.stap), datumOk(o.stap_datum), t(o.bron, 60), o.project_id || null, nu, nu).lastInsertRowid);
+}
+
+// Seed uit een json-bestand (niet in git): [{ klant: { naam, ..., contacten: [] }, deal: { titel, fase, ... }, project: 'naam van bestaand project' }]
+function seed(lijst, eigenaarNaam) {
+  const eig = q1('SELECT id FROM users WHERE naam = ? COLLATE NOCASE', eigenaarNaam || 'Menno');
+  let n = 0, al = 0;
+  for (const x of lijst) {
+    const k = x.klant || {};
+    let r = vindNaam(k.naam);
+    if (!r) r = maak(k);
+    else run(`UPDATE relaties SET soort = CASE WHEN ? != '' THEN ? ELSE soort END, kvk = CASE WHEN kvk = '' THEN ? ELSE kvk END, adres = CASE WHEN adres = '' THEN ? ELSE adres END,
+      plaats = CASE WHEN plaats = '' THEN ? ELSE plaats END, land = CASE WHEN land = '' THEN ? ELSE land END, email = CASE WHEN email = '' THEN ? ELSE email END,
+      website = CASE WHEN website = '' THEN ? ELSE website END, branche = CASE WHEN branche = '' THEN ? ELSE branche END WHERE id = ?`,
+    t(k.soort), t(k.soort), t(k.kvk, 30), t(k.adres), t(k.plaats), t(k.land, 60), t(k.email), t(k.website), t(k.branche, 80), r.id);
+    const cids = (k.contacten || []).map((c) => voegContactToe(r.id, c));
+    if (!x.deal) continue;
+    if (q1('SELECT 1 AS x FROM deals WHERE relatie_id = ? AND titel = ? COLLATE NOCASE', r.id, t(x.deal.titel))) { al++; continue; }
+    const pr = x.project ? q1('SELECT id FROM projects WHERE naam = ? COLLATE NOCASE', x.project) : null;
+    if (pr) run("UPDATE projects SET relatie_id = ?, klant = CASE WHEN klant = '' THEN ? ELSE klant END WHERE id = ?", r.id, r.naam, pr.id);
+    maakDeal({ ...x.deal, relatie_id: r.id, bedrijf: r.bedrijf, contact_id: cids[0] || null, eigenaar_id: eig ? eig.id : null, project_id: pr ? pr.id : null, bron: 'seed' });
+    n++;
+  }
+  return { nieuw: n, bestond: al };
+}
+
+module.exports = { FASES, FASE_NAMEN, SOORTEN, standaardKans, kansVan, gewogen, vind, vindNaam, vindOfMaak, namen, contacten, hoofdContact, maak, voegContactToe, vulDocument, migreer, koppelOpNaam, hernoem, deal, deals, maakDeal, bedrag, kansUit, datumOk, seed };

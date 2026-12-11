@@ -734,3 +734,33 @@ a.catrij{color:inherit;text-decoration:none}a.catrij:hover span{text-decoration:
 /* ---------- Bon scannen met AI ---------- */
 .scanmeld:empty{display:none}.scanmeld{margin:8px 0 0;padding:8px 12px;border-radius:8px;font-size:14.5px}.scanmeld.bezig{background:#eef2ff}.scanmeld.ok{background:#e8f6ee}.scanmeld.fout{background:#fdecea}
 .scanpaneel{display:flex;gap:14px 18px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;border-radius:12px;background:#f2f5ff;border-left:5px solid var(--cyaan,#02F9FE);margin-bottom:6px}.scanpaneel>div:first-child{flex:1;min-width:240px}.scanpaneel .scanmeld{flex-basis:100%;margin:0}
+
+/* ---------- Klanten en pijplijn ---------- */
+input[type=email], input[type=tel], input[type=number], input[type=search] { width: 100%; font: inherit; padding: 11px 15px; border: 1px solid rgba(10,30,90,.12); border-radius: 14px; background: rgba(255,255,255,.8); color: var(--tekst); box-shadow: 0 1px 2px rgba(10,30,90,.06) inset; }
+.klant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 14px; }
+.pijp-tot { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; padding: 16px 20px; }
+@media (max-width: 700px) { .pijp-tot b { font-size: 18px; } }
+.pijp-tot small { display: block; color: var(--zacht); font-size: 13px; }
+.pijp-tot b { font-size: 22px; color: var(--navy); }
+.pijp-tot b.rood, .dstap.laat { color: #b3261e; }
+.kanban.pijp { grid-template-columns: repeat(5, minmax(200px, 1fr)); overflow-x: auto; padding-bottom: 6px; }
+.kolom.drop { outline: 2px dashed var(--blauw2); outline-offset: -4px; }
+.kolom-som { margin: -6px 8px 10px; font-size: 13px; color: var(--zacht); min-height: 1em; }
+.item.deal { cursor: grab; }
+.item.deal.sleept { opacity: .45; }
+.deal-klant { display: block; margin-bottom: 4px; }
+.deal-geld { display: block; font-weight: 700; font-size: 15px; color: var(--navy); }
+.dstap { display: block; font-size: 13px; margin: 6px 0 2px; color: var(--tekst); }
+.dstap::before { content: '→ '; }
+.dstap.geen, .dstap.vandaag { color: var(--oranje); }
+.dstap.laat { font-weight: 700; }
+.dstap.groot { font-size: 17px; }
+.fase-balk { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 16px; }
+.fase-balk form { margin: 0; }
+.fase-knop { display: inline-block; font: inherit; font-size: 14px; font-weight: 700; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(10,30,90,.12); background: rgba(255,255,255,.7); color: var(--zacht); cursor: pointer; }
+button.fase-knop:hover { background: #fff; color: var(--navy); }
+.fase-knop.voorbij { background: rgba(4,19,142,.08); color: #1a2a9a; }
+.fase-knop.nu { background: var(--blauw); color: #fff; border-color: var(--blauw); cursor: default; }
+@media (max-width: 900px) { .kanban.pijp { grid-template-columns: repeat(5, 78vw); } }
+.stapform { display: grid; grid-template-columns: 1fr 170px auto; gap: 12px; align-items: end; }
+@media (max-width: 700px) { .stapform { grid-template-columns: 1fr; } }

@@ -18,6 +18,8 @@ const PV = require('./prijsvoorstellen');
 const SCAN = require('./bonscan');
 const PDF = require('./pdf');
 const tlViews = require('./tijdlijn-views');
+const REL = require('./relaties');
+const relViews = require('./relatie-views');
 
 // Wachtwoord wijzigen: node server.js zet-wachtwoord <naam> <nieuw wachtwoord>
 if (process.argv[2] === 'zet-wachtwoord') {
@@ -39,6 +41,12 @@ if (process.argv[2] === 'idee-toevoegen') {
   process.exit(0);
 }
 init();
+REL.migreer();
+// Klanten en deals uit een bestand (niet in git): node server.js deals-seed <bestand.json> [eigenaar]
+if (process.argv[2] === 'deals-seed') {
+  try { const r = REL.seed(JSON.parse(fs.readFileSync(process.argv[3], 'utf8')), process.argv[4]); console.log(`Deals: ${r.nieuw} toegevoegd, ${r.bestond} bestonden al.`); } catch (e) { console.error('Mislukt: ' + e.message); process.exit(1); }
+  process.exit(0);
+}
 
 const PORT = Number(process.env.PORT) || 3100;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -227,6 +235,7 @@ function meld(van, req, onderwerp, regels, pad) {
 }
 const kort = (s, n = 300) => { const x = String(s || '').trim(); return x.length > n ? x.slice(0, n) + '…' : x; };
 
+const NOTE_SOORT = { idea: ['Bij een idee', '/intern/ideeen/'], project: ['Bij een project', '/intern/projecten/'], deal: ['Bij een deal', '/intern/deals/'], relatie: ['Bij een klant', '/intern/klanten/'] };
 // "Wat vraagt aandacht": één lijst met wat nu actie nodig heeft, op volgorde van belang.
 function aandacht(user) {
   const vandaag = agenda.vandaag(), morgen = U.plusDagen(vandaag, 1), over7 = U.plusDagen(vandaag, 7);
@@ -244,9 +253,14 @@ function aandacht(user) {
     const d = Math.round((Date.parse(pr.deadline + 'T12:00:00Z') - Date.parse(vandaag + 'T12:00:00Z')) / 864e5);
     lijst.push({ niveau: d < 0 ? 'hoog' : 'normaal', tekst: `${pr.naam}: ${d < 0 ? `deadline ${-d} ${-d === 1 ? 'dag' : 'dagen'} verstreken` : d === 0 ? 'deadline is vandaag' : `deadline over ${d} ${d === 1 ? 'dag' : 'dagen'}`}`, sub: 'Project', href: '/intern/projecten/' + pr.id });
   }
+  // Deals van jou (of zonder eigenaar) zonder volgende stap, met een verlopen stap of een stap voor vandaag
+  for (const d of REL.deals("d.status = 'open' AND (d.eigenaar_id = ? OR d.eigenaar_id IS NULL) AND (d.stap = '' OR d.stap_datum <= ?)", user.id, vandaag).slice(0, 6)) {
+    const st = relViews.stapStatus(d, vandaag);
+    lijst.push({ niveau: st.k === 'laat' ? 'hoog' : 'normaal', tekst: `${d.titel} (${d.klant}): ${st.k === 'laat' && !d.stap ? 'geen volgende stap' : st.k === 'laat' ? 'volgende stap verlopen' : 'vandaag'}`, sub: d.stap ? 'Deal · ' + d.stap : 'Deal · plan een volgende stap', href: '/intern/deals/' + d.id });
+  }
   if (gezien) {
     for (const n of q("SELECT n.soort, n.ref_id, n.tekst, u.naam FROM notes n JOIN users u ON u.id = n.user_id WHERE n.user_id != ? AND n.aangemaakt > ? ORDER BY n.aangemaakt DESC LIMIT 5", user.id, gezien)) {
-      lijst.push({ niveau: 'normaal', tekst: `Nieuwe reactie van ${n.naam}: ${kort(n.tekst, 90)}`, sub: n.soort === 'idea' ? 'Bij een idee' : 'Bij een project', href: (n.soort === 'idea' ? '/intern/ideeen/' : '/intern/projecten/') + n.ref_id });
+      lijst.push({ niveau: 'normaal', tekst: `Nieuwe reactie van ${n.naam}: ${kort(n.tekst, 90)}`, sub: NOTE_SOORT[n.soort] ? NOTE_SOORT[n.soort][0] : 'Bij een project', href: (NOTE_SOORT[n.soort] ? NOTE_SOORT[n.soort][1] : '/intern/projecten/') + n.ref_id });
     }
     for (const i of q('SELECT i.id, i.titel, u.naam FROM ideas i JOIN users u ON u.id = i.eigenaar_id WHERE i.eigenaar_id != ? AND i.aangemaakt > ? ORDER BY i.aangemaakt DESC LIMIT 3', user.id, gezien)) lijst.push({ niveau: 'normaal', tekst: `Nieuw idee van ${i.naam}: ${i.titel}`, sub: 'Idee', href: '/intern/ideeen/' + i.id });
     for (const pr of q('SELECT p.id, p.naam, u.naam AS wie FROM projects p JOIN users u ON u.id = p.eigenaar_id WHERE p.eigenaar_id != ? AND p.aangemaakt > ? ORDER BY p.aangemaakt DESC LIMIT 3', user.id, gezien)) lijst.push({ niveau: 'normaal', tekst: `Nieuw project van ${pr.wie}: ${pr.naam}`, sub: 'Project', href: '/intern/projecten/' + pr.id });
@@ -313,7 +327,7 @@ async function intern(req, res, url, user) {
   const ck = cookies(req);
   const bedrijf = BEDRIJVEN.includes(ck.bedrijf) ? ck.bedrijf : 'Alles';
   const gebruikers = q('SELECT id, naam FROM users ORDER BY id');
-  const ctx = { user, bedrijf, gebruikers, pad, geenMeldadres: !instelling('meld_mail_' + user.id), BEDRIJVEN, FASEN, STATUSSEN, nieuweAanvragen: q1("SELECT COUNT(*) AS n FROM aanvragen WHERE status = 'Nieuw'").n };
+  const ctx = { user, bedrijf, gebruikers, pad, geenMeldadres: !instelling('meld_mail_' + user.id), BEDRIJVEN, FASEN, STATUSSEN, nieuweAanvragen: q1("SELECT COUNT(*) AS n FROM aanvragen WHERE status = 'Nieuw'").n, vandaag: agenda.vandaag() };
   if (pad === '/intern' || (methode === 'GET' && !DEMO_PAD.test(pad))) ctx.aandacht = aandacht(user).filter((x) => x.niveau !== 'laag').length;
   ctx.mailNaam = mailbox.NAMEN[user.naam] || user.naam; ctx.mailOngelezen = mailbox.status.ongelezen;
   ctx.feedbackOpen = q1("SELECT COUNT(*) AS n FROM demo_feedback WHERE parent_id IS NULL AND status = 'open'").n;
@@ -757,7 +771,7 @@ async function intern(req, res, url, user) {
     return pre + jaar + '-' + String(max + 1).padStart(3, '0');
   };
   // klantnamen uit eerdere documenten, projecten en boekingen als keuzelijst
-  const klantenLijst = () => [...new Set([...q("SELECT klant AS n FROM documenten WHERE klant != ''"), ...q("SELECT klant AS n FROM projects WHERE klant != ''"), ...q("SELECT relatie AS n FROM boekingen WHERE soort = 'inkomst' AND relatie != ''")].map((x) => x.n))].sort((x, y) => x.localeCompare(y, 'nl'));
+  const klantenLijst = () => [...new Set([...q('SELECT naam AS n FROM relaties'), ...q("SELECT klant AS n FROM documenten WHERE klant != ''"), ...q("SELECT klant AS n FROM projects WHERE klant != ''"), ...q("SELECT relatie AS n FROM boekingen WHERE soort = 'inkomst' AND relatie != ''")].map((x) => x.n))].sort((x, y) => x.localeCompare(y, 'nl'));
   // Prijsvoorstellen (pdf in data/prijsvoorstellen) en offertes die daaruit gemaakt zijn
   function voorstellenMetOffertes() {
     const docs = q("SELECT id, titel, klant, status, data, gewijzigd FROM documenten WHERE soort = 'offerte' ORDER BY gewijzigd DESC").map((d) => { let b = null; try { b = JSON.parse(d.data).bron || null; } catch (e) { b = null; } return { ...d, bron: b }; });
@@ -781,10 +795,12 @@ async function intern(req, res, url, user) {
       try { o = PV.offerteData(p, String(f.optie || ''), String(f.betaalwijze || '')); } catch (e) { return naar(res, `/intern/documenten/prijsvoorstellen/${p.sleutel}?fout=${encodeURIComponent(e.message)}`); }
       const klant = schoon(p.klant, 120).replace(/[{}§]/g, '');
       const data = DOCS.maak('offerte', o.taal, klant, volgnummer('offerte', Number(DOCS.vandaag().slice(0, 4))), bedrijfsgegevens());
+      const rel = REL.vindOfMaak(klant, 'Intivo');
+      if (rel) REL.vulDocument(data, rel, REL.hoofdContact(rel.id), 'offerte');
       data.titel = o.titel; data.regels = o.regels; data.bron = o.bron;
       if (o.artikelen.length) data.artikelen = o.artikelen;
       for (const [k, w] of Object.entries(o.velden)) if (k in data.velden && k !== 'nummer' && k !== 'datum') data.velden[k] = String(w);
-      const info = run('INSERT INTO documenten (soort,titel,klant,data,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?)', 'offerte', data.titel, klant, JSON.stringify(data), Date.now(), Date.now());
+      const info = run('INSERT INTO documenten (soort,titel,klant,data,relatie_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?)', 'offerte', data.titel, data.klant, JSON.stringify(data), rel ? rel.id : null, Date.now(), Date.now());
       const did = Number(info.lastInsertRowid);
       // in de tijdlijn van het project (als het voorstel bij een project hoort)
       const pr = p.project ? TL.vindProject(p.project) : null;
@@ -800,6 +816,9 @@ async function intern(req, res, url, user) {
       try { c = PV.contractData(p, optie, betaal, offerte); } catch (e) { return naar(res, `/intern/documenten/prijsvoorstellen/${p.sleutel}?fout=${encodeURIComponent(e.message)}`); }
       const klant = schoon(p.klant, 120).replace(/[{}§]/g, '');
       const data = DOCS.maak(c.soort, c.taal, klant, volgnummer(c.soort, Number(DOCS.vandaag().slice(0, 4))), bedrijfsgegevens());
+      // KvK, adres en vertegenwoordiger uit het klantenbestand
+      const rel = REL.vindOfMaak(klant, 'Intivo');
+      if (rel) REL.vulDocument(data, rel, REL.hoofdContact(rel.id), c.soort);
       const vul = (x) => String(x || '').replace(/\{\{(\w+)\}\}/g, (mm, k) => (k in c.vervang ? c.vervang[k] : mm));
       if (c.soort === 'rcassa') {
         data.artikelen = PV.rcassaAanpassen(data.artikelen, p, optie, betaal);
@@ -809,9 +828,9 @@ async function intern(req, res, url, user) {
         data.artikelen = data.artikelen.map((a) => ({ ...a, t: vul(a.t), x: vul(a.x) }));
         data.regels = c.regels;
       }
-      if (offerte) { const ov = offerte.data.velden || {}; for (const k of ['contact', 'btw', 'betaal_dagen']) if (ov[k] && k in data.velden && !(k === 'contact' && c.soort === 'rcassa')) data.velden[k] = String(ov[k]); if (offerte.data.email) data.email = offerte.data.email; }
+      if (offerte) { const ov = offerte.data.velden || {}; for (const k of ['contact', 'btw', 'betaal_dagen']) if (ov[k] && k in data.velden && !(k === 'contact' && (c.soort === 'rcassa' || data.velden.contact))) data.velden[k] = String(ov[k]); if (offerte.data.email && !data.email) data.email = offerte.data.email; }
       data.bron = c.bron;
-      const info = run('INSERT INTO documenten (soort,titel,klant,data,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?)', c.soort, data.titel, klant, JSON.stringify(data), Date.now(), Date.now());
+      const info = run('INSERT INTO documenten (soort,titel,klant,data,relatie_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?)', c.soort, data.titel, data.klant, JSON.stringify(data), rel ? rel.id : null, Date.now(), Date.now());
       const did = Number(info.lastInsertRowid);
       const pr = p.project ? TL.vindProject(p.project) : null;
       if (pr) { try { TL.voegToe({ project_id: pr.id, soort: 'offerte', titel: `Contract ${data.velden.nummer || ''} gemaakt`.replace('  ', ' '), tekst: `Gemaakt uit ${c.bron.omschrijving}${offerte ? ' (prijzen uit offerte ' + ((offerte.data.velden || {}).nummer || '') + ')' : ''}. Concept.`, bron: '/intern/documenten/' + did, user_id: user.id }); } catch (e) { console.error('Tijdlijn bijwerken mislukt:', e.message); } }
@@ -820,18 +839,21 @@ async function intern(req, res, url, user) {
     return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
   }
 
-  if ((pad === '/intern/contracten/nieuw' || pad === '/intern/documenten/nieuw') && methode === 'GET') return pagina('Nieuw document', v.nieuwDocument(ctx, url.searchParams.get('soort') || '', { klanten: klantenLijst(), missend: DOCS.bedrijfMissend(bedrijfsgegevens()) }));
+  if ((pad === '/intern/contracten/nieuw' || pad === '/intern/documenten/nieuw') && methode === 'GET') return pagina('Nieuw document', v.nieuwDocument(ctx, url.searchParams.get('soort') || '', { klanten: klantenLijst(), klant: schoon(url.searchParams.get('klant'), 120), missend: DOCS.bedrijfMissend(bedrijfsgegevens()) }));
   if ((pad === '/intern/contracten/nieuw' || pad === '/intern/documenten/nieuw') && methode === 'POST') {
     const f = await leesBody(req), soort = kies(f.soort, Object.keys(DOCS.SOORTEN).filter((k) => !DOCS.SOORTEN[k].verborgen), 'vrij'), taal = f.taal === 'en' ? 'en' : 'nl', klant = schoon(f.klant, 120).replace(/[{}§]/g, '');
     if (!klant) return naar(res, '/intern/documenten/nieuw?soort=' + soort);
     const data = DOCS.maak(soort, taal, klant, volgnummer(soort, Number(DOCS.vandaag().slice(0, 4))), bedrijfsgegevens());
-    // gegevens van de klant uit het laatste document voor dezelfde klant overnemen
-    const eerder = q('SELECT data FROM documenten WHERE klant = ? COLLATE NOCASE ORDER BY gewijzigd DESC LIMIT 1', klant)[0];
-    if (eerder) { try { const o = JSON.parse(eerder.data); for (const k of ['contact', 'klant_adres', 'klant_plaats', 'klant_btw']) if (o.velden && o.velden[k] && k in data.velden) data.velden[k] = o.velden[k]; if (o.email) data.email = o.email; } catch (e) { /* oud document zonder bruikbare gegevens */ } }
-    const info = run('INSERT INTO documenten (soort,titel,klant,data,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?)', soort, data.titel, klant, JSON.stringify(data), Date.now(), Date.now());
+    // gegevens uit het klantenbestand (een nieuwe naam komt erin, behalve bij een brief of leeg document aan iemand die geen klant is)
+    const rel = ['brief', 'vrij'].includes(soort) ? REL.vindNaam(klant) : REL.vindOfMaak(klant, ctx.bedrijf === 'Wijntje' ? 'Wijntje' : 'Intivo');
+    if (rel) REL.vulDocument(data, rel, REL.hoofdContact(rel.id), soort);
+    // wat het klantenbestand nog niet heeft: uit het laatste document voor dezelfde klant
+    const eerder = q('SELECT data FROM documenten WHERE klant = ? COLLATE NOCASE ORDER BY gewijzigd DESC LIMIT 1', data.klant)[0];
+    if (eerder) { try { const o = JSON.parse(eerder.data); for (const k of ['contact', 'klant_adres', 'klant_plaats', 'klant_btw']) if (o.velden && o.velden[k] && k in data.velden && !data.velden[k]) data.velden[k] = o.velden[k]; if (o.email && !data.email) data.email = o.email; } catch (e) { /* oud document zonder bruikbare gegevens */ } }
+    const info = run('INSERT INTO documenten (soort,titel,klant,data,relatie_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?)', soort, data.titel, data.klant, JSON.stringify(data), rel ? rel.id : null, Date.now(), Date.now());
     return naar(res, '/intern/documenten/' + Number(info.lastInsertRowid));
   }
-  if ((m = pad.match(/^\/intern\/documenten\/(\d+)(?:\/(document|pdf|opslaan|regels|artikelen|teken|versturen|concept|verwijder|dupliceer|definitief|boek))?$/))) {
+  if ((m = pad.match(/^\/intern\/documenten\/(\d+)(?:\/(document|pdf|opslaan|regels|artikelen|teken|versturen|concept|verwijder|dupliceer|definitief|boek|klantgegevens))?$/))) {
     const did = Number(m[1]), d = q1('SELECT * FROM documenten WHERE id = ?', did);
     if (!d || !DOCS.SOORTEN[d.soort]) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit document bestaat niet.</p><p><a href="/intern/documenten">Terug naar de documenten</a></p>'));
     const S = DOCS.SOORTEN[d.soort], hand = docHand(did), vergrendeld = Object.keys(hand).length > 0 || d.status === 'definitief' || d.status === 'ondertekend', ik = SIGKEY[user.naam] || '';
@@ -844,7 +866,7 @@ async function intern(req, res, url, user) {
     const toon = (fout) => stuur(res, fout ? 400 : 200, v.app(ctx, data.titel, v.documentPagina(ctx, d, { ...data }, { hand, ik, fout, link, ok: url.searchParams.get('ok'), boeking: boeking ? boeking.id : 0, missend, vergrendeld })));
     const live = req.headers['x-live'] === '1';
     const bewaar = (nieuw, ok) => {
-      run('UPDATE documenten SET titel = ?, klant = ?, data = ?, gewijzigd = ? WHERE id = ?', nieuw.titel, nieuw.klant, JSON.stringify(nieuw), Date.now(), did);
+      run('UPDATE documenten SET titel = ?, klant = ?, data = ?, relatie_id = (SELECT id FROM relaties WHERE naam = ? COLLATE NOCASE), gewijzigd = ? WHERE id = ?', nieuw.titel, nieuw.klant, JSON.stringify(nieuw), nieuw.klant, Date.now(), did);
       if (live) return json(res, 200, { ok: true, html: DOCS.rendeer(d, nieuw, hand, { bewerk: true }).html });
       return naar(res, `/intern/documenten/${did}?ok=${ok}`);
     };
@@ -858,12 +880,19 @@ async function intern(req, res, url, user) {
       return stuur(res, 200, html, { 'Cache-Control': 'no-store' });
     }
     if (methode !== 'POST' || !m[2]) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
-    if (['opslaan', 'regels', 'artikelen'].includes(m[2]) && vergrendeld) return live ? json(res, 409, { ok: false }) : toon(d.status === 'definitief' ? 'Dit document is definitief. Ga terug naar concept om het aan te passen.' : 'Er staat al een handtekening onder dit document. Ga terug naar concept om het aan te passen.');
+    if (['opslaan', 'regels', 'artikelen', 'klantgegevens'].includes(m[2]) && vergrendeld) return live ? json(res, 409, { ok: false }) : toon(d.status === 'definitief' ? 'Dit document is definitief. Ga terug naar concept om het aan te passen.' : 'Er staat al een handtekening onder dit document. Ga terug naar concept om het aan te passen.');
     if (m[2] === 'opslaan') {
       const f = await leesBody(req), nieuw = { ...data, velden: { ...data.velden } };
       nieuw.titel = net(f.titel, 160) || data.titel; nieuw.klant = net(f.klant, 120); nieuw.email = net(f.email, 120);
       for (const x of S.velden) { let w = net(f[x.key], 120); if (x.type === 'date' && w && !/^\d{4}-\d{2}-\d{2}$/.test(w)) w = ''; nieuw.velden[x.key] = w; }
       return bewaar(nieuw, 'opgeslagen');
+    }
+    if (m[2] === 'klantgegevens') {
+      await leesBody(req);
+      const rel = REL.vindOfMaak(data.klant, 'Intivo');
+      if (!rel) return toon('Vul eerst de naam van de klant in.');
+      const nieuw = REL.vulDocument({ ...data, velden: { ...data.velden } }, rel, REL.hoofdContact(rel.id), d.soort);
+      return bewaar(nieuw, 'klantgegevens');
     }
     if (m[2] === 'regels') {
       const f = await leesBody(req), regels = [];
@@ -1131,12 +1160,170 @@ async function intern(req, res, url, user) {
 
   // Aanvragen via de website
   if (pad === '/intern/aanvragen' && methode === 'GET') {
-    return pagina('Aanvragen', v.aanvragenLijst(ctx, q('SELECT * FROM aanvragen ORDER BY (status = \'Nieuw\') DESC, aangemaakt DESC')));
+    const dealVan = Object.fromEntries(q("SELECT id, bron FROM deals WHERE bron LIKE 'aanvraag:%'").map((d) => [d.bron.slice(9), d.id]));
+    return pagina('Aanvragen', v.aanvragenLijst(ctx, q('SELECT * FROM aanvragen ORDER BY (status = \'Nieuw\') DESC, aangemaakt DESC'), dealVan));
   }
   if ((m = pad.match(/^\/intern\/aanvragen\/(\d+)\/(status|verwijder)$/)) && methode === 'POST') {
     if (m[2] === 'status') run("UPDATE aanvragen SET status = CASE status WHEN 'Nieuw' THEN 'Afgehandeld' ELSE 'Nieuw' END WHERE id = ?", Number(m[1]));
     else run('DELETE FROM aanvragen WHERE id = ?', Number(m[1]));
     return naar(res, '/intern/aanvragen');
+  }
+
+  // Klanten (klantenbestand)
+  const relDocs = (rid) => q('SELECT id, soort, titel, status, gewijzigd FROM documenten WHERE relatie_id = ? ORDER BY gewijzigd DESC', rid).map((d) => ({ ...d, soortLabel: DOCS.SOORTEN[d.soort] ? DOCS.SOORTEN[d.soort].label : d.soort }));
+  const relNotes = (soort, id) => q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id WHERE soort = ? AND ref_id = ? ORDER BY n.aangemaakt DESC', soort, id);
+  const relVelden = (f) => ({ naam: schoon(f.naam, 120).replace(/[{}§]/g, ''), soort: kies(f.soort, REL.SOORTEN, 'Prospect'), bedrijf: kies(f.bedrijf, BEDRIJVEN, 'Intivo'), kvk: schoon(f.kvk, 30), btw: schoon(f.btw, 30), adres: schoon(f.adres, 200), plaats: schoon(f.plaats, 200), land: schoon(f.land, 60), email: schoon(f.email, 200), telefoon: schoon(f.telefoon, 50), website: schoon(f.website, 200), branche: schoon(f.branche, 80), notities: schoon(f.notities) });
+  if (pad === '/intern/klanten' && methode === 'GET') {
+    const zoek = schoon(url.searchParams.get('zoek'), 100), z = '%' + zoek + '%';
+    const rijen = q(`SELECT r.*, (SELECT naam FROM contactpersonen c WHERE c.relatie_id = r.id ORDER BY hoofd DESC, id LIMIT 1) AS contact,
+      (SELECT COUNT(*) FROM deals d WHERE d.relatie_id = r.id AND d.status = 'open') AS open, (SELECT COUNT(*) FROM projects p WHERE p.relatie_id = r.id) AS projecten,
+      (SELECT COUNT(*) FROM documenten x WHERE x.relatie_id = r.id) AS documenten FROM relaties r
+      WHERE ${filter[0].replace('bedrijf', 'r.bedrijf')} AND (? = '' OR r.naam LIKE ? OR r.plaats LIKE ? OR r.branche LIKE ? OR EXISTS (SELECT 1 FROM contactpersonen c WHERE c.relatie_id = r.id AND c.naam LIKE ?))
+      ORDER BY (open > 0) DESC, (r.soort = 'Klant') DESC, r.naam COLLATE NOCASE`, ...filter[1], zoek, z, z, z, z);
+    return pagina('Klanten', relViews.klantenLijst(ctx, rijen, zoek));
+  }
+  if (pad === '/intern/klanten/nieuw' && methode === 'GET') return pagina('Nieuwe klant', relViews.klantForm(ctx, { naam: schoon(url.searchParams.get('naam'), 120), soort: 'Prospect' }));
+  if (pad === '/intern/klanten' && methode === 'POST') {
+    const f = await leesBody(req), w = relVelden(f);
+    if (!w.naam) return pagina('Nieuwe klant', relViews.klantForm(ctx, w, 'Vul een bedrijfsnaam in.'));
+    const al = REL.vindNaam(w.naam);
+    if (al) return pagina('Nieuwe klant', relViews.klantForm(ctx, w, `${al.naam} staat al in het klantenbestand.`));
+    const r = REL.maak(w);
+    if (schoon(f.c_naam)) REL.voegContactToe(r.id, { naam: f.c_naam, functie: f.c_functie, email: f.c_email, telefoon: f.c_tel });
+    REL.koppelOpNaam();
+    return naar(res, '/intern/klanten/' + r.id);
+  }
+  if ((m = pad.match(/^\/intern\/klanten\/(\d+)(?:\/(bewerken|contact|notitie|verwijder)|\/contact\/(\d+)\/(hoofd|verwijder))?$/))) {
+    const r = REL.vind(m[1]);
+    if (!r) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze klant bestaat niet (meer).</p><p><a href="/intern/klanten">Naar de klanten</a></p>'));
+    if (methode === 'GET' && !m[2] && !m[3]) {
+      return pagina(r.naam, relViews.klantDetail(ctx, r, { contacten: REL.contacten(r.id), deals: REL.deals('d.relatie_id = ?', r.id), projecten: q('SELECT id, naam, status FROM projects WHERE relatie_id = ? ORDER BY gewijzigd DESC', r.id), documenten: relDocs(r.id), notes: relNotes('relatie', r.id) }));
+    }
+    if (methode === 'GET' && m[2] === 'bewerken') return pagina('Klant bewerken', relViews.klantForm(ctx, r));
+    if (methode !== 'POST') return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
+    const f = await leesBody(req), nu = Date.now();
+    if (m[3]) {
+      const c = q1('SELECT * FROM contactpersonen WHERE id = ? AND relatie_id = ?', Number(m[3]), r.id);
+      if (c && m[4] === 'hoofd') { run('UPDATE contactpersonen SET hoofd = (id = ?) WHERE relatie_id = ?', c.id, r.id); }
+      if (c && m[4] === 'verwijder') { run('DELETE FROM contactpersonen WHERE id = ?', c.id); if (c.hoofd) run('UPDATE contactpersonen SET hoofd = 1 WHERE id = (SELECT MIN(id) FROM contactpersonen WHERE relatie_id = ?)', r.id); }
+      return naar(res, '/intern/klanten/' + r.id);
+    }
+    if (m[2] === 'bewerken') {
+      const w = relVelden(f);
+      if (!w.naam) return pagina('Klant bewerken', relViews.klantForm(ctx, { ...w, id: r.id }, 'Vul een bedrijfsnaam in.'));
+      const al = REL.vindNaam(w.naam);
+      if (al && al.id !== r.id) return pagina('Klant bewerken', relViews.klantForm(ctx, { ...w, id: r.id }, `${al.naam} staat al in het klantenbestand.`));
+      REL.hernoem(r, w.naam);
+      run('UPDATE relaties SET naam=?, soort=?, bedrijf=?, kvk=?, btw=?, adres=?, plaats=?, land=?, email=?, telefoon=?, website=?, branche=?, notities=?, gewijzigd=? WHERE id=?',
+        w.naam, w.soort, w.bedrijf, w.kvk, w.btw, w.adres, w.plaats, w.land, w.email, w.telefoon, w.website, w.branche, w.notities, nu, r.id);
+    } else if (m[2] === 'contact') {
+      REL.voegContactToe(r.id, f);
+    } else if (m[2] === 'notitie') {
+      if (schoon(f.tekst)) { run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('relatie',?,?,?,?)", r.id, user.id, schoon(f.tekst), nu); run('UPDATE relaties SET gewijzigd = ? WHERE id = ?', nu, r.id); }
+    } else if (m[2] === 'verwijder') {
+      const vast = q1('SELECT (SELECT COUNT(*) FROM deals WHERE relatie_id = ?) + (SELECT COUNT(*) FROM projects WHERE relatie_id = ?) + (SELECT COUNT(*) FROM documenten WHERE relatie_id = ?) AS n', r.id, r.id, r.id).n;
+      if (vast) return stuur(res, 400, v.app(ctx, r.naam, `<div class="paneel waarschuw">${v.esc(r.naam)} heeft nog deals, projecten of documenten en kan daarom niet weg.</div><p><a href="/intern/klanten/${r.id}">Terug naar de klant</a></p>`));
+      run("DELETE FROM notes WHERE soort = 'relatie' AND ref_id = ?", r.id);
+      run('DELETE FROM relaties WHERE id = ?', r.id);
+      return naar(res, '/intern/klanten');
+    }
+    return naar(res, '/intern/klanten/' + r.id);
+  }
+
+  // Pijplijn en deals
+  if (pad === '/intern/pijplijn' && methode === 'GET') {
+    const toon = url.searchParams.get('toon') === 'gesloten' ? 'gesloten' : 'open', fd = filter[0].replace('bedrijf', 'd.bedrijf');
+    return pagina('Pijplijn', relViews.pijplijn(ctx, REL.deals(`d.status = 'open' AND ${fd}`, ...filter[1]), toon === 'gesloten' ? REL.deals(`d.status != 'open' AND ${fd}`, ...filter[1]) : [], { toon, vandaag: ctx.vandaag }));
+  }
+  // Klant en contactpersoon uit het dealformulier: bestaande op naam, anders nieuw in het klantenbestand
+  const dealUitForm = (f) => {
+    const bedrijfD = kies(f.bedrijf, BEDRIJVEN, 'Intivo'), r = REL.vindOfMaak(schoon(f.klant, 120).replace(/[{}§]/g, ''), bedrijfD);
+    if (!r) return { fout: 'Vul een klant in.' };
+    const contact_id = schoon(f.contact) ? REL.voegContactToe(r.id, { naam: f.contact, email: f.contact_email }) : null;
+    return { relatie_id: r.id, contact_id, titel: schoon(f.titel, 200), bedrijf: bedrijfD, fase: kies(f.fase, REL.FASE_NAMEN, 'Lead'), omschrijving: schoon(f.omschrijving), eenmalig: REL.bedrag(f.eenmalig), maand: REL.bedrag(f.maand),
+      kans: REL.kansUit(f.kans), verwacht: REL.datumOk(f.verwacht), eigenaar_id: Number(f.eigenaar_id) || null, stap: schoon(f.stap, 200), stap_datum: REL.datumOk(f.stap_datum), bron: schoon(f.bron, 60) };
+  };
+  const dealNotitie = (id, tekst) => run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('deal',?,?,?,?)", id, user.id, tekst, Date.now());
+  if (pad === '/intern/deals/nieuw' && methode === 'GET') {
+    const r = REL.vind(url.searchParams.get('relatie'));
+    return pagina('Nieuwe deal', relViews.dealForm(ctx, r ? { klant: r.naam, bedrijf: r.bedrijf, contact: (REL.hoofdContact(r.id) || {}).naam || '' } : null, { klanten: REL.namen(), contacten: r ? REL.contacten(r.id) : [] }));
+  }
+  if (pad === '/intern/deals' && methode === 'POST') {
+    const f = await leesBody(req), w = dealUitForm(f);
+    if (w.fout || !w.titel) return pagina('Nieuwe deal', relViews.dealForm(ctx, { ...f, eenmalig: REL.bedrag(f.eenmalig), maand: REL.bedrag(f.maand) }, { klanten: REL.namen(), fout: w.fout || 'Vul een titel in.' }));
+    const id = REL.maakDeal(w);
+    meld(user, req, `Nieuwe deal van ${user.naam}: ${w.titel}`, [`${user.naam} heeft een nieuwe deal toegevoegd: ${w.titel} (${REL.vind(w.relatie_id).naam}).`], '/intern/deals/' + id);
+    return naar(res, '/intern/deals/' + id);
+  }
+  if ((m = pad.match(/^\/intern\/deals\/(\d+)(?:\/(bewerken|fase|stap|gewonnen|verloren|heropen|notitie|verwijder))?$/))) {
+    const d = REL.deal(m[1]);
+    if (!d) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze deal bestaat niet (meer).</p><p><a href="/intern/pijplijn">Naar de pijplijn</a></p>'));
+    if (methode === 'GET' && !m[2]) {
+      const project = d.project_id ? q1('SELECT id, naam, status FROM projects WHERE id = ?', d.project_id) : null;
+      return pagina(d.titel, relViews.dealDetail(ctx, d, { contacten: REL.contacten(d.relatie_id), documenten: relDocs(d.relatie_id), notes: relNotes('deal', d.id), project, vandaag: ctx.vandaag, ok: url.searchParams.get('ok') }));
+    }
+    if (methode === 'GET' && m[2] === 'bewerken') return pagina('Deal bewerken', relViews.dealForm(ctx, d, { klanten: REL.namen(), contacten: REL.contacten(d.relatie_id) }));
+    if (methode !== 'POST') return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
+    const f = await leesBody(req), nu = Date.now();
+    let ok = 'opgeslagen';
+    if (m[2] === 'bewerken') {
+      const w = dealUitForm(f);
+      if (w.fout || !w.titel) return pagina('Deal bewerken', relViews.dealForm(ctx, { ...d, ...f, id: d.id }, { klanten: REL.namen(), contacten: REL.contacten(d.relatie_id), fout: w.fout || 'Vul een titel in.' }));
+      run('UPDATE deals SET relatie_id=?, contact_id=?, titel=?, bedrijf=?, fase=?, omschrijving=?, eenmalig=?, maand=?, kans=?, verwacht=?, eigenaar_id=?, stap=?, stap_datum=?, gewijzigd=? WHERE id=?',
+        w.relatie_id, w.contact_id, w.titel, w.bedrijf, w.fase, w.omschrijving, w.eenmalig, w.maand, w.kans, w.verwacht, w.eigenaar_id, w.stap, w.stap_datum, nu, d.id);
+      if (w.fase !== d.fase) dealNotitie(d.id, `Fase: ${d.fase} → ${w.fase}`);
+    } else if (m[2] === 'fase') {
+      const fase = kies(f.fase, REL.FASE_NAMEN, d.fase);
+      if (fase !== d.fase && d.status === 'open') { run('UPDATE deals SET fase = ?, gewijzigd = ? WHERE id = ?', fase, nu, d.id); dealNotitie(d.id, `Fase: ${d.fase} → ${fase}`); }
+      if (req.headers['x-live'] === '1') return json(res, 200, { ok: true });
+    } else if (m[2] === 'stap') {
+      if (schoon(f.stap)) {
+        if (d.stap) dealNotitie(d.id, `Gedaan: ${d.stap}`);
+        run('UPDATE deals SET stap = ?, stap_datum = ?, gewijzigd = ? WHERE id = ?', schoon(f.stap, 200), REL.datumOk(f.stap_datum), nu, d.id);
+      }
+      ok = 'stap';
+    } else if (m[2] === 'gewonnen' && d.status === 'open') {
+      let pid = d.project_id;
+      if (!pid && f.project === '1') {
+        pid = Number(run('INSERT INTO projects (bedrijf,naam,klant,status,omschrijving,eigenaar_id,relatie_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?)', d.bedrijf, d.titel, d.klant, 'Lopend', d.omschrijving, d.eigenaar_id || user.id, d.relatie_id, nu, nu).lastInsertRowid);
+      }
+      run("UPDATE deals SET status = 'gewonnen', stap = '', stap_datum = '', project_id = ?, gesloten = ?, gewijzigd = ? WHERE id = ?", pid || null, nu, nu, d.id);
+      run("UPDATE relaties SET soort = 'Klant', gewijzigd = ? WHERE id = ? AND soort IN ('Prospect', 'Oud-klant')", nu, d.relatie_id);
+      dealNotitie(d.id, 'Deal gewonnen' + (d.stap ? ` (open stap was: ${d.stap})` : ''));
+      if (pid) { try { TL.voegToe({ project_id: pid, soort: 'mijlpaal', titel: 'Deal gewonnen: ' + d.titel, tekst: [d.eenmalig ? 'Eenmalig € ' + d.eenmalig.toLocaleString('nl-NL') : '', d.maand ? '€ ' + d.maand.toLocaleString('nl-NL') + ' per maand' : ''].filter(Boolean).join(', '), bron: '/intern/deals/' + d.id, user_id: user.id }); } catch (e) { console.error('Tijdlijn bijwerken mislukt:', e.message); } }
+      meld(user, req, `Deal gewonnen: ${d.titel}`, [`${user.naam} heeft de deal "${d.titel}" (${d.klant}) op gewonnen gezet.`], '/intern/deals/' + d.id);
+      ok = 'gewonnen';
+    } else if (m[2] === 'verloren' && d.status === 'open') {
+      const reden = schoon(f.reden, 200);
+      run("UPDATE deals SET status = 'verloren', reden = ?, gesloten = ?, gewijzigd = ? WHERE id = ?", reden, nu, nu, d.id);
+      dealNotitie(d.id, 'Deal verloren' + (reden ? ': ' + reden : ''));
+      ok = 'verloren';
+    } else if (m[2] === 'heropen' && d.status !== 'open') {
+      run("UPDATE deals SET status = 'open', reden = '', gesloten = NULL, gewijzigd = ? WHERE id = ?", nu, d.id);
+      dealNotitie(d.id, 'Deal weer opengezet');
+      ok = 'heropend';
+    } else if (m[2] === 'notitie') {
+      if (schoon(f.tekst)) { dealNotitie(d.id, schoon(f.tekst)); run('UPDATE deals SET gewijzigd = ? WHERE id = ?', nu, d.id);
+        meld(user, req, `Notitie van ${user.naam} bij deal: ${d.titel.slice(0, 100)}`, [`${user.naam} heeft een notitie toegevoegd bij de deal "${d.titel}":`, '', kort(f.tekst)], '/intern/deals/' + d.id); }
+      return naar(res, '/intern/deals/' + d.id);
+    } else if (m[2] === 'verwijder') {
+      run("DELETE FROM notes WHERE soort = 'deal' AND ref_id = ?", d.id);
+      run('DELETE FROM deals WHERE id = ?', d.id);
+      return naar(res, '/intern/pijplijn');
+    }
+    return naar(res, `/intern/deals/${d.id}?ok=${ok}`);
+  }
+  // Aanvraag van de website omzetten naar een deal (klant en contactpersoon komen in het klantenbestand)
+  if ((m = pad.match(/^\/intern\/aanvragen\/(\d+)\/deal$/)) && methode === 'POST') {
+    const a = q1('SELECT * FROM aanvragen WHERE id = ?', Number(m[1]));
+    if (!a) return naar(res, '/intern/aanvragen');
+    const al = q1('SELECT id FROM deals WHERE bron = ?', 'aanvraag:' + a.id);
+    if (al) return naar(res, '/intern/deals/' + al.id);
+    const r = REL.vindOfMaak(a.bedrijf || a.naam, 'Intivo');
+    const cid = REL.voegContactToe(r.id, { naam: a.naam, email: a.mail, telefoon: a.tel });
+    const id = REL.maakDeal({ relatie_id: r.id, contact_id: cid, titel: 'Aanvraag via de website', bedrijf: r.bedrijf, fase: 'Lead', omschrijving: a.bericht, eigenaar_id: user.id, stap: 'Contact opnemen', stap_datum: U.plusDagen(agenda.vandaag(), 1), bron: 'aanvraag:' + a.id });
+    run("UPDATE aanvragen SET status = 'Afgehandeld' WHERE id = ?", a.id);
+    return naar(res, '/intern/deals/' + id);
   }
 
   // Ideeën
@@ -1206,13 +1393,14 @@ async function intern(req, res, url, user) {
     const projecten = q(`SELECT p.*, u.naam AS eigenaar, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.klaar = 0) AS open FROM projects p LEFT JOIN users u ON u.id = p.eigenaar_id WHERE ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY p.gewijzigd DESC`, ...filter[1]);
     return pagina('Projecten', v.projectenLijst(ctx, projecten));
   }
-  if (pad === '/intern/projecten/nieuw' && methode === 'GET') return pagina('Nieuw project', v.projectForm(ctx, null));
+  if (pad === '/intern/projecten/nieuw' && methode === 'GET') { ctx.klanten = REL.namen(); return pagina('Nieuw project', v.projectForm(ctx, null)); }
   if (pad === '/intern/projecten' && methode === 'POST') {
     const f = await leesBody(req);
     if (!schoon(f.naam)) return naar(res, '/intern/projecten/nieuw');
     const nu = Date.now();
-    const id = run('INSERT INTO projects (bedrijf,naam,klant,status,omschrijving,deadline,eigenaar_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?)',
-      kies(f.bedrijf, BEDRIJVEN, 'Intivo'), schoon(f.naam, 200), schoon(f.klant, 200), kies(f.status, STATUSSEN, 'Verkennen'), schoon(f.omschrijving), schoon(f.deadline, 10), Number(f.eigenaar_id) || user.id, nu, nu).lastInsertRowid;
+    const rel = REL.vindNaam(f.klant);
+    const id = run('INSERT INTO projects (bedrijf,naam,klant,status,omschrijving,deadline,eigenaar_id,relatie_id,aangemaakt,gewijzigd) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      kies(f.bedrijf, BEDRIJVEN, 'Intivo'), schoon(f.naam, 200), rel ? rel.naam : schoon(f.klant, 200), kies(f.status, STATUSSEN, 'Verkennen'), schoon(f.omschrijving), schoon(f.deadline, 10), Number(f.eigenaar_id) || user.id, rel ? rel.id : null, nu, nu).lastInsertRowid;
     meld(user, req, `Nieuw project van ${user.naam}: ${schoon(f.naam, 120)}`, [`${user.naam} heeft een nieuw project toegevoegd (${kies(f.bedrijf, BEDRIJVEN, 'Intivo')}):`, '', schoon(f.naam, 200), ...(schoon(f.klant, 200) ? ['Klant: ' + schoon(f.klant, 200)] : []), ...(schoon(f.omschrijving) ? ['', kort(f.omschrijving)] : [])], '/intern/projecten/' + id);
     return naar(res, '/intern/projecten/' + id);
   }
@@ -1227,13 +1415,14 @@ async function intern(req, res, url, user) {
       const tijdlijn = tlViews.tijdlijnPaneel(ctx, pr, TL.regels(id, demoNamen()), { filter, volgorde: url.searchParams.get('volg') === 'oud' ? 'oud' : 'nieuw', demos: TL.demosVan(id), alleDemos: alleDemos() });
       return pagina(pr.naam, v.projectDetail(ctx, pr, taken, notes, tijdlijn));
     }
-    if (methode === 'GET' && m[2] === 'bewerken') return pagina('Project bewerken', v.projectForm(ctx, pr));
+    if (methode === 'GET' && m[2] === 'bewerken') { ctx.klanten = REL.namen(); return pagina('Project bewerken', v.projectForm(ctx, pr)); }
     if (methode === 'POST') {
       const f = await leesBody(req);
       const nu = Date.now();
       if (m[2] === 'bewerken') {
-        run('UPDATE projects SET bedrijf=?, naam=?, klant=?, status=?, omschrijving=?, deadline=?, eigenaar_id=?, gewijzigd=? WHERE id=?',
-          kies(f.bedrijf, BEDRIJVEN, pr.bedrijf), schoon(f.naam, 200) || pr.naam, schoon(f.klant, 200), kies(f.status, STATUSSEN, pr.status), schoon(f.omschrijving), schoon(f.deadline, 10), Number(f.eigenaar_id) || null, nu, id);
+        const rel = REL.vindNaam(f.klant);
+        run('UPDATE projects SET bedrijf=?, naam=?, klant=?, status=?, omschrijving=?, deadline=?, eigenaar_id=?, relatie_id=?, gewijzigd=? WHERE id=?',
+          kies(f.bedrijf, BEDRIJVEN, pr.bedrijf), schoon(f.naam, 200) || pr.naam, rel ? rel.naam : schoon(f.klant, 200), kies(f.status, STATUSSEN, pr.status), schoon(f.omschrijving), schoon(f.deadline, 10), Number(f.eigenaar_id) || null, rel ? rel.id : null, nu, id);
       } else if (m[2] === 'notitie') {
         if (schoon(f.tekst)) { run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('project',?,?,?,?)", id, user.id, schoon(f.tekst), nu); run('UPDATE projects SET gewijzigd=? WHERE id=?', nu, id);
           meld(user, req, `Reactie van ${user.naam} bij project: ${pr.naam.slice(0, 100)}`, [`${user.naam} heeft een notitie toegevoegd bij het project "${pr.naam}":`, '', kort(f.tekst)], '/intern/projecten/' + id); }
