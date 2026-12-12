@@ -890,11 +890,12 @@ function salesdecks(ctx, lijst) {
 </script>`;
 }
 
-function demo(ctx, sleutel, naam, bestand, bestaat, versieTekst = '') {
+function demo(ctx, sleutel, naam, bestand, bestaat, versieTekst = '', map = false) {
+  const start = `/intern/${sleutel}/demo${map ? '/' : ''}`; // een demo met meerdere pagina's (map) begint bij de map
   if (!bestaat) return `<div class="paneel"><h2>${esc(naam)}</h2><p>De demo staat nog niet op deze server. Zet <code>data/demo/${esc(bestand)}</code> op de server.</p></div>`;
-  return `<div class="demo-kop"><span>${esc(naam)} · voorbeeld met verzonnen gegevens${versieTekst ? ' · ' + esc(versieTekst) : ''}</span><span><button type="button" class="fb-knop" id="fbtoon">Feedback <b id="fbteller"></b></button> <a href="/intern/${sleutel}/demo" target="_blank" rel="noopener">Op volledig scherm openen</a></span></div>
+  return `<div class="demo-kop"><span>${esc(naam)} · voorbeeld met verzonnen gegevens${versieTekst ? ' · ' + esc(versieTekst) : ''}</span><span><button type="button" class="fb-knop" id="fbtoon">Feedback <b id="fbteller"></b></button> <a href="${start}" target="_blank" rel="noopener">Op volledig scherm openen</a></span></div>
 <div class="demo-lay" id="demolay">
-<iframe class="demo-frame" src="/intern/${sleutel}/demo?ingebed=1" title="${esc(naam)} demo"></iframe>
+<iframe class="demo-frame" src="${start}?ingebed=1" title="${esc(naam)} demo"></iframe>
 <aside class="fb" id="fb" aria-label="Feedback bij deze demo">
   <div class="fb-kop"><h2>Feedback</h2><button type="button" class="fb-sluit" id="fbsluit" aria-label="Feedback verbergen">×</button></div>
   <p class="fb-nu">Je kijkt nu naar: <b id="fbnu">–</b></p>
