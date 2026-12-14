@@ -192,6 +192,35 @@ function maak({ push, instelling, zetInstelling }) {
     } catch (e) { console.error('Kopie in Verzonden mislukt:', e.message); }
   }
 
+  // Concept: opslaan in de map Concepten (alleen tekst, met bijlagen; ook te zien in andere mailprogramma's).
+  // Een eerder opgeslagen concept (vorige = uid) wordt vervangen, zodat er maar één versie blijft staan.
+  const conceptMap = async (i, r) => { if (r.concepten) return r.concepten; await i.cmd(`CREATE ${imap.quote('Drafts')}`); return 'Drafts'; };
+  async function bewaarConcept({ gebruiker, aan, cc, onderwerp, tekst, bijlagen = [], inReplyTo, references, vorige }) {
+    const lijst = (x) => mime.leesAdressen(String(x || '').replace(/[\r\n]+/g, ',')).filter((a) => adresRe.test(a.adres)).slice(0, 20);
+    if (!String(aan || '').trim() && !String(onderwerp || '').trim() && !String(tekst || '').trim()) throw new Error('Er staat nog niets in om op te slaan.');
+    const raw = mime.maakBericht({ van: { naam: `${NAMEN[gebruiker] || gebruiker} (Intivo)`, adres: process.env.SMTP_USER }, aan: lijst(aan), cc: lijst(cc), onderwerp: String(onderwerp || '').slice(0, 300), tekst: String(tekst || ''), bijlagen, inReplyTo, references });
+    return metMappen(async (i, mappen, r) => {
+      const map = await conceptMap(i, r);
+      await i.toevoegen(map, raw, '\\Draft \\Seen');
+      if (vorige) await weg(i, map, vorige);
+      return map;
+    });
+  }
+  async function weg(i, map, uid) { await i.kies(map); await i.vlag(Number(uid), '\\Deleted', true); await i.cmd(i.caps.has('UIDPLUS') ? `UID EXPUNGE ${Number(uid)}` : 'EXPUNGE'); }
+  // Een concept openen om verder te schrijven (ook concepten die in een ander mailprogramma zijn gemaakt)
+  async function concept({ uid }) {
+    return metMappen(async (i, mappen, r) => {
+      if (!r.concepten) return null;
+      await i.kies(r.concepten);
+      const x = await haalBericht(i, Number(uid));
+      if (!x) return null;
+      const b = x.b, adressen = (l) => l.map((a) => a.adres).join(', ');
+      return { aan: adressen(b.aan), cc: adressen(b.cc), onderwerp: b.onderwerp, tekst: b.tekst || b.html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim(),
+        inReplyTo: b.inReplyTo || '', references: b.references || '', conceptUid: Number(uid), conceptBijlagen: b.bijlagen.filter((y) => !(y.cid && y.inline)).map((y) => ({ naam: y.naam, type: y.type, data: y.data, grootte: y.grootte })) };
+    });
+  }
+  async function verwijderConcept(uid) { return metMappen(async (i, mappen, r) => { if (r.concepten) await weg(i, r.concepten, uid); }); }
+
   // Mails van en naar bepaalde adressen of domeinen (voor de klant- en dealpagina), uit Postvak IN en Verzonden, nieuwste eerst
   async function metAdressen(termen, max = 12) {
     const ts = [...new Set(termen.map((t) => String(t || '').trim().toLowerCase().replace(/["\\\r\n]/g, '')).filter((t) => t.length >= 4))].slice(0, 8);
@@ -238,7 +267,7 @@ function maak({ push, instelling, zetInstelling }) {
     } catch (e) { status.fout = e.message; console.error('Mailcontrole mislukt:', e.message); } finally { bezig = false; }
   }
 
-  return { status, lijst, lees, htmlDeel, bijlage, actie, voorbeeld, verstuur, controleer, metAdressen, ingesteld: imap.ingesteld, NAMEN, mooiHtml, STIJLEN };
+  return { status, lijst, lees, htmlDeel, bijlage, actie, voorbeeld, verstuur, bewaarConcept, concept, verwijderConcept, controleer, metAdressen, ingesteld: imap.ingesteld, NAMEN, mooiHtml, STIJLEN };
 }
 
 // ---- formulier met bijlagen (multipart/form-data) lezen, zonder pakketten

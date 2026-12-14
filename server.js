@@ -588,7 +588,7 @@ async function intern(req, res, url, user) {
     try {
       if (pad === '/intern/mail' && methode === 'GET') {
         const d = await mailbox.lijst({ map: sp.get('map'), zoek: sp.get('zoek'), pagina: sp.get('pagina') });
-        return toon('Mail', mailViews.lijst(ctx, d, { melding: sp.get('verstuurd') ? 'Je mail is verstuurd.' : '' }));
+        return toon('Mail', mailViews.lijst(ctx, d, { melding: sp.get('verstuurd') ? 'Je mail is verstuurd.' : sp.get('concept') ? 'Je concept is opgeslagen. Open het hier om verder te schrijven of te versturen.' : '' }));
       }
       if (pad === '/intern/mail/lees' && methode === 'GET') {
         const d = await mailbox.lees({ map: sp.get('map'), uid: sp.get('uid') });
@@ -608,6 +608,11 @@ async function intern(req, res, url, user) {
         return res.end(b.data);
       }
       if (pad === '/intern/mail/nieuw' && methode === 'GET') {
+        if (sp.get('soort') === 'concept') { // opgeslagen concept verder schrijven
+          const c = await mailbox.concept({ uid: sp.get('uid') });
+          if (!c) return toon('Mail', mailViews.probleem(ctx, 'Dit concept bestaat niet meer (misschien is het al verstuurd of verwijderd).'), 404);
+          return toon('Concept', mailViews.opstellen(ctx, { ...c, soort: '', stijl: mijnStijl }, { handtekening, voorbeelden: voorbeelden(c.tekst), pdfOk: PDF.beschikbaar() }));
+        }
         const soort = ['antwoord', 'allen', 'doorsturen'].includes(sp.get('soort')) ? sp.get('soort') : '';
         const dm = !soort && sp.get('doc') ? docMail(sp.get('doc')) : null;
         if (!soort && sp.get('doc') && !dm) return toon('Mail', mailViews.probleem(ctx, 'Dit document is niet gevonden.'), 404);
@@ -629,11 +634,23 @@ async function intern(req, res, url, user) {
         const pdfIds = Object.keys(f).filter((k) => /^pdf_\d+$/.test(k) && f[k] === '1').map((k) => Number(k.slice(4)));
         const dm = f.doc ? docMail(f.doc) : null;
         if (dm) terug.pdfs = dm.vb.pdfs.map((x) => ({ ...x, aan: pdfIds.includes(x.id) }));
+        // bijlagen van een opgeslagen concept gaan mee (versturen of opnieuw opslaan)
+        const conceptUid = Number(f.concept_uid) || 0, vorig = conceptUid ? await mailbox.concept({ uid: conceptUid }) : null;
+        if (vorig) { bestanden.push(...vorig.conceptBijlagen); terug.conceptUid = conceptUid; terug.conceptBijlagen = vorig.conceptBijlagen; }
+        if (f.actie === 'concept') {
+          try {
+            if (dm) for (const id of pdfIds) if (dm.vb.pdfs.some((x) => x.id === id)) bestanden.push(await docPdf(id));
+            if (bestanden.reduce((a, b) => a + b.data.length, 0) > 15e6) throw new Error('De bijlagen zijn samen groter dan 15 MB.');
+            const map = await mailbox.bewaarConcept({ gebruiker: user.naam, aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, bijlagen: bestanden, inReplyTo: f.inreplyto, references: f.references, vorige: vorig ? conceptUid : 0 });
+            return naar(res, '/intern/mail?concept=1&map=' + encodeURIComponent(map));
+          } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Opslaan is niet gelukt: ' + e.message, handtekening, voorbeelden: voorbeelden(String(f.tekst || ''), dm && dm.knoppen), pdfOk: PDF.beschikbaar() }), 400); }
+        }
         try {
           if (dm) for (const id of pdfIds) if (dm.vb.pdfs.some((x) => x.id === id)) bestanden.push(await docPdf(id));
           if (bestanden.reduce((a, b) => a + b.data.length, 0) > 15e6) throw new Error('De bijlagen zijn samen groter dan 15 MB.');
           await mailbox.verstuur({ gebruiker: user.naam, aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, bijlagen: bestanden, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid, stijl: terug.stijl, knop: dm && dm.knoppen });
           zetInstelling('mail_stijl_' + user.id, terug.stijl);
+          if (vorig) await mailbox.verwijderConcept(conceptUid).catch((e) => console.error('Concept opruimen mislukt:', e.message)); // verstuurd: concept weg
         } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Versturen is niet gelukt: ' + e.message, handtekening, voorbeelden: voorbeelden(String(f.tekst || ''), dm && dm.knoppen), pdfOk: PDF.beschikbaar() }), 400); }
         return naar(res, '/intern/mail?verstuurd=1');
       }
