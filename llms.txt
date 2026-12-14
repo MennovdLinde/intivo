@@ -10,6 +10,12 @@ Contact: info@intivo.nl
 - Eén platform voor: operations en planning, HR en payroll, finance en accounting, CRM en klantbeheer, bedrijfsautomatisering, business intelligence.
 - Voorbeeldschermen per branche op de website: facilitaire diensten (schoonmaak), flex en detachering, bouw en groenvoorziening, vakantieverhuur. De cijfers en namen op die schermen zijn verzonnen voorbeelden.
 
+## Branchepagina's
+- [Facilitaire diensten](https://intivo.nl/facilitaire-diensten/): Planning per locatie, uren, facturatie en marge per opdracht in één platform. Maatwerksoftware met AI voor facilitaire dienstverleners en schoonmaakbedrijven. (English: https://intivo.nl/en/facility-services/)
+- [Flex en detachering](https://intivo.nl/flex-en-detachering/): Bezetting, certificaten, uren van inleners, facturatie en marge per opdrachtgever in één platform. Maatwerksoftware met AI voor uitzend- en detacheringsbureaus. (English: https://intivo.nl/en/staffing-and-secondment/)
+- [Bouw en groenvoorziening](https://intivo.nl/bouw-en-groenvoorziening/): Projectplanning, uren tegenover begroting, meerwerk, werkbonnen en oplevering in één platform. Maatwerksoftware met AI voor aannemers, installateurs en hoveniers. (English: https://intivo.nl/en/construction-and-landscaping/)
+- [Vakantieverhuur](https://intivo.nl/vakantieverhuur/): Boekingen over alle kanalen, schoonmaak, eigenaarsportaal en uitkeringen in één platform. Maatwerksoftware met AI voor beheerders van vakantiewoningen. (English: https://intivo.nl/en/vacation-rentals/)
+
 ## Werkwijze
 1. Kennismaken: kijken hoe het werk nu verloopt en waar de meeste tijd naartoe gaat.
 2. Voorstel met een vaste prijs en een realistische planning.

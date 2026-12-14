@@ -13,31 +13,34 @@ function kop(titel, beschrijving, indexeerbaar) {
 <link rel="icon" href="/public/ring.png"><link rel="stylesheet" href="/public/stijl.css"></head>`;
 }
 
+// Iconen van de openbare website (ook gebruikt op de branchepagina's)
+const siteIco = {
+  auto: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+  cent: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/></svg>',
+  opt: '<svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
+  ops: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M10 7h4a3 3 0 0 1 3 3v4"/></svg>',
+  hr: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5 5"/></svg>',
+  fin: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2"/></svg>',
+  crm: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  cog: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>',
+  bi: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  code: '<svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>',
+  ai: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+  link: '<svg viewBox="0 0 24 24"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg>',
+  pa: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>',
+  grow: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-5M12 20v-9M17 20V6"/></svg>',
+};
+
 function website(apiBase = '') {
-  const ico = {
-    auto: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
-    cent: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/></svg>',
-    opt: '<svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
-    ops: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M10 7h4a3 3 0 0 1 3 3v4"/></svg>',
-    hr: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5 5"/></svg>',
-    fin: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2"/></svg>',
-    crm: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
-    cog: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>',
-    bi: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
-    code: '<svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>',
-    ai: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
-    link: '<svg viewBox="0 0 24 24"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg>',
-    pa: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>',
-    grow: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-5M12 20v-9M17 20V6"/></svg>',
-  };
+  const ico = siteIco;
 
   const seo = require('./seo');
   const SETS = require('./voorbeeld-dia'); // voorbeeldschermen per branche
   const proces = (i, t, d) => `<div class="proces"><div class="icoon klein">${ico[i]}</div><div><h3>${t}</h3><p>${d}</p></div></div>`;
   return kop(seo.TEKST.nl.titel, seo.TEKST.nl.beschrijving, true).replace('</head>', seo.head('nl') + '</head>') + `<body class="site">
 <header class="nav"><div class="wrap"><a href="/"><img src="/public/woordmerk-wit.png" alt="Intivo" width="140" height="28"></a>
-  <div class="links"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a>
-    <details class="menu"><summary>Menu</summary><div class="uitklap" onclick="this.parentNode.removeAttribute('open')"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#werkwijze">Werkwijze</a></div></details>
+  <div class="links"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#branches">Branches</a><a href="#werkwijze">Werkwijze</a>
+    <details class="menu"><summary>Menu</summary><div class="uitklap" onclick="this.parentNode.removeAttribute('open')"><a href="#aanpak">Wat wij doen</a><a href="#modules">Oplossingen</a><a href="#branches">Branches</a><a href="#werkwijze">Werkwijze</a></div></details>
     <a class="taal" href="/en" hreflang="en" lang="en">EN</a><a class="knop klein" href="#contact">Contact</a></div></div></header>
 
 <main id="inhoud">
@@ -96,6 +99,8 @@ function website(apiBase = '') {
   </div>
 </div></section>
 
+${require('./branches').overzicht('nl')}
+
 <section class="sectie licht-sectie" id="werkwijze"><div class="wrap">
   <div class="kopje"><span class="pil">Werkwijze</span><h2>Helder van begin tot eind.</h2><p>U weet vooraf wat u krijgt, wat het kost en wanneer het klaar is.</p></div>
   <div class="stappen">
@@ -108,7 +113,44 @@ function website(apiBase = '') {
 
 ${seo.faqHtml()}
 
-<section class="sectie cta" id="contact"><div class="wrap">
+${contactSectie(apiBase)}
+<script>
+(function () {
+  var tabs = document.querySelectorAll('.branche-tabs button'), sporen = document.querySelectorAll('.spoor'), stippen = document.querySelectorAll('.stippen button');
+  var links = document.querySelector('.pijl.links'), rechts = document.querySelector('.pijl.rechts');
+  var spoor = sporen[0];
+  function huidig() { return Math.round(spoor.scrollLeft / spoor.clientWidth); }
+  function toon(i) { spoor.scrollTo({ left: i * spoor.clientWidth, behavior: 'smooth' }); }
+  function bijwerken() {
+    var i = huidig();
+    stippen.forEach(function (s, n) { s.className = n === i ? 'aan' : ''; });
+    links.disabled = i <= 0; rechts.disabled = i >= stippen.length - 1;
+  }
+  function kies(id) {
+    tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.b === id ? 'true' : 'false'); });
+    sporen.forEach(function (s) { s.hidden = s.dataset.b !== id; if (!s.hidden) spoor = s; });
+    spoor.scrollLeft = 0;
+    var namen = spoor.dataset.l.split('|');
+    stippen.forEach(function (s, n) { s.setAttribute('aria-label', namen[n]); });
+    bijwerken();
+  }
+  sporen.forEach(function (s) { s.addEventListener('scroll', function () { if (s === spoor) bijwerken(); }, { passive: true }); });
+  tabs.forEach(function (t) { t.addEventListener('click', function () { window.intivoBranche = t.dataset.naam; kies(t.dataset.b); }); });
+  stippen.forEach(function (s) { s.addEventListener('click', function () { toon(+s.dataset.i); }); });
+  links.addEventListener('click', function () { toon(Math.max(0, huidig() - 1)); });
+  rechts.addEventListener('click', function () { toon(Math.min(stippen.length - 1, huidig() + 1)); });
+  bijwerken();
+})();
+</script>
+
+</main>
+<!--voet-->${require('./branches').voet('nl')}<!--/voet-->
+</body></html>`;
+}
+
+// Contactformulier (homepage en branchepagina's); post naar <apiBase>/api/aanvraag
+function contactSectie(apiBase = '') {
+  return `<section class="sectie cta" id="contact"><div class="wrap">
   <h2>Neem contact met ons op</h2>
   <p>Laat uw gegevens achter en vertel kort waar u mee bezig bent. Wij nemen binnen enkele werkdagen contact met u op.</p>
   <form class="glaskaart formulier" id="aanvraag" novalidate>
@@ -151,39 +193,7 @@ ${seo.faqHtml()}
       });
   });
 })();
-</script>
-<script>
-(function () {
-  var tabs = document.querySelectorAll('.branche-tabs button'), sporen = document.querySelectorAll('.spoor'), stippen = document.querySelectorAll('.stippen button');
-  var links = document.querySelector('.pijl.links'), rechts = document.querySelector('.pijl.rechts');
-  var spoor = sporen[0];
-  function huidig() { return Math.round(spoor.scrollLeft / spoor.clientWidth); }
-  function toon(i) { spoor.scrollTo({ left: i * spoor.clientWidth, behavior: 'smooth' }); }
-  function bijwerken() {
-    var i = huidig();
-    stippen.forEach(function (s, n) { s.className = n === i ? 'aan' : ''; });
-    links.disabled = i <= 0; rechts.disabled = i >= stippen.length - 1;
-  }
-  function kies(id) {
-    tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.b === id ? 'true' : 'false'); });
-    sporen.forEach(function (s) { s.hidden = s.dataset.b !== id; if (!s.hidden) spoor = s; });
-    spoor.scrollLeft = 0;
-    var namen = spoor.dataset.l.split('|');
-    stippen.forEach(function (s, n) { s.setAttribute('aria-label', namen[n]); });
-    bijwerken();
-  }
-  sporen.forEach(function (s) { s.addEventListener('scroll', function () { if (s === spoor) bijwerken(); }, { passive: true }); });
-  tabs.forEach(function (t) { t.addEventListener('click', function () { window.intivoBranche = t.dataset.naam; kies(t.dataset.b); }); });
-  stippen.forEach(function (s) { s.addEventListener('click', function () { toon(+s.dataset.i); }); });
-  links.addEventListener('click', function () { toon(Math.max(0, huidig() - 1)); });
-  rechts.addEventListener('click', function () { toon(Math.min(stippen.length - 1, huidig() + 1)); });
-  bijwerken();
-})();
-</script>
-
-</main>
-<footer class="voet"><div class="wrap"><img src="/public/logo-wit.png" alt="Intivo" width="85" height="22"><span>© ${new Date().getFullYear()} Intivo · <a href="mailto:info@intivo.nl">info@intivo.nl</a></span></div></footer>
-</body></html>`;
+</script>`;
 }
 
 function website404() {
@@ -1035,4 +1045,4 @@ ${opgeslagen ? '<div class="paneel"><b>Opgeslagen.</b></div>' : ''}${fout ? `<di
 </script>`;
 }
 
-module.exports = { esc, contractCss, docCss, nieuwDocument, documentenOverzicht, prijsvoorstelPagina, bedrijfsPagina, documentPagina, publiekDocument, contractPagina, feedbackOverzicht, salesdecks, urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };
+module.exports = { siteIco, contactSectie, esc, contractCss, docCss, nieuwDocument, documentenOverzicht, prijsvoorstelPagina, bedrijfsPagina, documentPagina, publiekDocument, contractPagina, feedbackOverzicht, salesdecks, urenWeek, urenOverzicht, urenForm, meldingen, demo, agendaLijst, afspraakForm, afspraakMoment, aanvragenLijst, website, website404, inlog, app, dashboard, ideeenLijst, ideeForm, ideeDetail, projectenLijst, projectForm, projectDetail };

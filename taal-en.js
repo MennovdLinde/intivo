@@ -2,7 +2,7 @@
 // Engelse versie van de openbare website: vertaalt de uitvoer van views.website() tekstblok voor tekstblok.
 const T = {
   'Intivo – Automatisering · Innovatie · AI': 'Intivo – Automation · Innovation · AI',
-  'Wat wij doen': 'What we do', 'Oplossingen': 'Solutions', 'Werkwijze': 'How we work', 'Menu': 'Menu', 'Contact': 'Contact',
+  'Wat wij doen': 'What we do', 'Branches': 'Industries', 'Oplossingen': 'Solutions', 'Werkwijze': 'How we work', 'Menu': 'Menu', 'Contact': 'Contact',
   'Automatisering · Innovatie · AI': 'Automation · Innovation · AI',
   'Uw operatie,': 'Your operation,', 'overzichtelijk': 'clear', 'op één plek.': 'and in one place.',
   'Intivo ontwerpt en bouwt software voor organisaties die planning, personeel en administratie samen willen brengen, zonder losse systemen en handwerk.': 'Intivo designs and builds software for organisations that want to bring planning, staff and administration together, without scattered systems and manual work.',

@@ -131,17 +131,18 @@ Sitemap: ${BASIS}/sitemap.xml
 `;
 
 function sitemap(datum) {
-  const alt = `<xhtml:link rel="alternate" hreflang="nl" href="${URL.nl}"/><xhtml:link rel="alternate" hreflang="en" href="${URL.en}"/><xhtml:link rel="alternate" hreflang="x-default" href="${URL.nl}"/>`;
+  const B = require('./branches');
+  const alt = (nl, en) => `<xhtml:link rel="alternate" hreflang="nl" href="${nl}"/><xhtml:link rel="alternate" hreflang="en" href="${en}"/><xhtml:link rel="alternate" hreflang="x-default" href="${nl}"/>`;
+  const paren = [[URL.nl, URL.en], ...B.BRANCHES.map((b) => [B.url(b, 'nl'), B.url(b, 'en')])];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-<url><loc>${URL.nl}</loc><lastmod>${datum}</lastmod>${alt}</url>
-<url><loc>${URL.en}</loc><lastmod>${datum}</lastmod>${alt}</url>
+${paren.flatMap(([nl, en]) => [nl, en].map((u) => `<url><loc>${u}</loc><lastmod>${datum}</lastmod>${alt(nl, en)}</url>`)).join('\n')}
 </urlset>
 `;
 }
 
 // llms.txt: korte, feitelijke samenvatting voor AI-assistenten (alleen wat ook op de site staat)
-const llms = () => `# Intivo
+const llms = (B = require('./branches')) => `# Intivo
 
 > Intivo ontwerpt en bouwt software voor organisaties die planning, personeel en administratie samen willen brengen in één platform, zonder losse systemen en handwerk. Automatisering · Innovatie · AI. / Intivo designs and builds software for organisations that want to bring planning, staff and administration together in one platform.
 
@@ -152,6 +153,9 @@ Contact: info@intivo.nl
 - Maatwerksoftware, AI-toepassingen, integraties met bestaande systemen, analyses en dashboards, een AI-assistent, schaalbaar mee te laten groeien.
 - Eén platform voor: operations en planning, HR en payroll, finance en accounting, CRM en klantbeheer, bedrijfsautomatisering, business intelligence.
 - Voorbeeldschermen per branche op de website: facilitaire diensten (schoonmaak), flex en detachering, bouw en groenvoorziening, vakantieverhuur. De cijfers en namen op die schermen zijn verzonnen voorbeelden.
+
+## Branchepagina's
+${B.BRANCHES.map((b) => `- [${b.nl.naam}](${B.url(b, 'nl')}): ${b.nl.beschrijving} (English: ${B.url(b, 'en')})`).join('\n')}
 
 ## Werkwijze
 1. Kennismaken: kijken hoe het werk nu verloopt en waar de meeste tijd naartoe gaat.

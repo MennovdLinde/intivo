@@ -798,3 +798,22 @@ button.fase-knop:hover { background: #fff; color: var(--navy); }
 .kvk-uit { margin-top: 10px; display: grid; gap: 0; }
 .kvk-uit button.item { width: 100%; text-align: left; font: inherit; cursor: pointer; }
 input.kvk-nieuw { border-color: var(--groen); box-shadow: 0 0 0 3px rgba(18,128,74,.15); }
+
+/* ===== Branchepagina's (branches.js) ===== */
+.kruimels { font-size: 14px; color: #9fb0e8; margin-bottom: 18px; }
+.kruimels a { color: #cfd8f5; text-decoration: none; }
+.kruimels a:hover { text-decoration: underline; }
+.branche-links .kaart { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+.branche-links .kaart p { flex: 1; }
+.branche-links .meer { margin-top: 18px; font-weight: 700; color: var(--blauw); }
+.ai-blok { display: flex; gap: 22px; align-items: flex-start; max-width: 820px; background: #fff; }
+.ai-blok .icoon { flex: none; }
+.ai-blok p { margin: 0 0 10px; }
+.ai-blok .ai-feit { font-size: 19px; color: var(--tekst); }
+.ai-blok .ai-voorstel { font-size: 17px; font-weight: 700; color: var(--blauw); }
+.ai-blok .ai-uitleg { margin: 0; }
+.ai-blok small { display: block; margin-top: 6px; opacity: .75; }
+.voet-branches { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.voet-branches a { text-decoration: none; }
+.voet-branches a:hover { text-decoration: underline; }
+@media (max-width: 600px) { .ai-blok { flex-direction: column; } }

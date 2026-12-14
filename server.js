@@ -1648,7 +1648,9 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(bestand)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
       return res.end(fs.readFileSync(bestand));
     }
-    if (pad === '/en' || pad === '/en/') return stuur(res, 200, taalEn.vertaal(v.website()));
+    if (pad === '/en' || pad === '/en/') return stuur(res, 200, require('./branches').zetOverzicht(taalEn.vertaal(v.website()), 'en'));
+    { const bp = !(req.headers.host || '').startsWith('intern.') && require('./branches').zoek(pad); // branchepagina's van de website
+      if (bp) return bp.pad === pad ? stuur(res, 200, require('./branches').pagina(bp.b, bp.taal)) : naar(res, bp.pad); }
     if (pad === '/') {
       if ((req.headers.host || '').startsWith('intern.')) return naar(res, '/intern'); // intern.intivo.nl = alleen het platform
       return stuur(res, 200, v.website());
