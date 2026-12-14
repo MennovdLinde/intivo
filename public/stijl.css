@@ -475,7 +475,7 @@ body.zijbalk { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-h
 body.zijbalk main.wrap { max-width: 1180px; padding-top: 34px; padding-bottom: 70px; }
 body.zijbalk.sm main.wrap { max-width: 1500px; padding-top: 18px; padding-bottom: 20px; }
 body.zijbalk.sm .demo-frame, body.zijbalk.sm .fb { height: calc(100vh - 90px); }
-.zij-schaduw, .onder { display: none; }
+.zij-schaduw, nav.onder { display: none; }
 @media (min-width: 901px) {
   body.zijbalk.zij-in { grid-template-columns: 76px minmax(0, 1fr); }
   body.zij-in .zij { padding: 18px 10px; align-items: stretch; }
@@ -495,10 +495,10 @@ body.zijbalk.sm .demo-frame, body.zijbalk.sm .fb { height: calc(100vh - 90px); }
   body.zij-open .zij-schaduw { display: block; position: fixed; inset: 0; background: rgba(6,22,56,.5); z-index: 15; }
   .zij-vouw { display: none; }
   body.zijbalk main.wrap { padding-top: 20px; padding-bottom: 96px; padding-left: 16px; padding-right: 16px; }
-  .onder { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: #fff; border-top: 1px solid rgba(10,30,90,.12); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
-  .onder a, .onder button { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font: inherit; font-size: 12px; font-weight: 700; color: var(--zacht); text-decoration: none; background: none; border: 0; cursor: pointer; }
-  .onder a.actief { color: var(--blauw); }
-  .onder .teller { position: absolute; top: 0; left: 55%; margin: 0; min-width: 18px; padding: 0 4px; font-size: 11px; line-height: 18px; }
+  nav.onder { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: #fff; border-top: 1px solid rgba(10,30,90,.12); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  nav.onder a, nav.onder button { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font: inherit; font-size: 12px; font-weight: 700; color: var(--zacht); text-decoration: none; background: none; border: 0; cursor: pointer; }
+  nav.onder a.actief { color: var(--blauw); }
+  nav.onder .teller { position: absolute; top: 0; left: 55%; margin: 0; min-width: 18px; padding: 0 4px; font-size: 11px; line-height: 18px; }
   body.zijbalk.sm .demo-frame { height: calc(100vh - 170px); }
 }
 

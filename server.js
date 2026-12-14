@@ -1366,7 +1366,7 @@ async function intern(req, res, url, user) {
   // Pijplijn en deals
   if (pad === '/intern/pijplijn' && methode === 'GET') {
     const toon = url.searchParams.get('toon') === 'gesloten' ? 'gesloten' : 'open', fd = filter[0].replace('bedrijf', 'd.bedrijf');
-    return pagina('Pijplijn', relViews.pijplijn(ctx, REL.deals(`d.status = 'open' AND ${fd}`, ...filter[1]), toon === 'gesloten' ? REL.deals(`d.status != 'open' AND ${fd}`, ...filter[1]) : [], { toon, vandaag: ctx.vandaag }));
+    return pagina('Traject', relViews.pijplijn(ctx, REL.deals(`d.status = 'open' AND ${fd}`, ...filter[1]), toon === 'gesloten' ? REL.deals(`d.status != 'open' AND ${fd}`, ...filter[1]) : [], { toon, vandaag: ctx.vandaag }));
   }
   // Klant en contactpersoon uit het dealformulier: bestaande op naam, anders nieuw in het klantenbestand
   const dealUitForm = (f) => {
@@ -1390,7 +1390,7 @@ async function intern(req, res, url, user) {
   }
   if ((m = pad.match(/^\/intern\/deals\/(\d+)(?:\/(bewerken|fase|stap|gewonnen|verloren|heropen|notitie|verwijder|facturatie|maandfactuur|uitvoering))?$/))) {
     const d = REL.deal(m[1]);
-    if (!d) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze deal bestaat niet (meer).</p><p><a href="/intern/pijplijn">Naar de pijplijn</a></p>'));
+    if (!d) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze deal bestaat niet (meer).</p><p><a href="/intern/pijplijn">Naar Traject</a></p>'));
     if (methode === 'GET' && !m[2]) {
       const project = d.project_id ? q1('SELECT p.*, u.naam AS eigenaar FROM projects p LEFT JOIN users u ON u.id = p.eigenaar_id WHERE p.id = ?', d.project_id) : null;
       let uitvoering = null;
@@ -1519,7 +1519,7 @@ async function intern(req, res, url, user) {
         const did = REL.maakDeal({ relatie_id: r.id, contact_id: cid, titel: idee.titel, bedrijf: idee.bedrijf, fase: 'Lead', omschrijving: tekst, eigenaar_id: idee.eigenaar_id || user.id, stap: idee.volgende_stap || 'Kennismaking plannen', stap_datum: U.plusDagen(agenda.vandaag(), 2), bron: 'idee:' + id });
         run("UPDATE ideas SET deal_id = ?, fase = 'Gestart', gewijzigd = ? WHERE id = ?", did, nu, id);
         run("INSERT INTO notes (soort,ref_id,user_id,tekst,aangemaakt) VALUES ('deal',?,?,?,?)", did, user.id, `Komt uit het idee "${idee.titel}"`, nu);
-        meld(user, req, `Idee naar de pijplijn: ${idee.titel.slice(0, 100)}`, [`${user.naam} heeft voor het idee "${idee.titel}" een klant gevonden: ${r.naam}. Het staat nu als deal in de pijplijn.`], '/intern/deals/' + did);
+        meld(user, req, `Idee naar Traject: ${idee.titel.slice(0, 100)}`, [`${user.naam} heeft voor het idee "${idee.titel}" een klant gevonden: ${r.naam}. Het staat nu als deal in Traject.`], '/intern/deals/' + did);
         return naar(res, '/intern/deals/' + did);
       } else if (m[2] === 'fase') {
         run('UPDATE ideas SET fase = ?, gewijzigd = ? WHERE id = ?', kies(f.fase, FASEN, idee.fase), nu, id);

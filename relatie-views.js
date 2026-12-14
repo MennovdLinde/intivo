@@ -41,12 +41,12 @@ function mailFragment(rijen, { termen, ingesteld, aan, rid, fout }) {
 function salesPaneel(c) {
   const blok = (label, waarde, sub, kl = '') => `<div><small>${label}</small><b class="${kl}">${waarde}</b>${sub ? `<span class="hulp" style="display:block;margin:0">${sub}</span>` : ''}</div>`;
   return `<div class="paneel"><h2>Verkoop</h2><div class="pijp-tot" style="padding:0;box-shadow:none;background:none;border:0">
-    ${blok('Open pijplijn', esc(eur(c.openEenmalig)), `${c.open} ${c.open === 1 ? 'deal' : 'deals'}${c.openMaand ? ' · + ' + esc(eur(c.openMaand)) + ' p/m' : ''}`)}
+    ${blok('Open trajecten', esc(eur(c.openEenmalig)), `${c.open} ${c.open === 1 ? 'deal' : 'deals'}${c.openMaand ? ' · + ' + esc(eur(c.openMaand)) + ' p/m' : ''}`)}
     ${blok('Gewogen (1e jaar)', esc(eur(c.gewogen)), 'naar kans per fase')}
     ${blok('Gewonnen dit kwartaal', String(c.kwartaal), c.kwartaal ? esc(eur(c.kwartaalEenmalig)) + (c.kwartaalMaand ? ' + ' + esc(eur(c.kwartaalMaand)) + ' p/m' : '') : '')}
     ${blok('Vaste maandomzet', esc(eur(c.mrrLoopt)), c.mrr > c.mrrLoopt ? `plus ${esc(eur(c.mrr - c.mrrLoopt))} p/m die op de startdatum wacht` : 'uit gewonnen deals')}
     ${blok('Stap verlopen of ontbreekt', String(c.laat), '', c.laat ? 'rood' : '')}
-  </div><p style="margin:10px 0 0"><a href="/intern/pijplijn">Naar de pijplijn</a>${c.winst !== null ? ` · ${c.winst}% gewonnen (${c.gewonnen} van ${c.gewonnen + c.verloren} afgeronde deals)` : ''}</p></div>`;
+  </div><p style="margin:10px 0 0"><a href="/intern/pijplijn">Naar Traject</a>${c.winst !== null ? ` · ${c.winst}% gewonnen (${c.gewonnen} van ${c.gewonnen + c.verloren} afgeronde deals)` : ''}</p></div>`;
 }
 
 // ---- Klanten
@@ -175,7 +175,7 @@ function pijplijn(ctx, open, gesloten, { toon, vandaag }) {
   const geslotenHtml = `${gew.length + ver.length ? `<div class="paneel pijp-tot"><div><small>Gewonnen</small><b>${Math.round(100 * gew.length / (gew.length + ver.length))}%</b></div><div><small>Gewonnen eenmalig</small><b>${eur(som(gew, (d) => d.eenmalig))}</b></div><div><small>Gewonnen per maand</small><b>${eur(som(gew, (d) => d.maand))}</b></div><div><small>Meest genoemde reden verloren</small><b style="font-size:16px">${esc(Object.entries(redenen).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + ' (' + n + ')')[0] || '–')}</b></div></div>` : ''}<div class="twee" style="align-items:start">
     <div class="paneel"><h2>Gewonnen <span class="label groen">${gew.length}</span></h2>${gew.length ? gew.map((d) => `<a class="item" href="/intern/deals/${d.id}"><b>${esc(d.titel)}</b><small>${esc(d.klant)} · ${esc(waarde(d))}${d.gesloten ? ' · ' + moment(d.gesloten) : ''}</small></a>`).join('') : '<p class="leeg">Nog geen gewonnen deals.</p>'}</div>
     <div class="paneel"><h2>Verloren <span class="label grijs">${ver.length}</span></h2>${ver.length ? ver.map((d) => `<a class="item" href="/intern/deals/${d.id}"><b>${esc(d.titel)}</b><small>${esc(d.klant)}${d.reden ? ' · ' + esc(d.reden) : ''}</small></a>`).join('') : '<p class="leeg">Nog geen verloren deals.</p>'}</div></div>`;
-  return `<div class="kop"><div><h1>Pijplijn</h1><p class="hulp" style="margin:0">Sleep een deal naar de volgende fase. Elke deal heeft een volgende stap met een datum; is die er niet of verlopen, dan kleurt hij rood.</p></div>
+  return `<div class="kop"><div><h1>Traject</h1><p class="hulp" style="margin:0">Sleep een deal naar de volgende fase. Elke deal heeft een volgende stap met een datum; is die er niet of verlopen, dan kleurt hij rood.</p></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="schakel"><a href="/intern/pijplijn" class="${toon === 'open' ? 'actief' : ''}">Open</a><a href="/intern/pijplijn?toon=gesloten" class="${toon === 'gesloten' ? 'actief' : ''}">Gewonnen en verloren</a></div><a class="knop" href="/intern/deals/nieuw">+ Nieuwe deal</a></div></div>
 ${toon === 'gesloten' ? geslotenHtml : tot + `<div class="kanban pijp">${kolommen}</div>
 <script>
