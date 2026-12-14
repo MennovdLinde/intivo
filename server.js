@@ -411,6 +411,35 @@ async function ondertekenPubliek(req, res, token) {
   return naar(res, '/ondertekenen/' + token);
 }
 
+// Bestanden van een demo-map serveren (in het platform met feedbackscript, via de deellink zonder)
+const DEMO_SOORT = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' };
+function serveerDemoMap(res, url, demo, restRuw, inPlatform) {
+  const basis = path.join(DEMODIR, demo.map);
+  if (!restRuw) return naar(res, url.pathname + '/' + url.search);
+  let rest; try { rest = decodeURIComponent(restRuw); } catch (e) { return stuur(res, 400, 'Ongeldig pad'); }
+  let bestand = path.join(basis, path.normalize(rest).replace(/^(\.\.[/\\])+/, ''));
+  if (!bestand.startsWith(basis + path.sep) && bestand !== basis) return stuur(res, 404, 'Niet gevonden');
+  if (fs.existsSync(bestand) && fs.statSync(bestand).isDirectory()) {
+    if (!rest.endsWith('/')) return naar(res, url.pathname + '/' + url.search);
+    bestand = path.join(bestand, 'index.html');
+  }
+  if (!fs.existsSync(bestand) || !fs.statSync(bestand).isFile()) return stuur(res, 404, inPlatform ? 'Deze pagina staat niet in de demo.' : v.website404());
+  const soort = DEMO_SOORT[path.extname(bestand).toLowerCase()] || 'application/octet-stream';
+  let body = fs.readFileSync(bestand);
+  if (soort.startsWith('text/html')) {
+    body = body.toString('utf8');
+    body = inPlatform ? body.replace('</head>', `<style>${demo.css}</style></head>`).replace('</body>', onderdeelScript(demo) + '</body>') : body.replace('</head>', '<meta name="robots" content="noindex, nofollow"></head>');
+  }
+  res.writeHead(200, { 'Content-Type': soort, 'X-Frame-Options': 'SAMEORIGIN', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'Cache-Control': inPlatform ? 'no-cache' : 'no-store' });
+  return res.end(body);
+}
+// Geheime deellink: /voorbeeld/<token>/... toont een demo-map zonder inloggen (token per demo in de instellingen, in te trekken in het platform)
+function deellink(res, url, token, rest) {
+  const sleutel = Object.keys(DEMOS).find((k) => DEMOS[k].map && instelling('deellink_' + k) && instelling('deellink_' + k) === token);
+  if (!sleutel) return stuur(res, 404, v.website404(), { 'X-Robots-Tag': 'noindex' });
+  return serveerDemoMap(res, url, DEMOS[sleutel], rest, false);
+}
+
 async function intern(req, res, url, user) {
   const methode = req.method;
   const pad = url.pathname;
@@ -1237,27 +1266,17 @@ async function intern(req, res, url, user) {
   // Demo's (skill matrix, Flexstand, R. Cassa, R. Cassa website): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
   // Demo met meerdere pagina's (map): /intern/<demo>/demo/<pad> serveert de bestanden uit data/demo/<map>/
   const dmap = pad.match(new RegExp('^/intern/(' + DEMO_SLEUTELS + ')/demo(/.*)?$'));
-  if (dmap && methode === 'GET' && DEMOS[dmap[1]].map) {
-    const demo = DEMOS[dmap[1]], basis = path.join(DEMODIR, demo.map);
-    if (!dmap[2]) return naar(res, pad + '/' + url.search);
-    let rest; try { rest = decodeURIComponent(dmap[2]); } catch (e) { return stuur(res, 400, 'Ongeldig pad'); }
-    let bestand = path.join(basis, path.normalize(rest).replace(/^(\.\.[/\\])+/, ''));
-    if (!bestand.startsWith(basis + path.sep) && bestand !== basis) return stuur(res, 404, 'Niet gevonden');
-    if (fs.existsSync(bestand) && fs.statSync(bestand).isDirectory()) {
-      if (!rest.endsWith('/')) return naar(res, pad + '/' + url.search);
-      bestand = path.join(bestand, 'index.html');
-    }
-    if (!fs.existsSync(bestand) || !fs.statSync(bestand).isFile()) return stuur(res, 404, 'Deze pagina staat niet in de demo.');
-    const soort = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' }[path.extname(bestand).toLowerCase()] || 'application/octet-stream';
-    let body = fs.readFileSync(bestand);
-    if (soort.startsWith('text/html')) body = body.toString('utf8').replace('</head>', `<style>${demo.css}</style></head>`).replace('</body>', onderdeelScript(demo) + '</body>');
-    res.writeHead(200, { 'Content-Type': soort, 'X-Frame-Options': 'SAMEORIGIN', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-cache' });
-    return res.end(body);
+  if (dmap && methode === 'GET' && DEMOS[dmap[1]].map) return serveerDemoMap(res, url, DEMOS[dmap[1]], dmap[2], true);
+  // Geheime deellink voor een demo-map maken of intrekken (om te laten zien buiten het platform)
+  if ((m = pad.match(new RegExp('^/intern/(' + DEMO_SLEUTELS + ')/deellink$'))) && methode === 'POST' && DEMOS[m[1]].map) {
+    const f = await leesBody(req);
+    zetInstelling('deellink_' + m[1], f.actie === 'intrekken' ? '' : crypto.randomBytes(16).toString('hex'));
+    return naar(res, '/intern/' + m[1] + '?deellink=' + (f.actie === 'intrekken' ? 'ingetrokken' : 'nieuw'));
   }
   const dm = pad.match(new RegExp('^/intern/(' + DEMO_SLEUTELS + ')(/demo)?$'));
   if (dm && methode === 'GET') {
     const demo = DEMOS[dm[1]], bestand = path.join(DEMODIR, demo.bestand);
-    if (!dm[2]) { ctx.modus = dm[1]; return pagina(demo.naam, v.demo(ctx, dm[1], demo.naam, demo.bestand, fs.existsSync(bestand), TL.versieInfo(dm[1]), Boolean(demo.map))); }
+    if (!dm[2]) { ctx.modus = dm[1]; const token = demo.map ? instelling('deellink_' + dm[1]) : ''; return pagina(demo.naam, v.demo(ctx, dm[1], demo.naam, demo.bestand, fs.existsSync(bestand), TL.versieInfo(dm[1]), Boolean(demo.map), { link: token ? `${SECURE ? 'https' : 'http'}://${req.headers.host}/voorbeeld/${token}/` : '', melding: url.searchParams.get('deellink') || '' })); }
     if (!fs.existsSync(bestand)) return stuur(res, 404, 'De demo staat niet op deze server.');
     let html = fs.readFileSync(bestand, 'utf8');
     if (url.searchParams.get('ingebed') === '1') html = html.replace('</head>', `<style>${demo.css}</style></head>`).replace('</body>', onderdeelScript(demo) + '</body>');
@@ -1637,6 +1656,8 @@ const server = http.createServer(async (req, res) => {
 
     let ot;
     if ((ot = pad.match(/^\/ondertekenen\/([a-f0-9]{32})$/))) return await ondertekenPubliek(req, res, ot[1]);
+    let vb;
+    if ((vb = pad.match(/^\/voorbeeld\/([a-f0-9]{32})(\/.*)?$/)) && (req.method === 'GET' || req.method === 'HEAD')) return deellink(res, url, vb[1], vb[2]);
 
     if (pad === '/intern-sw.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Service-Worker-Allowed': '/intern', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });

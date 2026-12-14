@@ -817,3 +817,6 @@ input.kvk-nieuw { border-color: var(--groen); box-shadow: 0 0 0 3px rgba(18,128,
 .voet-branches a { text-decoration: none; }
 .voet-branches a:hover { text-decoration: underline; }
 @media (max-width: 600px) { .ai-blok { flex-direction: column; } }
+.deellink { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; color: var(--zacht); margin: -4px 0 12px; }
+.deellink form { margin: 0; }
+.deellink input[type=text] { width: min(460px, 100%); padding: 7px 12px; font-size: 13px; }

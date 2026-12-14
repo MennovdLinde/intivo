@@ -900,10 +900,11 @@ function salesdecks(ctx, lijst) {
 </script>`;
 }
 
-function demo(ctx, sleutel, naam, bestand, bestaat, versieTekst = '', map = false) {
+function demo(ctx, sleutel, naam, bestand, bestaat, versieTekst = '', map = false, deel = {}) {
   const start = `/intern/${sleutel}/demo${map ? '/' : ''}`; // een demo met meerdere pagina's (map) begint bij de map
   if (!bestaat) return `<div class="paneel"><h2>${esc(naam)}</h2><p>De demo staat nog niet op deze server. Zet <code>data/demo/${esc(bestand)}</code> op de server.</p></div>`;
   return `<div class="demo-kop"><span>${esc(naam)} · voorbeeld met verzonnen gegevens${versieTekst ? ' · ' + esc(versieTekst) : ''}</span><span><button type="button" class="fb-knop" id="fbtoon">Feedback <b id="fbteller"></b></button> <a href="${start}" target="_blank" rel="noopener">Op volledig scherm openen</a></span></div>
+${map ? `<div class="deellink">${deel.link ? `<span><b>Deellink</b> (zonder inloggen, niet vindbaar in Google):</span> <input type="text" readonly value="${esc(deel.link)}" onclick="this.select()"> <button type="button" class="knop klein" onclick="var i=this.previousElementSibling;i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.resolve(document.execCommand('copy'))).then(function(){this.textContent='Gekopieerd'}.bind(this))">Kopiëren</button> <form method="post" action="/intern/${sleutel}/deellink" onsubmit="return confirm('Deze link intrekken? Wie hem heeft, kan de website daarna niet meer zien.')"><input type="hidden" name="actie" value="intrekken"><button class="knop klein licht" type="submit">Intrekken</button></form> <form method="post" action="/intern/${sleutel}/deellink" onsubmit="return confirm('Een nieuwe link maken? De oude werkt daarna niet meer.')"><button class="knop klein licht" type="submit">Nieuwe link</button></form>` : `<span>Laten zien aan iemand zonder inlog? Maak een geheime deellink.${deel.melding === 'ingetrokken' ? ' <b>De vorige link is ingetrokken.</b>' : ''}</span> <form method="post" action="/intern/${sleutel}/deellink"><button class="knop klein" type="submit">Deellink maken</button></form>`}</div>` : ''}
 <div class="demo-lay" id="demolay">
 <iframe class="demo-frame" src="${start}?ingebed=1" title="${esc(naam)} demo"></iframe>
 <aside class="fb" id="fb" aria-label="Feedback bij deze demo">

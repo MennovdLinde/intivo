@@ -225,3 +225,6 @@ Code: `kvk.js` (Zoeken API v2, gratis; Basisprofiel API v1, € 0,02 per opvragi
 
 ## Demo met meerdere pagina's (R. Cassa website, 12 december)
 Een demo in `DEMOS` kan nu ook een map zijn: `map: 'rcassa-website'` serveert `data/demo/rcassa-website/` onder `/intern/rcassaweb/demo/<pad>` (index.html per map, alleen bestanden binnen de map, `X-Robots-Tag: noindex`). In elke html-pagina komt het feedbackscript erbij. `bestand` wijst naar `rcassa-website/index.html` (voor de versiecontrole en de melding als de demo ontbreekt). Bron en bouwscript staan in de klantmap: `2 Klanten/R. Cassa/6 Website/`.
+
+## Geheime deellink voor een demo-map (14 december)
+Op de demopagina van een demo met meerdere pagina's (nu: R. Cassa website) staat **Deellink maken**. Dat maakt een willekeurige code (`instellingen.deellink_<demo>`) en een link `https://intern.intivo.nl/voorbeeld/<code>/` die de site laat zien **zonder in te loggen**: alleen de bestanden uit die map, zonder feedbackscript, met `noindex, nofollow` (header en meta) en `Referrer-Policy: no-referrer`. **Intrekken** maakt de link meteen ongeldig; **Nieuwe link** vervangt hem. Code: `serveerDemoMap` en `deellink` in `server.js`.
