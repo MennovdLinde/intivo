@@ -1515,29 +1515,31 @@ async function intern(req, res, url, user) {
     const wie = toon ? ['t.klaar = 0', []] : TD.voorWie(user.id), bf = filter[0].replace('bedrijf', 't.bedrijf');
     const open = TD.lijst(`${wie[0]} AND ${bf}`, ...wie[1], ...filter[1]);
     const gedaan = TD.gedaan(`${toon ? '1=1' : '(t.voor_id = ? OR t.voor_id IS NULL)'} AND ${bf}`, ...(toon ? [] : [user.id]), ...filter[1]);
-    const taken = q(`SELECT t.*, p.naam AS project, u.naam AS eigenaar, (SELECT d.id FROM deals d WHERE d.project_id = p.id ORDER BY d.id LIMIT 1) AS deal_id FROM tasks t JOIN projects p ON p.id = t.project_id LEFT JOIN users u ON u.id = t.eigenaar_id
+    const taken = q(`SELECT t.*, p.naam AS project, u.naam AS eigenaar, d.id AS deal_id, COALESCE(d.relatie_id, p.relatie_id) AS relatie_id, r.naam AS klant FROM tasks t JOIN projects p ON p.id = t.project_id LEFT JOIN users u ON u.id = t.eigenaar_id
+      LEFT JOIN deals d ON d.id = (SELECT x.id FROM deals x WHERE x.project_id = p.id ORDER BY x.id LIMIT 1) LEFT JOIN relaties r ON r.id = COALESCE(d.relatie_id, p.relatie_id)
       WHERE t.klaar = 0 AND ${toon ? '1=1' : 't.eigenaar_id = ?'} AND ${filter[0].replace('bedrijf', 'p.bedrijf')} ORDER BY t.id`, ...(toon ? [] : [user.id]), ...filter[1]);
     return pagina('To-do', tdViews.pagina(ctx, { open, gedaan, taken, toon, klanten: REL.namen(), vandaag: ctx.vandaag, focus: url.searchParams.get('snel') === '1' }));
   }
   if (pad === '/intern/todo' && methode === 'POST') {
     const f = await leesBody(req);
     const relatie = f.relatie_id ? REL.vind(f.relatie_id) : schoon(f.klant, 120) ? REL.vindOfMaak(schoon(f.klant, 120), bedrijf === 'Alles' ? 'Intivo' : bedrijf) : null;
-    const n = TD.voegToe({ tekst: f.tekst, voor_id: f.voor_id, datum: f.datum, relatie_id: relatie && relatie.id, deal_id: Number(f.deal_id) || null, bedrijf: relatie ? relatie.bedrijf : bedrijf === 'Alles' ? '' : bedrijf, user_id: user.id });
+    const n = TD.voegToe({ tekst: f.tekst, voor_id: f.voor_id, datum: f.datum, prio: f.prio, relatie_id: relatie && relatie.id, deal_id: Number(f.deal_id) || null, bedrijf: relatie ? relatie.bedrijf : bedrijf === 'Alles' ? '' : bedrijf, user_id: user.id });
     const ander = Number(f.voor_id) && Number(f.voor_id) !== user.id ? Number(f.voor_id) : 0;
     if (n && ander) push.naarGebruikers([ander], { titel: `${user.naam} zette ${n === 1 ? 'een punt' : n + ' punten'} op je to-do`, tekst: kort(TD.regels(f.tekst).join(' · '), 140), url: '/intern/todo' }).catch(pushFout);
     return naar(res, terugNaar(f.terug, '/intern/todo'));
   }
-  if ((m = pad.match(/^\/intern\/todo\/(\d+)(?:\/(vink|verwijder))?$/))) {
+  if ((m = pad.match(/^\/intern\/todo\/(\d+)(?:\/(vink|prio|verwijder))?$/))) {
     const t = TD.vind(m[1]);
     if (!t) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit punt bestaat niet (meer).</p><p><a href="/intern/todo">Naar To-do</a></p>'));
     if (methode === 'GET' && !m[2]) return pagina('Punt bewerken', tdViews.form(ctx, t, { klanten: REL.namen(), terug: terugNaar(url.searchParams.get('terug'), '/intern/todo') }));
     if (methode !== 'POST') return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
     const f = await leesBody(req);
     if (m[2] === 'vink') TD.vink(t.id);
+    else if (m[2] === 'prio') TD.volgendePrio(t.id);
     else if (m[2] === 'verwijder') TD.verwijder(t.id);
     else if (schoon(f.tekst)) {
       const relatie = schoon(f.klant, 120) ? REL.vindOfMaak(schoon(f.klant, 120), t.bedrijf) : null;
-      TD.bewaar(t.id, { tekst: schoon(f.tekst, 300), voor_id: f.voor_id, datum: f.datum, relatie_id: relatie && relatie.id });
+      TD.bewaar(t.id, { tekst: schoon(f.tekst, 300), voor_id: f.voor_id, datum: f.datum, prio: f.prio, relatie_id: relatie && relatie.id });
     }
     return naar(res, terugNaar(f.terug, '/intern/todo'));
   }

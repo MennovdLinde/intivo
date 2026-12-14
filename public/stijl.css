@@ -839,3 +839,26 @@ input.kvk-nieuw { border-color: var(--groen); box-shadow: 0 0 0 3px rgba(18,128,
 details.paneel summary { cursor: pointer; }
 .todo-bij { margin: -2px 0 10px 14px; padding: 6px 12px; border-left: 3px solid var(--oranje); background: rgba(179,92,0,.05); border-radius: 0 10px 10px 0; }
 .todo-bij ul { margin: 4px 0 0; padding-left: 18px; font-size: 14px; }
+/* To-do: groepjes per klant en prio in pastel (rood hoog, geel middel, groen laag) */
+.todo-groepen { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
+.todo-groepen .paneel { margin: 0; }
+.todo-groep h2 a { color: inherit; text-decoration: none; }
+.todo-groep h2 a:hover { text-decoration: underline; }
+.todo-groep.prio-3 { border-top: 4px solid #eaa69c; }
+.todo-groep.prio-2 { border-top: 4px solid #ecd27a; }
+.todo-groep.prio-1 { border-top: 4px solid #9fd3b2; }
+.taak.todo { gap: 10px; padding: 9px 10px; margin: 0 -10px; border-radius: 10px; }
+.taak.todo.prio-3 { background: #fcebe8; }
+.taak.todo.prio-2 { background: #fdf6dc; }
+.taak.todo.prio-1 { background: #e9f6ee; }
+.taak.todo.klaar { background: none; }
+.taak.todo + .taak.todo { margin-top: 4px; }
+.prio-knop { width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 2px dashed rgba(10,30,90,.25); background: none; cursor: pointer; flex: none; }
+.prio-3 > form > .prio-knop { background: #e8968a; border: 0; }
+.prio-2 > form > .prio-knop { background: #e6c45a; border: 0; }
+.prio-1 > form > .prio-knop { background: #86c79d; border: 0; }
+.todo-erbij { margin: 8px 0 0; }
+.todo-erbij input { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px dashed rgba(10,30,90,.2); border-radius: 10px; background: transparent; }
+.todo-erbij input:focus { border-style: solid; background: #fff; }
+.taak.todo.prio-1, .taak.todo.prio-2, .taak.todo.prio-3 { border-bottom-color: transparent; }
+.todo-groep { scroll-margin-top: 16px; }

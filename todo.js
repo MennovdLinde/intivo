@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS todos (
 );
 CREATE INDEX IF NOT EXISTS todos_relatie ON todos (relatie_id);
 `);
+try { db.exec('ALTER TABLE todos ADD COLUMN prio INTEGER NOT NULL DEFAULT 0'); } catch (e) { /* kolom bestaat al */ } // 0 geen, 1 laag, 2 middel, 3 hoog
+const PRIO = { 3: 'Hoog', 2: 'Middel', 1: 'Laag' };
+const prioOk = (x) => (PRIO[Number(x)] ? Number(x) : 0);
 
 const q = (sql, ...a) => db.prepare(sql).all(...a);
 const q1 = (sql, ...a) => db.prepare(sql).get(...a);
@@ -26,7 +29,7 @@ const regels = (tekst) => String(tekst ?? '').split(/\r?\n/)
 const zoek = (waar, orde, a) => q(`SELECT t.*, r.naam AS klant, d.titel AS deal, u.naam AS voor, m.naam AS door FROM todos t
   LEFT JOIN relaties r ON r.id = t.relatie_id LEFT JOIN deals d ON d.id = t.deal_id LEFT JOIN users u ON u.id = t.voor_id LEFT JOIN users m ON m.id = t.user_id
   WHERE ${waar} ORDER BY ${orde}`, ...a);
-const lijst = (waar = '1=1', ...a) => zoek(waar, "t.klaar, CASE WHEN t.datum = '' THEN 1 ELSE 0 END, t.datum, t.id", a);
+const lijst = (waar = '1=1', ...a) => zoek(waar, "t.klaar, CASE WHEN t.datum = '' THEN 1 ELSE 0 END, t.datum, t.prio DESC, t.id", a);
 const gedaan = (waar = '1=1', ...a) => zoek(`t.klaar = 1 AND ${waar}`, 't.klaar_op DESC LIMIT 30', a); // laatst afgevinkt eerst
 const vind = (id) => lijst('t.id = ?', Number(id) || 0)[0] || null;
 // Open punten voor iemand: van hem of haar, of voor samen
@@ -38,16 +41,18 @@ function voegToe(o) {
   const relatie = deal ? deal.relatie_id : Number(o.relatie_id) || null;
   const bedrijf = o.bedrijf || (deal && deal.bedrijf) || (relatie && (q1('SELECT bedrijf FROM relaties WHERE id = ?', relatie) || {}).bedrijf) || 'Intivo';
   const nu = Date.now(), punten = regels(o.tekst);
-  punten.forEach((tekst, i) => run('INSERT INTO todos (tekst,bedrijf,voor_id,datum,relatie_id,deal_id,user_id,aangemaakt) VALUES (?,?,?,?,?,?,?,?)',
-    tekst, bedrijf, Number(o.voor_id) || null, datumOk(o.datum), relatie, deal ? deal.id : null, o.user_id || null, nu + i));
+  punten.forEach((tekst, i) => run('INSERT INTO todos (tekst,bedrijf,voor_id,datum,prio,relatie_id,deal_id,user_id,aangemaakt) VALUES (?,?,?,?,?,?,?,?,?)',
+    tekst, bedrijf, Number(o.voor_id) || null, datumOk(o.datum), prioOk(o.prio), relatie, deal ? deal.id : null, o.user_id || null, nu + i));
   return punten.length;
 }
 function bewaar(id, o) {
   const relatie = Number(o.relatie_id) || null, oud = vind(id);
-  run('UPDATE todos SET tekst = ?, voor_id = ?, datum = ?, relatie_id = ?, deal_id = ? WHERE id = ?', String(o.tekst).trim().slice(0, 300), Number(o.voor_id) || null, datumOk(o.datum), relatie,
+  run('UPDATE todos SET tekst = ?, voor_id = ?, datum = ?, prio = ?, relatie_id = ?, deal_id = ? WHERE id = ?', String(o.tekst).trim().slice(0, 300), Number(o.voor_id) || null, datumOk(o.datum), prioOk(o.prio), relatie,
     oud && oud.relatie_id === relatie ? oud.deal_id : null, id);
 }
 const vink = (id) => run('UPDATE todos SET klaar = 1 - klaar, klaar_op = CASE WHEN klaar = 0 THEN ? ELSE NULL END WHERE id = ?', Date.now(), Number(id));
+// Prio rondklikken: geen → hoog → middel → laag → geen
+const volgendePrio = (id) => run('UPDATE todos SET prio = CASE prio WHEN 0 THEN 3 ELSE prio - 1 END WHERE id = ?', Number(id));
 const verwijder = (id) => run('DELETE FROM todos WHERE id = ?', Number(id));
 
 // Bij welke afspraken horen open punten? Een afspraak hoort bij een klant als de klantnaam, de achternaam van het bedrijf
@@ -87,4 +92,4 @@ function seed(punten) {
   return { nieuw, bestond };
 }
 
-module.exports = { regels, lijst, gedaan, vind, voorWie, teller, voegToe, bewaar, vink, verwijder, bijAfspraken, seed };
+module.exports = { PRIO, volgendePrio, regels, lijst, gedaan, vind, voorWie, teller, voegToe, bewaar, vink, verwijder, bijAfspraken, seed };
