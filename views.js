@@ -216,6 +216,7 @@ const ICO = {
   mail: '<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>',
   agenda: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
   uren: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  todo: '<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
   aanvragen: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   projecten: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
   ideeen: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
@@ -244,14 +245,14 @@ function app(ctx, titel, inhoud) {
   const item = (h, t, i, n, tip) => `<a href="${h}" class="${actief(h) ? 'actief' : ''}" title="${esc(tip || t)}">${ico(i)}<span class="t">${esc(t)}</span>${teller(n)}</a>`;
   const groepen = [
     [null, [['/intern', 'Vandaag', 'home', ctx.aandacht]]],
-    ['Dagelijks', [['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]],
+    ['Dagelijks', [['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/todo', 'To-do', 'todo', ctx.todoTeller, 'To-do: punten om af te vinken'], ['/intern/uren', 'Uren', 'uren']]],
     ['Werk', [['/intern/aanvragen', 'Aanvragen', 'aanvragen', ctx.nieuweAanvragen], ['/intern/pijplijn', 'Traject', 'pijp', 0, 'Traject: deals van lead tot contract'], ['/intern/klanten', 'Klanten', 'klant', 0, 'Klanten: bedrijfsgegevens en contactpersonen'], ['/intern/documenten', 'Documenten', 'doc', 0, 'Documenten: sjablonen en zakelijke papieren'], ['/intern/boekhouding', 'Boekhouding', 'boek'], ['/intern/salesdecks', 'Salesdecks', 'deck'], ['/intern/alle-feedback', 'Feedback', 'chat', ctx.feedbackOpen], ['/intern/ideeen', 'Ideeën', 'ideeen', 0, 'Ideeën: eigen plannen; met een klant erbij door naar Traject']]],
     ["Demo's", [['/intern/skillmatrix', 'Skill matrix', 'skill'], ['/intern/workforce', 'Flexstand', 'workforce'], ['/intern/rcassa', 'R. Cassa', 'rcassa'], ['/intern/rcassaweb', 'R. Cassa website', 'web']]],
   ];
   const nav = groepen.map(([naam, lijst]) => `${naam ? `<div class="zij-groep">${esc(naam)}</div>` : ''}${lijst.map((x) => item(...x)).join('')}`).join('');
-  const nieuw = [['/intern/uren', 'Uren schrijven'], ['/intern/deals/nieuw', 'Deal'], ['/intern/klanten/nieuw', 'Klant'], ['/intern/ideeen?snel=1', 'Idee'], ['/intern/agenda/nieuw', 'Afspraak'], ['/intern/boekhouding/nieuw', 'Boeking'], ['/intern/documenten/nieuw', 'Document'], ['/intern/mail/nieuw', 'Mail']];
+  const nieuw = [['/intern/todo?snel=1', 'To-do'], ['/intern/uren', 'Uren schrijven'], ['/intern/deals/nieuw', 'Deal'], ['/intern/klanten/nieuw', 'Klant'], ['/intern/ideeen?snel=1', 'Idee'], ['/intern/agenda/nieuw', 'Afspraak'], ['/intern/boekhouding/nieuw', 'Boeking'], ['/intern/documenten/nieuw', 'Document'], ['/intern/mail/nieuw', 'Mail']];
   const bedrijven = ['Alles', ...ctx.BEDRIJVEN];
-  const onder = [['/intern', 'Vandaag', 'home', ctx.aandacht], ['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/uren', 'Uren', 'uren']]
+  const onder = [['/intern', 'Vandaag', 'home', ctx.aandacht], ['/intern/mail', 'Mail', 'mail', ctx.mailOngelezen], ['/intern/agenda', 'Agenda', 'agenda'], ['/intern/todo', 'To-do', 'todo', ctx.todoTeller], ['/intern/uren', 'Uren', 'uren']]
     .map(([h, t, i, n]) => `<a href="${h}" class="${actief(h) ? 'actief' : ''}">${ico(i)}<span>${t}</span>${teller(n)}</a>`).join('');
   return kop(titel + ' – Intivo intern').replace('</head>', '<link rel="manifest" href="/public/manifest.webmanifest"><meta name="theme-color" content="#061638"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Intivo"><link rel="apple-touch-icon" href="/public/ring.png"></head>') + `<body class="app zijbalk${sm ? ' sm' : ''}">
 <script>try{if(localStorage.getItem('zij-in')==='1')document.body.className+=' zij-in'}catch(e){}</script>
@@ -293,7 +294,7 @@ const notitieLijst = (notes) => notes.length
 
 const notitieForm = (actie) => `<form class="rij" method="post" action="${actie}"><textarea name="tekst" placeholder="Schrijf een notitie of reactie…" required></textarea><div><button class="knop klein" type="submit">Plaatsen</button></div></form>`;
 
-function dashboard(ctx, { ideeen, taken, notes, afspraken = [], urenWeek = [], aandachtLijst = [], sales = null, stappen = [] }) {
+function dashboard(ctx, { ideeen, taken, todos = [], notes, afspraken = [], urenWeek = [], aandachtLijst = [], sales = null, stappen = [] }) {
   const nu = aandachtLijst.filter((x) => x.niveau !== 'laag'), laag = aandachtLijst.filter((x) => x.niveau === 'laag');
   const aandacht = `<div class="paneel aandacht"><h2>Wat vraagt aandacht${nu.length ? ` <span class="teller">${nu.length}</span>` : ''}</h2>${nu.length ? nu.map((x) => `<a class="item ${x.niveau === 'hoog' ? 'hoog' : ''}" href="${esc(x.href)}"><b>${esc(x.tekst)}</b><small>${esc(x.sub)}</small></a>`).join('') : '<p class="leeg" style="margin:0">Niets dat nu aandacht nodig heeft. Fijn.</p>'}${laag.map((x) => `<a class="item" href="${esc(x.href)}"><b>${esc(x.tekst)}</b><small>${esc(x.sub)}</small></a>`).join('')}</div>`;
   return `<div class="kop"><h1>Hallo ${esc(ctx.user.naam)}</h1></div>${aandacht}${sales ? require('./relatie-views').salesPaneel(sales) : ''}
@@ -305,7 +306,7 @@ function dashboard(ctx, { ideeen, taken, notes, afspraken = [], urenWeek = [], a
   <div>
     <div class="paneel"><h2>Komende afspraken</h2>${afspraken.length ? afspraken.map((a) => a.extern ? `<div class="item extern"><b>${esc(a.titel)}</b><span class="label grijs">Agenda van ${esc(a.wie)}</span><br><small>${afspraakMoment(a)}</small></div>` : `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}<br><small>${afspraakMoment(a)}${a.locatie ? ' · ' + esc(a.locatie) : ''}</small></a>`).join('') : '<p class="leeg">Geen afspraken gepland.</p>'}<p style="margin:10px 0 0"><a href="/intern/agenda">Naar de agenda</a></p></div>
     <div class="paneel"><h2>Uren deze week</h2>${ctx.gebruikers.map((g) => { const x = urenWeek.find((r) => r.user_id === g.id); return `<p style="margin:0 0 4px"><b>${esc(g.naam)}</b>: ${U.tijd(x ? x.minuten : 0)}</p>`; }).join('')}<p style="margin:10px 0 0"><a href="/intern/uren">Uren schrijven</a></p></div>
-    <div class="paneel"><h2>Jouw open taken</h2>${taken.length ? taken.map((t) => `<a class="item" href="/intern/projecten/${t.project_id}"><b>${esc(t.titel)}</b><small>${esc(t.project)}</small></a>`).join('') : '<p class="leeg">Niets openstaand.</p>'}</div>
+    <div class="paneel"><h2>To-do</h2>${todos.length ? todos.map((t) => TDV.item(ctx, t, { vandaag: ctx.vandaag, terug: '/intern' })).join('') : '<p class="leeg">Niets open.</p>'}${taken.map((t) => `<a class="item" href="/intern/projecten/${t.project_id}"><b>${esc(t.titel)}</b><small>Taak bij ${esc(t.project)}</small></a>`).join('')}<p style="margin:10px 0 0"><a href="/intern/todo">Naar To-do</a> · <a href="/intern/todo?snel=1">Punt toevoegen</a></p></div>
     <div class="paneel"><h2>Laatste notities</h2>${notes.length ? notes.map((n) => `<div class="notitie"><div class="wie2"><b>${esc(n.naam)}</b> · ${datum(n.aangemaakt)}</div><p>${esc(n.tekst.slice(0, 160))}</p></div>`).join('') : '<p class="leeg">Nog geen notities.</p>'}</div>
   </div>
 </div>`;
@@ -448,7 +449,7 @@ const afspraakMoment = (a) => {
   const d = new Date(a.datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
   return d + (a.begin ? ` · ${a.begin}${a.eind && a.eind !== a.begin ? '–' + a.eind : ''}` : ' · hele dag');
 };
-function agendaLijst(ctx, afspraken, { dealStappen = [], alle, feedUrl, webcalUrl, vandaag, extern = [], bron = {}, bronMelding }) {
+function agendaLijst(ctx, afspraken, { dealStappen = [], punten = {}, alle, feedUrl, webcalUrl, vandaag, extern = [], bron = {}, bronMelding }) {
   const perDag = new Map();
   for (const a of [...afspraken, ...extern.map((e) => ({ ...e, extern: true })), ...dealStappen]) { if (!perDag.has(a.datum)) perDag.set(a.datum, []); perDag.get(a.datum).push(a); }
   const dagen = [...perDag].sort((x, y) => (alle ? y[0].localeCompare(x[0]) : x[0].localeCompare(y[0])));
@@ -458,7 +459,7 @@ function agendaLijst(ctx, afspraken, { dealStappen = [], alle, feedUrl, webcalUr
       ? `<a class="item" href="/intern/deals/${a.id}"><b>${esc(a.titel)}</b><span class="label oranje">Volgende stap deal</span><br><small>${esc(a.sub)}</small></a>`
       : a.extern
       ? `<div class="item extern"><b>${tijdTekst(a)}${esc(a.titel)}</b><span class="label grijs">Agenda van ${esc(a.wie)}</span>${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}</div>`
-      : `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${tijdTekst(a)}${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}${a.deelnemers ? `<span class="label grijs">Alleen ${esc(ctx.gebruikers.filter((u) => String(a.deelnemers).split(',').map(Number).includes(u.id)).map((u) => u.naam).join(' en '))}</span>` : ''}${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}${a.notities ? `<br><small>${esc(a.notities.slice(0, 140))}</small>` : ''}</a>`).join('')}</div>`).join('');
+      : `<a class="item" href="/intern/agenda/${a.id}/bewerken"><b>${tijdTekst(a)}${esc(a.titel)}</b>${ctx.bedrijf === 'Alles' ? bedrijfLabel(a.bedrijf) : ''}${a.deelnemers ? `<span class="label grijs">Alleen ${esc(ctx.gebruikers.filter((u) => String(a.deelnemers).split(',').map(Number).includes(u.id)).map((u) => u.naam).join(' en '))}</span>` : ''}${a.locatie ? `<br><small>${esc(a.locatie)}</small>` : ''}${a.notities ? `<br><small>${esc(a.notities.slice(0, 140))}</small>` : ''}</a>${punten[a.id] ? TDV.bijAfspraak(punten[a.id]) : ''}`).join('')}</div>`).join('');
   const meld = { ok: 'Je agenda is ingelezen.', fout: 'Het inlezen is niet gelukt: ' + (bron.fout || 'onbekende fout'), link: 'Deze link wordt niet herkend. Gebruik de privé-link (iCal) van Google Agenda, iCloud of Outlook.', weg: 'Je agenda is losgekoppeld en de ingelezen afspraken zijn verwijderd.' }[bronMelding];
   const laatst = bron.laatst ? new Date(bron.laatst).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' }) : '';
   return `<div class="kop"><h1>Agenda</h1><div><a class="knop klein" href="/intern/agenda/nieuw">+ Afspraak</a></div></div>
@@ -514,6 +515,7 @@ ${a ? `<div class="paneel"><form method="post" action="/intern/agenda/${a.id}/ve
 
 // ---- Urenregistratie
 const U = require('./uren');
+const TDV = require('./todo-views');
 const kortDag = (d) => new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 const projectOpties = (ctx, projecten, gekozen) => `<option value="">Geen project</option>` + projecten.map((p) => `<option value="${p.id}" ${p.id === gekozen ? 'selected' : ''}>${esc(p.naam)}${ctx.bedrijf === 'Alles' ? ' (' + esc(p.bedrijf) + ')' : ''}</option>`).join('');
 function urenRegel(ctx, x, vandaag) {

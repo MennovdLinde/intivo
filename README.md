@@ -228,3 +228,13 @@ Een demo in `DEMOS` kan nu ook een map zijn: `map: 'rcassa-website'` serveert `d
 
 ## Geheime deellink voor een demo-map (14 december)
 Op de demopagina van een demo met meerdere pagina's (nu: R. Cassa website) staat **Deellink maken**. Dat maakt een willekeurige code (`instellingen.deellink_<demo>`) en een link `https://intern.intivo.nl/voorbeeld/<code>/` die de site laat zien **zonder in te loggen**: alleen de bestanden uit die map, zonder feedbackscript, met `noindex, nofollow` (header en meta) en `Referrer-Policy: no-referrer`. **Intrekken** maakt de link meteen ongeldig; **Nieuwe link** vervangt hem. Code: `serveerDemoMap` en `deellink` in `server.js`.
+
+## To-do (14 december)
+**To-do** (`/intern/todo`, in het menu onder Dagelijks na Agenda, ook in de onderbalk op de telefoon en in het menu "+ Nieuw"): losse punten om af te vinken. Bovenaan één invulregel: enter is opslaan, shift+enter een nieuwe regel. Een geplakt lijstje (bijv. uit WhatsApp) wordt per regel een punt; streepjes, bolletjes en nummers vallen weg. Per punt optioneel: voor wie (Mij, Samen of de ander; voor de ander gaat er een pushmelding), een datum en een klant (een nieuwe naam komt in het klantenbestand). Klik op de tekst om te bewerken. Afgevinkte punten staan ingeklapt onder "Gedaan" (laatste 30) en kunnen weer open. Schakelaar **Voor mij** (van jou en Samen) of **Alles**. Onderaan staan ook de open taken uit de Uitvoering van deals, zodat alles op één plek staat.
+
+Waar de punten nog meer staan:
+- **Vandaag**: blok To-do in plaats van "Jouw open taken". Punten met een datum van vandaag of eerder staan ook bij "Wat vraagt aandacht" (bij meer dan twee als één regel) en tellen mee in het cijfertje bij To-do in het menu.
+- **Klant en deal**: blok "To-do" met de open punten van die klant en een invulregel waarmee een punt meteen aan de klant (of deal) hangt.
+- **Agenda**: onder een afspraak staan de open punten van een klant als de klantnaam, het laatste woord ervan (bijv. "Cassa") of de naam of voornaam van een contactpersoon (vanaf 4 letters) in de titel, locatie of notities van de afspraak staat.
+
+Code: `todo.js` (tabel `todos`, wordt vanzelf aangemaakt), `todo-views.js`; gewijzigd: `server.js`, `views.js`, `relatie-views.js`, `public/stijl.css`. Punten uit een bestand (niet in git): `node server.js todo-seed seed/todos-cj.json` (`[{ "tekst", "voor": "C.J.", "klant": "R. Cassa", "datum": "2026-12-14" }]`; een punt met dezelfde tekst wordt overgeslagen).

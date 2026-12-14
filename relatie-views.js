@@ -1,6 +1,7 @@
 'use strict';
 // Schermen voor het klantenbestand (Klanten) en de salespijplijn (Pijplijn, deals).
 const R = require('./relaties');
+const TDV = require('./todo-views');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (n) => '€ ' + Number(n || 0).toLocaleString('nl-NL');
 const dag = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -119,7 +120,7 @@ ${ctx.kvkAan ? kvkZoeker(ctx, ctx.kvkZoek || (r && !r.kvk ? r.naam : '')) : ''}
 </form>`;
 }
 
-function klantDetail(ctx, r, { ok, contacten, deals, projecten, documenten, notes }) {
+function klantDetail(ctx, r, { ok, contacten, deals, projecten, documenten, notes, todos = [] }) {
   const regel = (label, w, href) => (w ? `<p style="margin:0 0 4px"><span class="hulp" style="display:inline-block;min-width:130px;margin:0">${label}</span> ${href ? `<a href="${esc(href)}">${esc(w)}</a>` : esc(w)}</p>` : '');
   const website = r.website ? (/^https?:\/\//.test(r.website) ? r.website : 'https://' + r.website) : '';
   const gegevens = regel('KvK', r.kvk) + regel('Btw', r.btw) + regel('Adres', [r.adres, r.plaats, r.land].filter(Boolean).join(', ')) + regel('E-mail', r.email, r.email ? 'mailto:' + r.email : '')
@@ -146,6 +147,7 @@ ${ok === 'kvk' ? '<div class="paneel" style="padding:12px 18px">De gegevens zijn
     <div class="paneel"><h2>Documenten</h2>${documenten.length ? documenten.map((d) => `<a class="item" href="/intern/documenten/${d.id}"><b>${esc(d.titel)}</b><span class="label ${d.status === 'ondertekend' || d.status === 'definitief' ? 'groen' : d.status === 'verstuurd' ? 'oranje' : 'grijs'}">${esc(d.status)}</span><small>${esc(d.soortLabel)} · ${moment(d.gewijzigd)}</small></a>`).join('') : '<p class="leeg">Nog geen documenten.</p>'}</div>
   </div>
 </div>
+${TDV.paneel(ctx, todos, { relatie: r.id, terug: '/intern/klanten/' + r.id, vandaag: ctx.vandaag })}
 ${mailPaneel(r.id)}
 <div class="paneel"><h2>Notities</h2>${notities(`/intern/klanten/${r.id}/notitie`, notes)}</div>
 <div class="paneel"><form method="post" action="/intern/klanten/${r.id}/verwijder" onsubmit="return confirm('Deze klant en de contactpersonen verwijderen?')"><button class="knop klein licht" type="submit">Klant verwijderen</button> <span class="hulp">Kan alleen zolang er geen deals of documenten aan hangen.</span></form></div>`;
@@ -267,7 +269,7 @@ function uitvoeringPaneel(ctx, d, p, u) {
 ${u.tijdlijn}`;
 }
 
-function dealDetail(ctx, d, { contacten, documenten, notes, project, uitvoering, facturen = [], vandaag, ok }) {
+function dealDetail(ctx, d, { contacten, documenten, notes, project, uitvoering, facturen = [], todos = [], vandaag, ok }) {
   const s = stapStatus(d, vandaag), open = d.status === 'open';
   const fasen = R.FASE_NAMEN.map((f, i) => { const nu = d.fase === f, voorbij = R.FASE_NAMEN.indexOf(d.fase) > i;
     return open && !nu ? `<form method="post" action="/intern/deals/${d.id}/fase"><input type="hidden" name="fase" value="${esc(f)}"><button type="submit" class="fase-knop ${voorbij ? 'voorbij' : ''}">${esc(f)}</button></form>` : `<span class="fase-knop ${nu ? 'nu' : 'voorbij'}">${esc(f)}</span>`; }).join('');
@@ -296,6 +298,7 @@ ${open ? `<div class="paneel"><h2>Volgende stap</h2><p class="dstap groot ${s.k}
       ${open ? '<p class="hulp" style="margin:8px 0 0">Verstuur je een offerte of contract, dan schuift deze deal mee naar de goede fase. Tekent de klant, dan staat hij vanzelf op gewonnen en komt er een project.</p>' : ''}</div>
   </div>
 </div>
+${TDV.paneel(ctx, todos, { deal: d.id, terug: '/intern/deals/' + d.id, vandaag, naam: d.klant })}
 ${uitvoeringPaneel(ctx, d, project, uitvoering)}
 ${mailPaneel(d.relatie_id)}
 <div class="paneel"><h2>Geschiedenis en notities</h2>${notities(`/intern/deals/${d.id}/notitie`, notes)}</div>
