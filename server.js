@@ -209,6 +209,40 @@ async function aanvraag(req, res) {
     .catch((e) => { console.error('Mail aanvraag ' + id + ' mislukt:', e.message); run("UPDATE aanvragen SET mail_status = 'mislukt' WHERE id = ?", id); });
 }
 
+// ---- Offerteformulier van ralphcassa.com (Caddy stuurt /api/aanvraag van dat domein door naar /api/rcassa-aanvraag)
+// Eerst bewaren in data/rcassa-aanvragen.jsonl (gaat nooit verloren), dan mail naar R. Cassa (RCASSA_MAIL, standaard info@ralphcassa.com).
+const RCASSA_ORIGINS = ['https://ralphcassa.com', 'https://www.ralphcassa.com', 'https://mennovdlinde.github.io', ...String(process.env.RCASSA_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean)];
+const RCASSA_DIENST = { vve: 'VvE en portiek', kantoor: 'Kantoren en praktijken', horeca: 'Horeca schoonmaak', glas: 'Glasbewassing', deepclean: 'Sanitair en deepclean', terras: 'Terrasopbouw', onderhoud: 'Klein technisch onderhoud', graffiti: 'Graffiti verwijderen', events: 'Evenementen', anders: 'Iets anders' };
+const rcassaPogingen = new Map();
+async function rcassaAanvraag(req, res) {
+  const origin = req.headers.origin || '';
+  // het formulier kan vanaf ralphcassa.com (via Caddy) of vanaf GitHub Pages rechtstreeks naar intern.intivo.nl posten
+  const cors = RCASSA_ORIGINS.includes(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+  if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' }); return res.end(); }
+  const jsonC = (st, obj) => json(res, st, obj, cors);
+  if (req.method !== 'POST') return jsonC(405, { ok: false, fout: 'Niet toegestaan.' });
+  if (origin && !cors['Access-Control-Allow-Origin']) return jsonC(403, { ok: false, fout: 'Niet toegestaan.' });
+  const ip = clientIp(req), nu = Date.now();
+  const lijst = (rcassaPogingen.get(ip) || []).filter((t) => nu - t < 60 * 60 * 1000);
+  if (lijst.length >= 5) return jsonC(429, { ok: false, fout: 'Te veel aanvragen vanaf dit adres.' });
+  const f = await leesBody(req);
+  if (schoon(f.website)) return jsonC(200, { ok: true }); // verborgen veld ingevuld: een bot
+  const sinds = nu - Number(f.ts);
+  if (!(sinds > 2500 && sinds < 24 * 3600 * 1000)) return jsonC(400, { ok: false, fout: 'Het versturen ging te snel of de pagina stond te lang open.' });
+  const a = { tijd: new Date(nu).toISOString(), naam: schoon(f.naam, 200), bedrijf: schoon(f.bedrijf, 200), mail: schoon(f.mail, 200), tel: schoon(f.tel, 50), dienst: RCASSA_DIENST[f.dienst] || 'Onbekend', bericht: schoon(f.bericht, 3000), taal: f.taal === 'en' ? 'en' : 'nl' };
+  if (!a.naam) return jsonC(400, { ok: false, fout: 'Vul uw naam in.' });
+  if (!geldigeMail(a.mail)) return jsonC(400, { ok: false, fout: 'Dit e-mailadres lijkt niet te kloppen.' });
+  lijst.push(nu); rcassaPogingen.set(ip, lijst);
+  const bestand = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'rcassa-aanvragen.jsonl');
+  try { fs.appendFileSync(bestand, JSON.stringify(a) + '\n', { mode: 0o600 }); } catch (e) { console.error('R. Cassa aanvraag bewaren mislukt:', e.message); return jsonC(500, { ok: false, fout: 'Er ging iets mis.' }); }
+  jsonC(200, { ok: true });
+  const tekst = ['Nieuwe aanvraag via ralphcassa.com', '', `Naam: ${a.naam}`, `Bedrijf of VvE: ${a.bedrijf || '-'}`, `E-mailadres: ${a.mail}`, `Telefoon: ${a.tel || '-'}`, `Dienst: ${a.dienst}`, `Taal: ${a.taal === 'en' ? 'Engels' : 'Nederlands'}`, '', 'Vraag:', a.bericht || '-', '', 'Beantwoorden kan direct op deze mail.'].join('\n');
+  if (!mail.ingesteld()) return console.error('R. Cassa aanvraag bewaard, maar SMTP is niet ingesteld.');
+  mail.verstuur({ onderwerp: `Aanvraag via website: ${a.bedrijf || a.naam} (${a.dienst})`, tekst, replyTo: a.mail, aan: process.env.RCASSA_MAIL || 'info@ralphcassa.com', afzender: 'Website R. Cassa' })
+    .then(() => console.log('R. Cassa aanvraag gemaild:', a.tijd))
+    .catch((e) => console.error('Mail R. Cassa aanvraag mislukt (wel bewaard in rcassa-aanvragen.jsonl):', e.message));
+}
+
 // Geheime link voor het agenda-abonnement (Google/Apple kunnen niet inloggen). Wordt bij het eerste gebruik aangemaakt.
 function agendaToken() {
   let r = q1("SELECT waarde FROM instellingen WHERE sleutel = 'agenda_token'");
@@ -1715,6 +1749,7 @@ const server = http.createServer(async (req, res) => {
     const pad = url.pathname;
 
     if (pad === '/api/aanvraag') return await aanvraag(req, res);
+    if (pad === '/api/rcassa-aanvraag') return await rcassaAanvraag(req, res);
 
     let ag;
     if ((ag = pad.match(/^\/agenda\/([a-f0-9]{48})\.ics$/)) && (req.method === 'GET' || req.method === 'HEAD')) return agendaFeed(req, res, ag[1]);

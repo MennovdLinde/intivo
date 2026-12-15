@@ -1,0 +1,21 @@
+# Blok voor /etc/caddy/Caddyfile: website R. Cassa (statisch) + offerteformulier naar het platform
+ralphcassa.com {
+	encode gzip
+	root * /var/www/ralphcassa.com
+	handle /api/aanvraag {
+		rewrite * /api/rcassa-aanvraag
+		reverse_proxy 127.0.0.1:3100
+	}
+	handle {
+		file_server
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+	}
+}
+
+www.ralphcassa.com {
+	redir https://ralphcassa.com{uri} permanent
+}
