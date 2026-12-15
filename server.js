@@ -1380,10 +1380,14 @@ async function intern(req, res, url, user) {
     const zoek = schoon(url.searchParams.get('zoek'), 100), z = '%' + zoek + '%';
     const rijen = q(`SELECT r.*, (SELECT naam FROM contactpersonen c WHERE c.relatie_id = r.id ORDER BY hoofd DESC, id LIMIT 1) AS contact,
       (SELECT COUNT(*) FROM deals d WHERE d.relatie_id = r.id AND d.status = 'open') AS open, (SELECT COUNT(*) FROM projects p WHERE p.relatie_id = r.id) AS projecten,
+      (SELECT COALESCE(SUM(maand), 0) FROM deals d WHERE d.relatie_id = r.id AND d.status = 'gewonnen') AS maand,
+      (SELECT COALESCE(SUM(eenmalig), 0) FROM deals d WHERE d.relatie_id = r.id AND d.status = 'open') AS open_eenmalig,
+      (SELECT COALESCE(SUM(maand), 0) FROM deals d WHERE d.relatie_id = r.id AND d.status = 'open') AS open_maand,
+      (SELECT fase FROM deals d WHERE d.relatie_id = r.id AND d.status = 'open' ORDER BY d.gewijzigd DESC LIMIT 1) AS fase,
       (SELECT COUNT(*) FROM documenten x WHERE x.relatie_id = r.id) AS documenten FROM relaties r
       WHERE ${filter[0].replace('bedrijf', 'r.bedrijf')} AND (? = '' OR r.naam LIKE ? OR r.plaats LIKE ? OR r.branche LIKE ? OR REPLACE(r.kvk, ' ', '') LIKE REPLACE(?, ' ', '') OR EXISTS (SELECT 1 FROM contactpersonen c WHERE c.relatie_id = r.id AND c.naam LIKE ?))
       ORDER BY (open > 0) DESC, (r.soort = 'Klant') DESC, r.naam COLLATE NOCASE`, ...filter[1], zoek, z, z, z, z, z);
-    return pagina('Klanten', relViews.klantenLijst(ctx, rijen, zoek));
+    return pagina('Klanten', relViews.klantenLijst(ctx, rijen, zoek, url.searchParams.get('groep')));
   }
   if (pad === '/intern/klanten/nieuw' && methode === 'GET') return pagina('Nieuwe klant', relViews.klantForm(ctx, { naam: schoon(url.searchParams.get('naam'), 120), soort: 'Prospect' }));
   if (pad === '/intern/klanten' && methode === 'POST') {
