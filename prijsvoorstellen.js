@@ -85,6 +85,21 @@ function betaalTekstUit(of) { const a = of.artikelen.find((x) => /payment|betali
 
 // R. Cassa: het contract is geschreven voor Pakket 3. Bij een andere keuze worden pakketnaam en bedragen aangepast
 // en komt er een aanwijzing [tussen haken] bij de stukken die alleen bij Pakket 3 horen.
+// Website (ralphcassa.com) als extra keuze bij het contract van R. Cassa
+const RCASSA_WEBSITE = { eenmalig: 750, maand: 40 };
+function rcassaWebsite(artikelen) {
+  const n = (x) => euro(x, 'nl'), w = RCASSA_WEBSITE;
+  return artikelen.map((a) => {
+    let x = a.x;
+    if (/^Wat Intivo levert/.test(a.t)) x += `\n2.5 Intivo bouwt en beheert ook de website van R. Cassa op ralphcassa.com, met het offerteformulier dat aanvragen doorstuurt naar info@ralphcassa.com. Het beheer omvat hosting, het beveiligingscertificaat (https), back-ups en technische updates.`;
+    if (/^Prijs en betaling/.test(a.t)) {
+      x = x.replace('Losse functies of de website die R. Cassa later bijbestelt', 'Losse functies die R. Cassa later bijbestelt');
+      x += `\n**Website**\n7.11 Voor de website (artikel 2.5) betaalt R. Cassa eenmalig **${n(w.eenmalig)}** voor de bouw en **${n(w.maand)} per maand** voor hosting en beheer, vanaf de maand waarin de website online staat. Intivo factureert het eenmalige bedrag na ondertekening. De maandkosten van de website factureert Intivo samen met de maandkosten van het platform (artikel 7.6).`;
+    }
+    return { ...a, x };
+  });
+}
+
 function rcassaAanpassen(artikelen, p, optieSleutel, betaalSleutel) {
   const o = p.opties.find((x) => x.sleutel === optieSleutel), bw = (p.betaalwijzen || []).find((x) => x.sleutel === betaalSleutel);
   const prijs = Number(o.prijs) || 0, n = (x) => euro(x, 'nl');
@@ -102,4 +117,4 @@ function rcassaAanpassen(artikelen, p, optieSleutel, betaalSleutel) {
   });
 }
 
-module.exports = { DIR, lijst, vind, pdfPad, pdfBestaat, offerteData, contractData, contractSoort, rcassaAanpassen };
+module.exports = { RCASSA_WEBSITE, rcassaWebsite, DIR, lijst, vind, pdfPad, pdfBestaat, offerteData, contractData, contractSoort, rcassaAanpassen };
