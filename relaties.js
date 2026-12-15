@@ -60,7 +60,14 @@ function maak(o) {
     t(o.email), t(o.telefoon, 50), t(o.website), t(o.branche, 80), t(o.notities, 4000), nu, nu).lastInsertRowid);
 }
 // Bestaande relatie op naam, of een nieuwe (alleen de naam) als hij er nog niet is
-const vindOfMaak = (naam, bedrijf) => vindNaam(naam) || (t(naam) && !GEEN_NAAM.test(t(naam)) ? maak({ naam, bedrijf }) : null);
+// Korte naam (bijv. "R. Cassa") bij precies één klant met de volledige naam ("R. Cassa Schoonmaak- en ...") of andersom
+function vindKortOfLang(naam) {
+  const n = t(naam).toLowerCase();
+  if (n.length < 3) return null;
+  const treffers = q('SELECT * FROM relaties').filter((r) => { const x = r.naam.toLowerCase(); return x.startsWith(n + ' ') || n.startsWith(x + ' '); });
+  return treffers.length === 1 ? treffers[0] : null;
+}
+const vindOfMaak = (naam, bedrijf) => vindNaam(naam) || vindKortOfLang(naam) || (t(naam) && !GEEN_NAAM.test(t(naam)) ? maak({ naam, bedrijf }) : null);
 
 function voegContactToe(rid, o) {
   const naam = t(o.naam, 120);

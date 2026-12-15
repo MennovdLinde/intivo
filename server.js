@@ -87,6 +87,12 @@ const demoNamen = () => ({ ...Object.fromEntries(Object.entries(DEMOS).map(([k, 
 const alleDemos = () => { const k = TL.koppelingen(); return Object.entries(demoNamen()).map(([sleutel, naam]) => ({ sleutel, naam, projectId: k[sleutel] ? k[sleutel].project_id : null, projectNaam: k[sleutel] ? k[sleutel].naam : '' })); };
 const kiesDemo = (d) => (Object.keys(demoNamen()).includes(d) ? d : '');
 // Standaardkoppeling (alleen als de demo nog bij geen enkel project hoort). Nieuwe demo's koppel je op de projectpagina onder "Gekoppelde demo's".
+// Klant bij een prijsvoorstel: eerst die van het gekoppelde project, anders op naam (ook korte naam), anders een nieuwe
+function voorstelRelatie(p, klant) {
+  const pr = p.project ? TL.vindProject(p.project) : null;
+  const rid = pr ? (q1('SELECT relatie_id FROM projects WHERE id = ?', pr.id) || {}).relatie_id : null;
+  return (rid && REL.vind(rid)) || REL.vindOfMaak(klant, 'Intivo');
+}
 const STANDAARD_KOPPELING = [['skillmatrix', 'Skill matrix Intersnack'], ['workforce', 'Flexstand'], ['rcassa', 'R. Cassa platform']];
 
 // Tijdlijn-opdrachten voor de opdrachtregel (zie README):
@@ -976,7 +982,7 @@ async function intern(req, res, url, user) {
       try { o = PV.offerteData(p, String(f.optie || ''), String(f.betaalwijze || '')); } catch (e) { return naar(res, `/intern/documenten/prijsvoorstellen/${p.sleutel}?fout=${encodeURIComponent(e.message)}`); }
       const klant = schoon(p.klant, 120).replace(/[{}§]/g, '');
       const data = DOCS.maak('offerte', o.taal, klant, volgnummer('offerte', Number(DOCS.vandaag().slice(0, 4))), bedrijfsgegevens());
-      const rel = REL.vindOfMaak(klant, 'Intivo');
+      const rel = voorstelRelatie(p, klant);
       if (rel) REL.vulDocument(data, rel, REL.hoofdContact(rel.id), 'offerte');
       data.titel = o.titel; data.regels = o.regels; data.bron = o.bron;
       if (o.artikelen.length) data.artikelen = o.artikelen;
@@ -998,7 +1004,7 @@ async function intern(req, res, url, user) {
       const klant = schoon(p.klant, 120).replace(/[{}§]/g, '');
       const data = DOCS.maak(c.soort, c.taal, klant, volgnummer(c.soort, Number(DOCS.vandaag().slice(0, 4))), bedrijfsgegevens());
       // KvK, adres en vertegenwoordiger uit het klantenbestand
-      const rel = REL.vindOfMaak(klant, 'Intivo');
+      const rel = voorstelRelatie(p, klant);
       if (rel) REL.vulDocument(data, rel, REL.hoofdContact(rel.id), c.soort);
       const vul = (x) => String(x || '').replace(/\{\{(\w+)\}\}/g, (mm, k) => (k in c.vervang ? c.vervang[k] : mm));
       if (c.soort === 'rcassa') {
