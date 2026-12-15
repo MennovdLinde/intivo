@@ -862,3 +862,21 @@ details.paneel summary { cursor: pointer; }
 .todo-erbij input:focus { border-style: solid; background: #fff; }
 .taak.todo.prio-1, .taak.todo.prio-2, .taak.todo.prio-3 { border-bottom-color: transparent; }
 .todo-groep { scroll-margin-top: 16px; }
+
+/* ---------- Adresboek (mail) ---------- */
+.adresboek { border: 1px solid rgba(10,30,90,.12); border-radius: 12px; padding: 8px 12px; background: rgba(255,255,255,.6); }
+.adresboek summary { cursor: pointer; font-weight: 700; }
+.adresboek .ab-zoek { width: 100%; box-sizing: border-box; margin: 10px 0 6px; }
+.adresboek .ab-lijst { max-height: 320px; overflow-y: auto; }
+.ab-groep > b { display: block; margin: 10px 0 2px; }
+.ab-rij { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgba(10,30,90,.07); }
+.ab-rij:last-child { border-bottom: 0; }
+.ab-rij > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ab-rij > span:last-child { flex: none; white-space: nowrap; }
+.ab-kaarten { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+.ab-kaarten .paneel { margin: 0; }
+.ab-kaarten h2 a { color: inherit; text-decoration: none; }
+.ab-sugg { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; background: #fff; border: 1px solid rgba(10,30,90,.15); border-radius: 12px; box-shadow: 0 8px 24px rgba(10,30,90,.15); overflow: hidden; }
+.ab-sugg button { display: block; width: 100%; text-align: left; padding: 8px 12px; border: 0; background: none; font: inherit; cursor: pointer; }
+.ab-sugg button small { display: block; color: var(--zacht); }
+.ab-sugg button:hover, .ab-sugg button.actief { background: rgba(4,19,142,.07); }

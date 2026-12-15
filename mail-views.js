@@ -23,7 +23,7 @@ function lijst(ctx, d, { melding } = {}) {
   const uitgaand = d.map === d.rollen.verzonden || d.map === d.rollen.concepten;
   const rij = (r) => `<a class="mailrij ${r.gelezen ? '' : 'nieuw'}" href="${esc(url('/intern/mail/lees', { map: d.map, uid: r.uid }))}"><div class="mw">${esc(uitgaand ? 'Aan: ' + wie(r.aan) : wie(r.van))}${r.beantwoord ? ' <span title="Beantwoord">↩</span>' : ''}</div><div class="mo"><b>${esc(r.onderwerp || '(geen onderwerp)')}</b></div><div class="mt">${esc(tijd(r.ms))}</div></a>`;
   const nav = (p, t) => `<a class="knop klein licht" href="${esc(url('/intern/mail', { map: d.map, zoek: d.zoek, pagina: p }))}">${t}</a>`;
-  return `<div class="kop"><h1>Mail</h1><div><a class="knop klein" href="/intern/mail/nieuw">+ Nieuwe mail</a></div></div>
+  return `<div class="kop"><h1>Mail</h1><div style="display:flex;gap:8px"><a class="knop klein licht" href="/intern/mail/adresboek">Adresboek</a><a class="knop klein" href="/intern/mail/nieuw">+ Nieuwe mail</a></div></div>
 ${meldingBlok(melding)}
 ${mapTabs(d)}
 <form class="mailzoek" method="get" action="/intern/mail"><input type="hidden" name="map" value="${esc(d.map)}"><input type="search" name="zoek" value="${esc(d.zoek)}" placeholder="Zoek op afzender of onderwerp" autocomplete="off"><button class="knop klein licht" type="submit">Zoeken</button></form>
@@ -53,13 +53,14 @@ function lezen(ctx, d, { beeld } = {}) {
 </div>`;
 }
 
-function opstellen(ctx, v, { fout, handtekening, voorbeelden, pdfOk = true } = {}) {
+function opstellen(ctx, v, { fout, handtekening, voorbeelden, adresboek: ab = [], pdfOk = true } = {}) {
   return `<div class="kop"><h1>${v.conceptUid ? 'Concept' : v.soort === 'doorsturen' ? 'Doorsturen' : v.antwoordUid ? 'Beantwoorden' : 'Nieuwe mail'}</h1></div>
 ${meldingBlok(fout)}
 <form class="paneel rij" method="post" action="/intern/mail/verstuur" enctype="multipart/form-data">
   <p style="margin:0"><small>Afzender: <b>${esc(ctx.mailNaam)} (Intivo)</b> &lt;info@intivo.nl&gt;</small></p>
   <div><label for="aan">Aan</label><input type="text" id="aan" name="aan" value="${esc(v.aan)}" placeholder="naam@bedrijf.nl" autocomplete="off" required ${v.aan ? '' : 'autofocus'}></div>
   <div><label for="cc">Cc (optioneel)</label><input type="text" id="cc" name="cc" value="${esc(v.cc)}" autocomplete="off"></div>
+  ${adresKiezer(ab)}
   <div><label for="onderwerp">Onderwerp</label><input type="text" id="onderwerp" name="onderwerp" value="${esc(v.onderwerp)}" maxlength="300"></div>
   <div><label for="tekst">Bericht</label><textarea id="tekst" name="tekst" rows="14" ${v.aan ? 'autofocus' : ''}>${esc(v.tekst || `\n\n${handtekening}`)}</textarea></div>
   ${v.pdfs && v.pdfs.length ? `<div><label>Als pdf meesturen</label>${v.pdfs.map((p) => `<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0"><input type="checkbox" name="pdf_${p.id}" value="1" ${p.aan ? 'checked' : ''} style="width:auto"> ${esc(p.titel)}.pdf ${p.link ? '<span class="label groen">met knop om te tekenen</span>' : `<span class="label grijs">geen knop</span> <a href="/intern/documenten/${p.id}" style="font-size:13px">eerst ondertekenen en link maken</a>`}</label>`).join('')}<p class="note" style="margin:4px 0 0">Een knop "bekijken en ondertekenen" kan alleen bij een document dat Intivo al heeft ondertekend en waarvoor een ondertekenlink is gemaakt. De regel met de link in je bericht wordt in de mail een knop; haal die regel weg als je de knop niet wilt.</p>${pdfOk ? '<p class="note" style="margin:4px 0 0">De pdf wordt bij het versturen gemaakt van de actuele versie van het document.</p>' : '<p class="note" style="margin:4px 0 0"><b>Let op:</b> op de server is nog geen Chrome voor pdf\'s geïnstalleerd (zie README, "Pdf als bijlage"). Versturen met een pdf lukt dan niet.</p>'}</div>` : ''}
@@ -78,8 +79,41 @@ k.forEach(function(b){b.addEventListener('click',function(){veld.value=b.dataset
 if(t)t.addEventListener('input',function(){clearTimeout(tm);tm=setTimeout(function(){fetch('/intern/mail/voorbeeld',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({tekst:t.value,doc:(document.querySelector('input[name=doc]')||{}).value||''})}).then(function(r){return r.ok?r.json():null}).then(function(h){if(h)k.forEach(function(b){if(h[b.dataset.stijl])b.querySelector('iframe').srcdoc=h[b.dataset.stijl]})})},400)})})()</script>` : ''}`;
 }
 
+// ---- Adresboek: klanten en contactpersonen uit Klanten
+const perKlant = (ab) => { const m = new Map(); for (const a of ab) { if (!m.has(a.relatie_id)) m.set(a.relatie_id, { id: a.relatie_id, klant: a.klant, soort: a.soort, adressen: [] }); m.get(a.relatie_id).adressen.push(a); } return [...m.values()]; };
+const zoekTekst = (a) => esc([a.klant, a.naam, a.functie, a.email].join(' ').toLowerCase());
+// Bij het opstellen: suggesties tijdens het typen in Aan en Cc, en het hele adresboek om uit te kiezen
+function adresKiezer(ab) {
+  if (!ab.length) return '<p class="note" style="margin:0">Het adresboek is nog leeg. Zet e-mailadressen bij de contactpersonen in <a href="/intern/klanten">Klanten</a>.</p>';
+  const json = JSON.stringify(ab.map((a) => ({ k: a.klant, n: a.naam, f: a.functie, e: a.email }))).replace(/</g, '\\u003c');
+  return `<details class="adresboek"><summary>📇 Adresboek (${ab.length})</summary>
+  <input type="search" class="ab-zoek" placeholder="Zoek op klant, naam of e-mail" autocomplete="off" aria-label="Zoek in het adresboek">
+  <div class="ab-lijst">${perKlant(ab).map((g) => `<div class="ab-groep"><b>${esc(g.klant)}</b>${g.adressen.map((a) => `<div class="ab-rij" data-zoek="${zoekTekst(a)}"><span>${a.naam ? esc(a.naam) + ' · ' : ''}<small>${esc(a.email)}${a.functie ? ' · ' + esc(a.functie) : ''}</small></span><span><button type="button" class="knop klein" data-voeg="aan" data-e="${esc(a.email)}">Aan</button> <button type="button" class="knop klein licht" data-voeg="cc" data-e="${esc(a.email)}">Cc</button></span></div>`).join('')}</div>`).join('')}</div></details>
+<script>(function(){var AB=${json};
+function voeg(veld,e){var v=veld.value.replace(/[\\s,;]+$/,'');var al=v.toLowerCase().split(/[,;]/).map(function(x){return x.trim()});if(al.indexOf(e.toLowerCase())<0)veld.value=(v?v+', ':'')+e;veld.dispatchEvent(new Event('input'))}
+document.querySelectorAll('.adresboek [data-voeg]').forEach(function(b){b.addEventListener('click',function(){voeg(document.getElementById(b.dataset.voeg),b.dataset.e);b.textContent='✓';setTimeout(function(){b.textContent=b.dataset.voeg==='aan'?'Aan':'Cc'},900)})});
+var z=document.querySelector('.ab-zoek');z.addEventListener('input',function(){var t=z.value.trim().toLowerCase();document.querySelectorAll('.ab-rij').forEach(function(r){r.hidden=t&&r.dataset.zoek.indexOf(t)<0});document.querySelectorAll('.ab-groep').forEach(function(g){g.hidden=!g.querySelector('.ab-rij:not([hidden])')})});
+['aan','cc'].forEach(function(id){var veld=document.getElementById(id);if(!veld)return;var lijst=document.createElement('div');lijst.className='ab-sugg';lijst.hidden=true;veld.parentNode.style.position='relative';veld.parentNode.appendChild(lijst);var keus=-1,hits=[];
+function toon(){var delen=veld.value.split(/[,;]/),t=delen[delen.length-1].trim().toLowerCase();keus=-1;hits=t?AB.filter(function(a){return (a.k+' '+a.n+' '+a.e).toLowerCase().indexOf(t)>=0}).slice(0,8):[];lijst.innerHTML=hits.map(function(a,i){return '<button type="button" data-i="'+i+'"><b></b><small></small></button>'}).join('');lijst.querySelectorAll('button').forEach(function(b,i){var a=hits[i];b.querySelector('b').textContent=a.n||a.k;b.querySelector('small').textContent=(a.n?a.k+' · ':'')+a.e;b.addEventListener('mousedown',function(ev){ev.preventDefault();kies(i)})});lijst.hidden=!hits.length}
+function kies(i){var delen=veld.value.split(/[,;]/);delen.pop();var rest=delen.map(function(x){return x.trim()}).filter(Boolean);rest.push(hits[i].e);veld.value=rest.join(', ')+', ';lijst.hidden=true;veld.focus()}
+function markeer(){lijst.querySelectorAll('button').forEach(function(b,i){b.classList.toggle('actief',i===keus)})}
+veld.addEventListener('input',toon);veld.addEventListener('blur',function(){setTimeout(function(){lijst.hidden=true},150)});
+veld.addEventListener('keydown',function(e){if(lijst.hidden)return;if(e.key==='ArrowDown'){keus=Math.min(keus+1,hits.length-1);markeer();e.preventDefault()}else if(e.key==='ArrowUp'){keus=Math.max(keus-1,0);markeer();e.preventDefault()}else if(e.key==='Enter'&&keus>=0){kies(keus);e.preventDefault()}else if(e.key==='Escape'){lijst.hidden=true}})});
+})();</script>`;
+}
+// Losse pagina met alle adressen per klant
+function adresboek(ctx, ab) {
+  const groepen = perKlant(ab);
+  return `<div class="kop"><div><a class="back" href="/intern/mail" style="font-weight:700;text-decoration:none">‹ Terug naar de mail</a><h1>Adresboek</h1><p class="hulp" style="margin:0">De e-mailadressen van klanten en contactpersonen uit <a href="/intern/klanten">Klanten</a>. Een adres toevoegen of wijzigen doe je bij de klant.</p></div></div>
+<form class="mailzoek" onsubmit="return false"><input type="search" class="ab-zoek" placeholder="Zoek op klant, naam of e-mail" autocomplete="off" aria-label="Zoek in het adresboek" autofocus></form>
+${groepen.length ? `<div class="ab-kaarten">${groepen.map((g) => `<div class="paneel ab-groep"><h2><a href="/intern/klanten/${g.id}">${esc(g.klant)}</a> <span class="label grijs">${esc(g.soort)}</span></h2>
+${g.adressen.map((a) => `<div class="ab-rij" data-zoek="${zoekTekst(a)}"><span>${a.naam ? `<b>${esc(a.naam)}</b>${a.hoofd ? ' <span class="label">hoofdcontact</span>' : ''}<br>` : ''}<small>${esc(a.email)}${a.functie ? ' · ' + esc(a.functie) : ''}</small></span><a class="knop klein" href="${esc(url('/intern/mail/nieuw', { aan: a.email }))}">Mail</a></div>`).join('')}</div>`).join('')}</div>`
+    : '<div class="paneel"><p class="leeg" style="margin:0">Nog geen adressen. Zet e-mailadressen bij de contactpersonen in <a href="/intern/klanten">Klanten</a>.</p></div>'}
+<script>(function(){var z=document.querySelector('.ab-zoek');z.addEventListener('input',function(){var t=z.value.trim().toLowerCase();document.querySelectorAll('.ab-rij').forEach(function(r){r.hidden=t&&r.dataset.zoek.indexOf(t)<0});document.querySelectorAll('.ab-groep').forEach(function(g){g.hidden=!g.querySelector('.ab-rij:not([hidden])')})})})();</script>`;
+}
+
 function probleem(ctx, tekst) {
   return `<div class="kop"><h1>Mail</h1></div><div class="paneel"><b>De mail kon niet worden geladen.</b><p style="margin:8px 0 0">${esc(tekst)}</p><p style="margin:8px 0 0"><a href="/intern/mail">Opnieuw proberen</a></p></div>`;
 }
 
-module.exports = { lijst, lezen, opstellen, probleem };
+module.exports = { lijst, lezen, opstellen, probleem, adresboek };

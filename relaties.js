@@ -236,4 +236,13 @@ function seed(lijst, eigenaarNaam) {
   return { nieuw: n, bestond: al };
 }
 
-module.exports = { projectenNaarDeals, dealVanProject, periodeVan, periodeNaam, teFactureren, cijfers, WIN_SOORTEN, FASE_BIJ_VERSTUREN, dealVoorDoc, mailTermen, FASES, FASE_NAMEN, SOORTEN, standaardKans, kansVan, gewogen, vind, vindNaam, vindOfMaak, namen, contacten, hoofdContact, maak, voegContactToe, vulDocument, migreer, koppelOpNaam, hernoem, deal, deals, maakDeal, bedrag, kansUit, datumOk, seed };
+// Adresboek voor de mail: contactpersonen met een e-mailadres, en het algemene adres van de klant
+const adresboek = () => {
+  const uit = q(`SELECT r.id AS relatie_id, r.naam AS klant, r.soort, c.naam, c.functie, c.email, c.hoofd FROM contactpersonen c JOIN relaties r ON r.id = c.relatie_id
+    WHERE c.email != '' ORDER BY r.naam COLLATE NOCASE, c.hoofd DESC, c.naam COLLATE NOCASE`);
+  for (const r of q("SELECT id AS relatie_id, naam AS klant, soort, email FROM relaties WHERE email != '' ORDER BY naam COLLATE NOCASE")) {
+    if (!uit.some((x) => x.relatie_id === r.relatie_id && x.email.toLowerCase() === r.email.toLowerCase())) uit.push({ ...r, naam: '', functie: 'Algemeen adres', hoofd: 0 });
+  }
+  return uit.sort((a, b) => a.klant.localeCompare(b.klant, 'nl') || b.hoofd - a.hoofd || (a.naam ? 0 : 1) - (b.naam ? 0 : 1));
+};
+module.exports = { adresboek, projectenNaarDeals, dealVanProject, periodeVan, periodeNaam, teFactureren, cijfers, WIN_SOORTEN, FASE_BIJ_VERSTUREN, dealVoorDoc, mailTermen, FASES, FASE_NAMEN, SOORTEN, standaardKans, kansVan, gewogen, vind, vindNaam, vindOfMaak, namen, contacten, hoofdContact, maak, voegContactToe, vulDocument, migreer, koppelOpNaam, hernoem, deal, deals, maakDeal, bedrag, kansUit, datumOk, seed };

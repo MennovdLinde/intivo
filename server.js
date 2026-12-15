@@ -552,6 +552,7 @@ async function intern(req, res, url, user) {
   // Zakelijke mail (info@intivo.nl)
   if (pad === '/intern/mail' || pad.startsWith('/intern/mail/')) {
     const toon = (titel, html, status = 200) => stuur(res, status, v.app(ctx, titel, html));
+    if (pad === '/intern/mail/adresboek' && methode === 'GET') return toon('Adresboek', mailViews.adresboek(ctx, REL.adresboek()));
     if (!mailbox.ingesteld()) return toon('Mail', mailViews.probleem(ctx, 'De mailbox is op de server nog niet ingesteld.'), 503);
     const sp = url.searchParams;
     // gekozen mailopmaak (per gebruiker onthouden): 'kop' (logo bovenin) of 'handtekening' (handtekening met logo onderin)
@@ -611,14 +612,14 @@ async function intern(req, res, url, user) {
         if (sp.get('soort') === 'concept') { // opgeslagen concept verder schrijven
           const c = await mailbox.concept({ uid: sp.get('uid') });
           if (!c) return toon('Mail', mailViews.probleem(ctx, 'Dit concept bestaat niet meer (misschien is het al verstuurd of verwijderd).'), 404);
-          return toon('Concept', mailViews.opstellen(ctx, { ...c, soort: '', stijl: mijnStijl }, { handtekening, voorbeelden: voorbeelden(c.tekst), pdfOk: PDF.beschikbaar() }));
+          return toon('Concept', mailViews.opstellen(ctx, { ...c, soort: '', stijl: mijnStijl }, { handtekening, adresboek: REL.adresboek(), voorbeelden: voorbeelden(c.tekst), pdfOk: PDF.beschikbaar() }));
         }
         const soort = ['antwoord', 'allen', 'doorsturen'].includes(sp.get('soort')) ? sp.get('soort') : '';
         const dm = !soort && sp.get('doc') ? docMail(sp.get('doc')) : null;
         if (!soort && sp.get('doc') && !dm) return toon('Mail', mailViews.probleem(ctx, 'Dit document is niet gevonden.'), 404);
         const vb = soort ? await mailbox.voorbeeld({ map: sp.get('map'), uid: sp.get('uid'), soort, handtekening }) : dm ? dm.vb : { aan: schoon(sp.get('aan'), 200), cc: '', onderwerp: schoon(sp.get('onderwerp'), 300), tekst: '', soort: '' };
         if (!vb) return toon('Mail', mailViews.probleem(ctx, 'De oorspronkelijke mail is niet gevonden.'), 404);
-        return toon('Nieuwe mail', mailViews.opstellen(ctx, { ...vb, stijl: mijnStijl }, { handtekening, voorbeelden: voorbeelden(vb.tekst || `\n\n${handtekening}`, dm && dm.knoppen), pdfOk: PDF.beschikbaar() }));
+        return toon('Nieuwe mail', mailViews.opstellen(ctx, { ...vb, stijl: mijnStijl }, { handtekening, adresboek: REL.adresboek(), voorbeelden: voorbeelden(vb.tekst || `\n\n${handtekening}`, dm && dm.knoppen), pdfOk: PDF.beschikbaar() }));
       }
       // voorbeeld van de mail in Intivo-opmaak terwijl je typt
       if (pad === '/intern/mail/voorbeeld' && methode === 'POST') {
@@ -643,7 +644,7 @@ async function intern(req, res, url, user) {
             if (bestanden.reduce((a, b) => a + b.data.length, 0) > 15e6) throw new Error('De bijlagen zijn samen groter dan 15 MB.');
             const map = await mailbox.bewaarConcept({ gebruiker: user.naam, aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, bijlagen: bestanden, inReplyTo: f.inreplyto, references: f.references, vorige: vorig ? conceptUid : 0 });
             return naar(res, '/intern/mail?concept=1&map=' + encodeURIComponent(map));
-          } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Opslaan is niet gelukt: ' + e.message, handtekening, voorbeelden: voorbeelden(String(f.tekst || ''), dm && dm.knoppen), pdfOk: PDF.beschikbaar() }), 400); }
+          } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Opslaan is niet gelukt: ' + e.message, handtekening, adresboek: REL.adresboek(), voorbeelden: voorbeelden(String(f.tekst || ''), dm && dm.knoppen), pdfOk: PDF.beschikbaar() }), 400); }
         }
         try {
           if (dm) for (const id of pdfIds) if (dm.vb.pdfs.some((x) => x.id === id)) bestanden.push(await docPdf(id));
@@ -651,7 +652,7 @@ async function intern(req, res, url, user) {
           await mailbox.verstuur({ gebruiker: user.naam, aan: f.aan, cc: f.cc, onderwerp: f.onderwerp, tekst: f.tekst, bijlagen: bestanden, inReplyTo: f.inreplyto, references: f.references, antwoordMap: f.antwoord_map, antwoordUid: f.antwoord_uid, stijl: terug.stijl, knop: dm && dm.knoppen });
           zetInstelling('mail_stijl_' + user.id, terug.stijl);
           if (vorig) await mailbox.verwijderConcept(conceptUid).catch((e) => console.error('Concept opruimen mislukt:', e.message)); // verstuurd: concept weg
-        } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Versturen is niet gelukt: ' + e.message, handtekening, voorbeelden: voorbeelden(String(f.tekst || ''), dm && dm.knoppen), pdfOk: PDF.beschikbaar() }), 400); }
+        } catch (e) { return toon('Nieuwe mail', mailViews.opstellen(ctx, terug, { fout: 'Versturen is niet gelukt: ' + e.message, handtekening, adresboek: REL.adresboek(), voorbeelden: voorbeelden(String(f.tekst || ''), dm && dm.knoppen), pdfOk: PDF.beschikbaar() }), 400); }
         return naar(res, '/intern/mail?verstuurd=1');
       }
       if (pad === '/intern/mail/actie' && methode === 'POST') {
