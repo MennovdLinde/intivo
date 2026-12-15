@@ -77,8 +77,6 @@ const DEMOS = {
   rcassa: { naam: 'R. Cassa intern', live: true, bestand: 'rcassa.html', knop: 'aside button.nav.on', rolKnop: '#modeSeg button.on', alleenRol: ['portal', 'app'], tabs: { dash: 'Dashboard', plan: 'Planning', bus: 'Voertuigplanning', inbox: 'Berichten', taken: 'Taken', pa: 'Assistent', klant: 'Klanten', opdr: 'Opdrachten', kaart2: 'Locaties', team: 'Medewerkers', verlof: 'Verlof', chk: 'Checklists', werk: 'Werkorders', uren: 'Uren en marge', zones: 'Wie deed wat', fin: 'Offertes en facturen', fact: 'Factuurontwerp', inkoop: 'Inkoop en mail', sal: 'Salaris', bk: 'Boekhouding', rap: 'Rapporten', mid: 'Middelen', stock: 'Voorraad', rollen: 'Rollen en rechten', inst: 'Instellingen' }, rollen: { office: 'Kantoor', portal: 'Klantportaal', app: 'Medewerker-app' }, css: '' },
   // standaard schoonmaakdemo voor prospects, op 14-12 gemaakt uit de R. Cassa-demo (bron: Intivo/4 Website en platform/Demo's/Schoonmaakplatform)
   schoonmaak: { naam: 'Schoonmaakplatform', bestand: 'schoonmaak.html', knop: 'aside button.nav.on', rolKnop: '#modeSeg button.on', alleenRol: ['portal', 'app'], tabs: { dash: 'Dashboard', plan: 'Planning', bus: 'Voertuigplanning', inbox: 'Berichten', taken: 'Taken', pa: 'Assistent', klant: 'Klanten', opdr: 'Opdrachten', kaart2: 'Locaties', team: 'Medewerkers', verlof: 'Verlof', chk: 'Checklists', werk: 'Werkorders', uren: 'Uren en marge', zones: 'Wie deed wat', fin: 'Offertes en facturen', fact: 'Factuurontwerp', inkoop: 'Inkoop en mail', sal: 'Salaris', bk: 'Boekhouding', rap: 'Rapporten', mid: 'Middelen', stock: 'Voorraad', rollen: 'Rollen en rechten', inst: 'Instellingen' }, rollen: { office: 'Kantoor', portal: 'Klantportaal', app: 'Medewerker-app' }, css: '' },
-  // website met meerdere pagina's: map data/demo/rcassa-website/ (gebouwd met bron/bouw.py in de klantmap)
-  rcassaweb: { naam: 'R. Cassa website', live: true, bestand: 'rcassa-website/index.html', map: 'rcassa-website', knop: '#sectie', tabs: {}, rollen: {}, css: '' },
 };
 const DEMO_SLEUTELS = Object.keys(DEMOS).join('|');
 // Meldt het scherm waar je in de demo op staat aan het platform, zodat feedback daar automatisch aan gekoppeld wordt
@@ -88,7 +86,7 @@ const demoNamen = () => ({ ...Object.fromEntries(Object.entries(DEMOS).map(([k, 
 const alleDemos = () => { const k = TL.koppelingen(); return Object.entries(demoNamen()).map(([sleutel, naam]) => ({ sleutel, naam, projectId: k[sleutel] ? k[sleutel].project_id : null, projectNaam: k[sleutel] ? k[sleutel].naam : '' })); };
 const kiesDemo = (d) => (Object.keys(demoNamen()).includes(d) ? d : '');
 // Standaardkoppeling (alleen als de demo nog bij geen enkel project hoort). Nieuwe demo's koppel je op de projectpagina onder "Gekoppelde demo's".
-const STANDAARD_KOPPELING = [['skillmatrix', 'Skill matrix Intersnack'], ['workforce', 'Flexstand'], ['rcassa', 'R. Cassa platform'], ['rcassaweb', 'R. Cassa platform']];
+const STANDAARD_KOPPELING = [['skillmatrix', 'Skill matrix Intersnack'], ['workforce', 'Flexstand'], ['rcassa', 'R. Cassa platform']];
 
 // Tijdlijn-opdrachten voor de opdrachtregel (zie README):
 //   node server.js demo-versie <demo> "<omschrijving van de wijziging>" [--toch]
@@ -1332,7 +1330,7 @@ async function intern(req, res, url, user) {
     return jsonUit(feedbackLijst(fb.demo));
   }
 
-  // Demo's (skill matrix, Flexstand, R. Cassa, R. Cassa website): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
+  // Demo's (skill matrix, Flexstand, R. Cassa): eigen onderdeel naast Intivo en Wijntje, zonder de rest van het platform
   // Demo met meerdere pagina's (map): /intern/<demo>/demo/<pad> serveert de bestanden uit data/demo/<map>/
   const dmap = pad.match(new RegExp('^/intern/(' + DEMO_SLEUTELS + ')/demo(/.*)?$'));
   if (dmap && methode === 'GET' && DEMOS[dmap[1]].map) return serveerDemoMap(res, url, DEMOS[dmap[1]], dmap[2], true);
