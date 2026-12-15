@@ -1003,7 +1003,7 @@ async function intern(req, res, url, user) {
       const vul = (x) => String(x || '').replace(/\{\{(\w+)\}\}/g, (mm, k) => (k in c.vervang ? c.vervang[k] : mm));
       if (c.soort === 'rcassa') {
         data.artikelen = PV.rcassaAanpassen(data.artikelen, p, optie, betaal);
-        if (f.website === '1') { data.artikelen = PV.rcassaWebsite(data.artikelen); c.bron.website = true; c.bron.omschrijving += ', met website'; }
+        if (f.website === '1') { data.artikelen = PV.rcassaWebsite(data.artikelen); if ('one_com' in data.velden) data.velden.one_com = 'Intivo (inbegrepen in het websitepakket, artikel 7.11)'; c.bron.website = true; c.bron.omschrijving += ', met website'; }
         const bw = (p.betaalwijzen || []).find((x) => x.sleutel === betaal);
         if (bw && 'betaalwijze' in data.velden) data.velden.betaalwijze = bw.naam;
       } else {

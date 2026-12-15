@@ -91,10 +91,10 @@ function rcassaWebsite(artikelen) {
   const n = (x) => euro(x, 'nl'), w = RCASSA_WEBSITE;
   return artikelen.map((a) => {
     let x = a.x;
-    if (/^Wat Intivo levert/.test(a.t)) x += `\n2.5 Intivo bouwt en beheert ook de website van R. Cassa op ralphcassa.com, met het offerteformulier dat aanvragen doorstuurt naar info@ralphcassa.com. Het beheer omvat hosting, het beveiligingscertificaat (https), back-ups en technische updates.`;
+    if (/^Wat Intivo levert/.test(a.t)) x += `\n2.5 Intivo bouwt en beheert ook de website van R. Cassa op ralphcassa.com, met het offerteformulier dat aanvragen doorstuurt naar info@ralphcassa.com. Het websitepakket is alles inclusief: hosting, onderhoud, het beveiligingscertificaat (https), back-ups, technische updates en het domein ralphcassa.com met de mail (info@ en finance@) bij one.com. Intivo betaalt die kosten bij one.com.`;
     if (/^Prijs en betaling/.test(a.t)) {
       x = x.replace('Losse functies of de website die R. Cassa later bijbestelt', 'Losse functies die R. Cassa later bijbestelt');
-      x += `\n**Website**\n7.11 Voor de website (artikel 2.5) betaalt R. Cassa eenmalig **${n(w.eenmalig)}** voor de bouw en **${n(w.maand)} per maand** voor hosting en beheer, vanaf de maand waarin de website online staat. Intivo factureert het eenmalige bedrag na ondertekening. De maandkosten van de website factureert Intivo samen met de maandkosten van het platform (artikel 7.6).`;
+      x += `\n**Website**\n7.11 Voor de website (artikel 2.5) betaalt R. Cassa eenmalig **${n(w.eenmalig)}** voor de bouw en **${n(w.maand)} per maand**, alles inclusief zoals beschreven in artikel 2.5, vanaf de maand waarin de website online staat. Intivo factureert het eenmalige bedrag na ondertekening. De maandkosten van de website factureert Intivo samen met de maandkosten van het platform (artikel 7.6).`;
     }
     return { ...a, x };
   });
