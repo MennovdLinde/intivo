@@ -45,6 +45,7 @@ const vandaag = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe
 const opdracht = () => `Lees deze bon of factuur (foto of pdf) voor de boekhouding van een Nederlands bedrijf (Intivo). Vandaag is het ${vandaag()}; bonnen zijn meestal van de afgelopen weken.
 - Neem de datum exact over van de bon, inclusief het jaartal zoals het er staat.
 - Neem de btw-specificatie over: per btw-tarief één regel met de bedragen zoals ze op de bon staan. Let goed op welke kolom wat is: "omzet", "netto" en "excl." zijn bedragen zonder btw, "incl." en "bruto" met btw. Vul een bedrag dat niet op de bon staat in als 0.
+- Bedragen zonder btw (bijvoorbeeld onbelaste verschotten, leges, KvK- of kadasterkosten, statiegeld) staan vaak onder of naast de btw-specificatie. Neem die op als aparte regel met tarief 0 en dat bedrag als bedrag_excl en bedrag_incl. Alle regels samen moeten optellen tot het totaal van de bon of factuur.
 - Staat er geen btw-specificatie op, maak dan één regel met het totaal als bedrag inclusief btw en het meest waarschijnlijke tarief, en zeg dat in de opmerking.
 - Een tafelnummer, kassanummer of het aantal couverts is geen bonnummer.
 - Kies per regel de best passende categorie. Toelichting: ${B.catVoor('kosten').filter((c) => c.u).map((c) => c.n + ': ' + c.u).join(' ')} Eten en drinken in een restaurant of café is Representatiekosten, tenzij het duidelijk om iets anders gaat. Twijfel je, kies dan "${B.OVERIG}".
@@ -97,7 +98,12 @@ function schoon(o) {
   if (!gekozen.length && totaal) gekozen = [];
   const regels = ruw.map((r, i) => ({ b: gekozen[i] ? komma(gekozen[i]) : '', t: r.t, c: r.c, o: '' })).filter((r) => r.b);
   if (!regels.length && totaal) regels.push({ b: komma(totaal), t: '21', c: B.OVERIG, o: '' });
-  if (totaal && regels.length && Math.abs(optel(gekozen) - totaal) > 2) opm.push(`De regels (€ ${komma(optel(gekozen))}) wijken af van het totaal op de bon (€ ${komma(totaal)}).`);
+  // Komen de regels lager uit dan het totaal, dan is meestal een bedrag zonder btw gemist (bijv. onbelaste verschotten): als regel zonder btw aanvullen
+  const tekort = totaal && regels.length ? totaal - optel(gekozen) : 0;
+  if (tekort > 2 && tekort < totaal) {
+    regels.push({ b: komma(tekort), t: '0', c: regels[0].c, o: 'Zonder btw (verschil met het totaal)' });
+    opm.push(`Er is een regel van € ${komma(tekort)} zonder btw toegevoegd, zodat het totaal klopt met de factuur (€ ${komma(totaal)}). Controleer of dat klopt, bijvoorbeeld onbelaste verschotten.`);
+  } else if (totaal && regels.length && Math.abs(tekort) > 2) opm.push(`De regels (€ ${komma(optel(gekozen))}) wijken af van het totaal op de bon (€ ${komma(totaal)}).`);
   // datum: in de toekomst of meer dan 4 maanden oud is verdacht (vaak een verkeerd gelezen jaartal)
   let datum = /^\d{4}-\d{2}-\d{2}$/.test(o.datum || '') ? o.datum : '';
   if (datum) { const dagen = (Date.parse(vandaag()) - Date.parse(datum)) / 864e5; if (dagen < -1 || dagen > 120) opm.push(`Controleer de datum: gelezen als ${datum.split('-').reverse().join('-')}.`); }
