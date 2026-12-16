@@ -834,8 +834,8 @@ async function intern(req, res, url, user) {
   if (pad === '/intern/boekhouding/scan' && methode === 'POST') {
     const type = String(req.headers['content-type'] || '').split(';')[0].trim();
     const delen = []; let n = 0, teGroot = false;
-    for await (const d of req) { n += d.length; if (n > 8e6) { teGroot = true; break; } delen.push(d); }
-    if (teGroot) return json(res, 413, { ok: false, fout: 'De foto is te groot (maximaal 8 MB).' });
+    for await (const d of req) { n += d.length; if (n > 15e6) { teGroot = true; break; } delen.push(d); }
+    if (teGroot) return json(res, 413, { ok: false, fout: 'Het bestand is te groot om te lezen (maximaal 15 MB).' });
     return json(res, 200, await SCAN.lees(Buffer.concat(delen), type));
   }
   if (pad === '/intern/boekhouding/nieuw' && methode === 'GET') return pagina('Nieuwe boeking', boekViews.formulier(ctx, null, { projecten: boekProjecten(), soort: BOEKSOORT(url.searchParams.get('soort')), vandaag: agenda.vandaag(), scan: SCAN.aan() }));

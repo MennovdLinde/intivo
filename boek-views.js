@@ -15,11 +15,11 @@ function bonVelden(bonnen = [], autoscan = false) {
   <label class="knop licht bonknop">Foto of pdf kiezen<input type="file" accept="image/*,application/pdf" multiple name="bon" hidden></label>
   <input type="file" multiple hidden data-verzamel>
   <ul class="bonlijst" data-bonlijst aria-live="polite"></ul>
-  <p class="note" style="margin:6px 0 0">Foto, jpg, png, webp of pdf, tot 15 MB per bestand. ${autoscan ? 'Een foto die je hier toevoegt wordt ook gelezen, zolang er nog geen bedrag is ingevuld.' : 'De bon dient als bewijs bij de boeking.'}${bonnen.length ? '' : ''}</p></div>`;
+  <p class="note" style="margin:6px 0 0">Foto, jpg, png, webp of pdf, tot 15 MB per bestand. ${autoscan ? 'Een foto of pdf die je hier toevoegt wordt ook gelezen, zolang er nog geen bedrag is ingevuld.' : 'De bon dient als bewijs bij de boeking.'}${bonnen.length ? '' : ''}</p></div>`;
 }
 // Bovenaan een nieuwe kostenboeking: foto maken of kiezen, de AI leest de bon en vult de vakken
-const scanPaneel = `<div class="scanpaneel"><div><b>Bon scannen</b><p class="note" style="margin:2px 0 0">Maak een foto van de bon. De AI leest hem en vult de vakken hieronder in; jij controleert en drukt op Opslaan. De foto wordt als bewijs bewaard.</p></div>
-  <div class="scanacties"><label class="knop bonknop">Foto maken<input type="file" accept="image/*" capture="environment" data-scan hidden></label><label class="knop licht bonknop">Foto kiezen<input type="file" accept="image/*" data-scan hidden></label></div>
+const scanPaneel = `<div class="scanpaneel"><div><b>Bon of factuur lezen</b><p class="note" style="margin:2px 0 0">Maak een foto van de bon of kies een pdf-factuur. De AI leest hem en vult de vakken hieronder in; jij controleert en drukt op Opslaan. Het bestand wordt als bewijs bewaard.</p></div>
+  <div class="scanacties"><label class="knop bonknop">Foto maken<input type="file" accept="image/*" capture="environment" data-scan hidden></label><label class="knop licht bonknop">Foto of pdf kiezen<input type="file" accept="image/*,application/pdf" data-scan hidden></label></div>
   <p class="scanmeld" data-scanmeld aria-live="polite"></p></div>`;
 const bonScript = `<script>
 (function () {
@@ -54,22 +54,22 @@ const bonScript = `<script>
     function voegToe(f) { if (!files.some(function (g) { return g.name === f.name && g.size === f.size; })) { files.push(f); teken(); } }
     function scanBestand(f) {
       var meld = document.querySelector('[data-scanmeld]'); if (!meld) return;
-      meld.className = 'scanmeld bezig'; meld.textContent = 'De bon wordt gelezen…';
-      klein(f, 1568).then(function (k) {
+      meld.className = 'scanmeld bezig'; meld.textContent = f.type === 'application/pdf' ? 'De pdf wordt gelezen…' : 'De bon wordt gelezen…';
+      (f.type === 'application/pdf' ? Promise.resolve(f) : klein(f, 1568)).then(function (k) {
         verklein(f).then(voegToe);
         return fetch('/intern/boekhouding/scan', { method: 'POST', headers: { 'Content-Type': k.type }, body: k }).then(function (r) { return r.json(); });
       }).then(function (j) {
         if (!j.ok) { meld.className = 'scanmeld fout'; meld.textContent = j.fout || 'Het lezen is mislukt.'; return; }
         if (!j.velden.leesbaar && !j.velden.regels.length) { meld.className = 'scanmeld fout'; meld.textContent = 'De bon was niet te lezen. ' + (j.velden.opmerking || 'Vul hem zelf in.'); return; }
         if (window.boekVul) window.boekVul(j.velden);
-        meld.className = 'scanmeld ok'; meld.textContent = 'Ingevuld uit de bon. Controleer datum, bedragen, btw en categorie en druk dan op Opslaan.' + (j.velden.opmerking ? ' Let op: ' + j.velden.opmerking : '');
+        meld.className = 'scanmeld ok'; meld.textContent = 'Ingevuld uit ' + (f.type === 'application/pdf' ? 'de pdf' : 'de bon') + '. Controleer datum, bedragen, btw en categorie en druk dan op Opslaan.' + (j.velden.opmerking ? ' Let op: ' + j.velden.opmerking : '');
       }).catch(function () { meld.className = 'scanmeld fout'; meld.textContent = 'Het lezen is mislukt. Probeer het nog eens of vul de bon zelf in.'; });
     }
     var auto = doos.hasAttribute('data-autoscan');
     if (auto) window.bonScan = scanBestand;
     bron.forEach(function (i) { i.addEventListener('change', function () {
       var nieuw = Array.prototype.slice.call(i.files); i.value = '';
-      var foto = nieuw.filter(function (f) { return /^image\\//.test(f.type); })[0];
+      var foto = nieuw.filter(function (f) { return /^image\\//.test(f.type) || f.type === 'application/pdf'; })[0];
       if (auto && foto && window.boekLeeg && window.boekLeeg()) scanBestand(foto);
       Promise.all(nieuw.map(verklein)).then(function (r) { r.forEach(function (f) { if (!files.some(function (g) { return g.name === f.name && g.size === f.size; })) files.push(f); }); teken(); });
     }); });

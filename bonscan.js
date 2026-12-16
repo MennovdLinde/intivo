@@ -1,5 +1,5 @@
 'use strict';
-// Bon scannen: een foto van een bon of factuur laten lezen door Claude (Anthropic API) en de vakken van de boeking voorstellen.
+// Bon scannen: een foto of pdf van een bon of factuur laten lezen door Claude (Anthropic API) en de vakken van de boeking voorstellen.
 // Geen pakketten: een directe aanroep van de Messages API met fetch. De sleutel staat alleen in /etc/intivo.env (ANTHROPIC_API_KEY).
 // Er wordt niets opgeslagen: de server geeft een voorstel terug en de gebruiker controleert en slaat zelf op.
 const B = require('./boekhouding');
@@ -8,7 +8,7 @@ const MODEL = process.env.INTIVO_AI_MODEL || 'claude-haiku-4-5';
 // Haiku 4.5 kent geen effort en geen server-side fallback; de nieuwere modellen (Opus 5.5, Sonnet 5.5) wel
 const NIEUW = /^claude-(opus-5|sonnet-5-5|fable)/.test(MODEL);
 const aan = () => Boolean(process.env.ANTHROPIC_API_KEY);
-const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
 
 const schema = () => ({
   type: 'object',
@@ -42,18 +42,21 @@ const schema = () => ({
 });
 
 const vandaag = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
-const opdracht = () => `Lees deze bon of factuur voor de boekhouding van een Nederlands bedrijf. Vandaag is het ${vandaag()}; bonnen zijn meestal van de afgelopen weken.
+const opdracht = () => `Lees deze bon of factuur (foto of pdf) voor de boekhouding van een Nederlands bedrijf (Intivo). Vandaag is het ${vandaag()}; bonnen zijn meestal van de afgelopen weken.
 - Neem de datum exact over van de bon, inclusief het jaartal zoals het er staat.
 - Neem de btw-specificatie over: per btw-tarief één regel met de bedragen zoals ze op de bon staan. Let goed op welke kolom wat is: "omzet", "netto" en "excl." zijn bedragen zonder btw, "incl." en "bruto" met btw. Vul een bedrag dat niet op de bon staat in als 0.
 - Staat er geen btw-specificatie op, maak dan één regel met het totaal als bedrag inclusief btw en het meest waarschijnlijke tarief, en zeg dat in de opmerking.
 - Een tafelnummer, kassanummer of het aantal couverts is geen bonnummer.
 - Kies per regel de best passende categorie. Toelichting: ${B.catVoor('kosten').filter((c) => c.u).map((c) => c.n + ': ' + c.u).join(' ')} Eten en drinken in een restaurant of café is Representatiekosten, tenzij het duidelijk om iets anders gaat. Twijfel je, kies dan "${B.OVERIG}".
+- Heeft de factuur meerdere pagina's, neem dan de btw-specificatie en het totaal van de hele factuur.
+- Is Intivo zelf de afzender (een verkoopfactuur van Intivo), zet dan bij leverancier de naam van de klant aan wie de factuur gericht is.
 - Verzin niets: wat je niet kunt lezen laat je leeg.`;
 
-// Leest de foto en geeft { ok, velden } of { ok: false, fout } terug
+// Leest de foto of pdf en geeft { ok, velden } of { ok: false, fout } terug
 async function lees(buf, type) {
   if (!aan()) return { ok: false, fout: 'Bon scannen staat niet aan: de sleutel voor de AI ontbreekt op de server (ANTHROPIC_API_KEY in /etc/intivo.env).' };
-  if (!TYPES.includes(type)) return { ok: false, fout: 'Kies een foto (jpg, png of webp).' };
+  if (!TYPES.includes(type)) return { ok: false, fout: 'Kies een foto (jpg, png of webp) of een pdf.' };
+  const bestand = type === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: type, data: buf.toString('base64') } } : { type: 'image', source: { type: 'base64', media_type: type, data: buf.toString('base64') } };
   let r;
   try {
     r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -62,7 +65,7 @@ async function lees(buf, type) {
       body: JSON.stringify({
         model: MODEL, max_tokens: 16000, ...(NIEUW ? { fallbacks: 'default' } : {}),
         output_config: { ...(NIEUW ? { effort: 'low' } : {}), format: { type: 'json_schema', schema: schema() } },
-        messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: type, data: buf.toString('base64') } }, { type: 'text', text: opdracht() }] }],
+        messages: [{ role: 'user', content: [bestand, { type: 'text', text: opdracht() }] }],
       }),
       signal: AbortSignal.timeout(120000),
     });
@@ -71,7 +74,7 @@ async function lees(buf, type) {
   try { j = await r.json(); } catch (e) { j = null; }
   if (!r.ok || !j) { console.error('Bon scannen mislukt:', r.status, j && j.error ? j.error.type + ': ' + j.error.message : ''); return { ok: false, fout: r.status === 429 ? 'De AI is even te druk. Probeer het over een minuut nog eens.' : 'Het lezen van de bon is mislukt. Vul hem zelf in.' }; }
   if (j.usage) console.log(`Bon gescand (${j.model}): ${j.usage.input_tokens} in, ${j.usage.output_tokens} uit`);
-  if (j.stop_reason === 'refusal') return { ok: false, fout: 'De AI wilde deze foto niet lezen. Vul de bon zelf in.' };
+  if (j.stop_reason === 'refusal') return { ok: false, fout: 'De AI wilde dit bestand niet lezen. Vul de bon zelf in.' };
   if (j.stop_reason === 'max_tokens') return { ok: false, fout: 'Het antwoord van de AI was onvolledig. Probeer het nog eens.' };
   const tekst = (j.content || []).find((b) => b.type === 'text');
   let o;
