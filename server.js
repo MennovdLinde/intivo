@@ -1641,7 +1641,7 @@ async function intern(req, res, url, user) {
     else if (m[2] === 'verwijder') TD.verwijder(t.id);
     else if (schoon(f.tekst)) {
       const relatie = schoon(f.klant, 120) ? REL.vindOfMaak(schoon(f.klant, 120), t.bedrijf) : null;
-      TD.bewaar(t.id, { tekst: schoon(f.tekst, 300), voor_id: f.voor_id, datum: f.datum, prio: f.prio, relatie_id: relatie && relatie.id });
+      TD.bewaar(t.id, { tekst: schoon(f.tekst, TD.MAX_TEKST), voor_id: f.voor_id, datum: f.datum, prio: f.prio, relatie_id: relatie && relatie.id });
     }
     return naar(res, terugNaar(f.terug, '/intern/todo'));
   }

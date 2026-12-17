@@ -1,6 +1,6 @@
 'use strict';
 // Schermen voor de To-do: de lijst, een punt bewerken, het blok bij klant en deal, en de punten bij afspraken.
-const { PRIO } = require('./todo');
+const { PRIO, MAX_TEKST } = require('./todo');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const kortDag = (d) => new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -66,7 +66,7 @@ function pagina(ctx, { open, gedaan, taken, toon, klanten, vandaag, focus }) {
   const groepen = perKlant(open, taken, vandaag);
   const kaart = (g, terug = `${terugBasis}#g${g.id}`) => `<div class="paneel todo-groep prio-${g.prio}" id="g${g.id}"><h2>${g.id ? `<a href="/intern/klanten/${g.id}">${esc(g.naam)}</a>` : esc(g.naam)} <span class="teller grijs">${g.punten.length + g.taken.length}</span></h2>
   ${g.punten.map((t) => item(ctx, t, { vandaag, terug, klant: false })).join('')}${g.taken.map((t) => taakItem(t, { terug, toon })).join('')}
-  <form class="todo-erbij" method="post" action="/intern/todo">${terugVeld(terug)}${g.id ? `<input type="hidden" name="relatie_id" value="${g.id}">` : ''}<input type="hidden" name="voor_id" value="${ctx.user.id}"><input type="text" name="tekst" required maxlength="300" placeholder="+ Punt${g.id ? ' voor ' + esc(g.naam) : ''}" aria-label="Punt toevoegen${g.id ? ' voor ' + esc(g.naam) : ''}"></form></div>`;
+  <form class="todo-erbij" method="post" action="/intern/todo">${terugVeld(terug)}${g.id ? `<input type="hidden" name="relatie_id" value="${g.id}">` : ''}<input type="hidden" name="voor_id" value="${ctx.user.id}"><input type="text" name="tekst" required maxlength="${MAX_TEKST}" placeholder="+ Punt${g.id ? ' voor ' + esc(g.naam) : ''}" aria-label="Punt toevoegen${g.id ? ' voor ' + esc(g.naam) : ''}"></form></div>`;
   return `<div class="kop"><div><h1>To-do</h1><p class="hulp" style="margin:0">Losse punten om af te vinken. Plak je een lijstje, dan wordt elke regel een eigen punt. Met een klant erbij staan ze ook bij die klant, de deal en afspraken met die klant.</p></div>
 <div class="schakel"><a href="/intern/todo" class="${toon === 'alle' ? '' : 'actief'}">Voor mij</a><a href="/intern/todo?toon=alle" class="${toon === 'alle' ? 'actief' : ''}">Alles</a></div></div>
 <div class="paneel">${snelForm(ctx, { klanten, terug, focus })}</div>
@@ -77,7 +77,7 @@ ${gedaan.length ? `<details class="paneel"><summary><b>Gedaan</b> <span class="h
 function form(ctx, t, { klanten, terug }) {
   return `<div class="kop"><h1>Punt bewerken</h1></div>
 <form class="paneel rij" method="post" action="/intern/todo/${t.id}">${terugVeld(terug)}
-  <div><label for="tekst">Wat</label><textarea id="tekst" name="tekst" required maxlength="300">${esc(t.tekst)}</textarea></div>
+  <div><label for="tekst">Wat</label><textarea id="tekst" name="tekst" required maxlength="${MAX_TEKST}">${esc(t.tekst)}</textarea></div>
   <div class="twee">
     <div><label for="voor_id">Voor</label><select id="voor_id" name="voor_id">${voorOpties(ctx, t.voor_id)}</select></div>
     <div><label for="datum">Datum</label><input type="date" id="datum" name="datum" value="${esc(t.datum)}"></div>

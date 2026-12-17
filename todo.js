@@ -19,12 +19,13 @@ const prioOk = (x) => (PRIO[Number(x)] ? Number(x) : 0);
 const q = (sql, ...a) => db.prepare(sql).all(...a);
 const q1 = (sql, ...a) => db.prepare(sql).get(...a);
 const run = (sql, ...a) => db.prepare(sql).run(...a);
+const MAX_TEKST = 2000; // tekens per punt (ruim 300 woorden)
 const datumOk = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? String(x) : '');
 
 // Geplakte lijst (WhatsApp, notities) -> losse punten zonder streepjes, bolletjes of nummers
 const regels = (tekst) => String(tekst ?? '').split(/\r?\n/)
   .map((r) => r.replace(/[​-‍⁠﻿]/g, '').replace(/^\s*(?:[-–—•*·▪◦]+|\d{1,2}[.)])\s*/, '').trim())
-  .filter(Boolean).slice(0, 50).map((r) => r.slice(0, 300));
+  .filter(Boolean).slice(0, 50).map((r) => r.slice(0, MAX_TEKST));
 
 const zoek = (waar, orde, a) => q(`SELECT t.*, r.naam AS klant, d.titel AS deal, u.naam AS voor, m.naam AS door FROM todos t
   LEFT JOIN relaties r ON r.id = t.relatie_id LEFT JOIN deals d ON d.id = t.deal_id LEFT JOIN users u ON u.id = t.voor_id LEFT JOIN users m ON m.id = t.user_id
@@ -47,7 +48,7 @@ function voegToe(o) {
 }
 function bewaar(id, o) {
   const relatie = Number(o.relatie_id) || null, oud = vind(id);
-  run('UPDATE todos SET tekst = ?, voor_id = ?, datum = ?, prio = ?, relatie_id = ?, deal_id = ? WHERE id = ?', String(o.tekst).trim().slice(0, 300), Number(o.voor_id) || null, datumOk(o.datum), prioOk(o.prio), relatie,
+  run('UPDATE todos SET tekst = ?, voor_id = ?, datum = ?, prio = ?, relatie_id = ?, deal_id = ? WHERE id = ?', String(o.tekst).trim().slice(0, MAX_TEKST), Number(o.voor_id) || null, datumOk(o.datum), prioOk(o.prio), relatie,
     oud && oud.relatie_id === relatie ? oud.deal_id : null, id);
 }
 const vink = (id) => run('UPDATE todos SET klaar = 1 - klaar, klaar_op = CASE WHEN klaar = 0 THEN ? ELSE NULL END WHERE id = ?', Date.now(), Number(id));
@@ -92,4 +93,4 @@ function seed(punten) {
   return { nieuw, bestond };
 }
 
-module.exports = { PRIO, volgendePrio, regels, lijst, gedaan, vind, voorWie, teller, voegToe, bewaar, vink, verwijder, bijAfspraken, seed };
+module.exports = { MAX_TEKST, PRIO, volgendePrio, regels, lijst, gedaan, vind, voorWie, teller, voegToe, bewaar, vink, verwijder, bijAfspraken, seed };
