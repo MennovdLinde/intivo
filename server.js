@@ -23,6 +23,8 @@ const relViews = require('./relatie-views');
 const KVK = require('./kvk');
 const TD = require('./todo');
 const tdViews = require('./todo-views');
+const BST = require('./bestanden');
+const bstViews = require('./bestand-views');
 
 // Wachtwoord wijzigen: node server.js zet-wachtwoord <naam> <nieuw wachtwoord>
 if (process.argv[2] === 'zet-wachtwoord') {
@@ -1385,6 +1387,41 @@ async function intern(req, res, url, user) {
   const relDocs = (rid) => q('SELECT id, soort, titel, status, gewijzigd FROM documenten WHERE relatie_id = ? ORDER BY gewijzigd DESC', rid).map((d) => ({ ...d, soortLabel: DOCS.SOORTEN[d.soort] ? DOCS.SOORTEN[d.soort].label : d.soort }));
   const relNotes = (soort, id) => q('SELECT n.*, u.naam FROM notes n JOIN users u ON u.id = n.user_id WHERE soort = ? AND ref_id = ? ORDER BY n.aangemaakt DESC', soort, id);
   const relVelden = (f) => ({ naam: schoon(f.naam, 120).replace(/[{}§]/g, ''), soort: kies(f.soort, REL.SOORTEN, 'Prospect'), bedrijf: kies(f.bedrijf, BEDRIJVEN, 'Intivo'), kvk: schoon(f.kvk, 30), btw: schoon(f.btw, 30), adres: schoon(f.adres, 200), plaats: schoon(f.plaats, 200), land: schoon(f.land, 60), email: schoon(f.email, 200), telefoon: schoon(f.telefoon, 50), website: schoon(f.website, 200), branche: schoon(f.branche, 80), notities: schoon(f.notities) });
+  // Bestanden: uploaden, openen en verwijderen (versleuteld op de server, alleen na inloggen)
+  const bstTerug = (t) => (/^\/intern\/(bestanden|klanten\/\d+)(#bestanden)?$/.test(String(t || '')) ? String(t) : '/intern/bestanden');
+  if (pad === '/intern/bestanden' && methode === 'GET') {
+    const melding = { ok: url.searchParams.get('ok') === '1' ? 'Opgeslagen.' : url.searchParams.get('ok') === 'weg' ? 'Verwijderd.' : '', fout: schoon(url.searchParams.get('fout'), 300) };
+    return pagina('Bestanden', bstViews.pagina(ctx, BST.lijst(), { klanten: q('SELECT id, naam FROM relaties ORDER BY naam COLLATE NOCASE'), ...melding }));
+  }
+  if (pad === '/intern/bestanden' && methode === 'POST') {
+    const { velden: f, bestanden, teGroot: groot } = await mailLees(req, BST.MAX + 1e6, true);
+    const terug = bstTerug(f.terug), met = (k, w) => terug.replace(/(#.*)?$/, (h) => `${terug.includes('?') ? '&' : '?'}${k}=${encodeURIComponent(w)}${h}`);
+    if (groot) return naar(res, met('fout', 'Te groot: maximaal 25 MB per keer. Er is niets opgeslagen.'));
+    const rel = f.relatie_id ? REL.vind(f.relatie_id) : null;
+    const o = BST.bewaar(bestanden, { relatieId: rel ? rel.id : null, omschrijving: f.omschrijving, userId: user.id });
+    if (o.fout) return naar(res, met('fout', o.fout));
+    console.log(`Bestand(en) geüpload door ${user.naam}: ${o.ids.length}${rel ? ' bij ' + rel.naam : ''}`);
+    return naar(res, met('ok', '1'));
+  }
+  if ((m = pad.match(/^\/intern\/bestanden\/(\d+)(\/verwijder)?$/))) {
+    const b = BST.vind(m[1]);
+    if (!b) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Dit bestand staat niet (meer) in het platform.</p><p><a href="/intern/bestanden">Naar de bestanden</a></p>'));
+    if (m[2] && methode === 'POST') {
+      const f = await leesBody(req), terug = bstTerug(f.terug);
+      BST.verwijder(b);
+      console.log(`Bestand verwijderd door ${user.naam}: #${b.id}`);
+      return naar(res, terug.replace(/(#.*)?$/, (h) => `${terug.includes('?') ? '&' : '?'}ok=weg${h}`));
+    }
+    if (!m[2] && methode === 'GET') {
+      let x;
+      try { x = BST.open(b); } catch (e) { console.error('Bestand openen mislukt:', b.id, e.message); x = null; }
+      if (!x) return stuur(res, 500, v.app(ctx, 'Bestand', '<p>Dit bestand kan niet worden geopend.</p><p><a href="/intern/bestanden">Naar de bestanden</a></p>'));
+      const dl = url.searchParams.get('dl') === '1' || !x.tonen;
+      res.writeHead(200, { 'Content-Type': x.type, 'Content-Length': x.data.length, 'Content-Disposition': `${dl ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(b.naam).replace(/['()]/g, escape)}`,
+        'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store, private', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'same-origin' });
+      return res.end(x.data);
+    }
+  }
   if (pad === '/intern/klanten' && methode === 'GET') {
     const zoek = schoon(url.searchParams.get('zoek'), 100), z = '%' + zoek + '%';
     const rijen = q(`SELECT r.*, (SELECT naam FROM contactpersonen c WHERE c.relatie_id = r.id ORDER BY hoofd DESC, id LIMIT 1) AS contact,
@@ -1414,7 +1451,7 @@ async function intern(req, res, url, user) {
     if (!r) return stuur(res, 404, v.app(ctx, 'Niet gevonden', '<p>Deze klant bestaat niet (meer).</p><p><a href="/intern/klanten">Naar de klanten</a></p>'));
     if (methode === 'GET' && !m[2] && !m[3]) {
       ctx.kvkFout = schoon(url.searchParams.get('fout'), 200);
-      return pagina(r.naam, relViews.klantDetail(ctx, r, { ok: url.searchParams.get('ok'), contacten: REL.contacten(r.id), deals: REL.deals('d.relatie_id = ?', r.id), projecten: q('SELECT id, naam, status FROM projects WHERE relatie_id = ? ORDER BY gewijzigd DESC', r.id), documenten: relDocs(r.id), notes: relNotes('relatie', r.id), todos: TD.lijst('t.relatie_id = ? AND t.klaar = 0', r.id) }));
+      return pagina(r.naam, relViews.klantDetail(ctx, r, { ok: url.searchParams.get('ok'), contacten: REL.contacten(r.id), deals: REL.deals('d.relatie_id = ?', r.id), projecten: q('SELECT id, naam, status FROM projects WHERE relatie_id = ? ORDER BY gewijzigd DESC', r.id), documenten: relDocs(r.id), notes: relNotes('relatie', r.id), todos: TD.lijst('t.relatie_id = ? AND t.klaar = 0', r.id), bestanden: bstViews.paneel(BST.lijst(r.id), r), melding: { ok: url.searchParams.get('ok'), fout: url.searchParams.get('ok') === 'kvkfout' ? '' : schoon(url.searchParams.get('fout'), 300) } }));
     }
     if (methode === 'GET' && m[2] === 'bewerken') { ctx.kvkZoek = schoon(url.searchParams.get('kvk'), 100); return pagina('Klant bewerken', relViews.klantForm(ctx, r)); }
     if (methode === 'GET' && m[2] === 'mails') { // los geladen op de klant- en dealpagina (de mailserver kan even duren)

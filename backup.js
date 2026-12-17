@@ -18,4 +18,7 @@ db.exec(`VACUUM INTO '${doel.replace(/'/g, "''")}'`);
 // bonnetjes en facturen (bijlagen bij boekingen) worden mee bewaard
 const bonnen = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'bonnen');
 if (fs.existsSync(bonnen)) fs.cpSync(bonnen, path.join(path.dirname(doel), 'bonnen'), { recursive: true, force: false });
+// geüploade bestanden (versleuteld; de sleutel staat los, in /etc/intivo.env of data/bestanden.sleutel)
+const bestanden = path.join(process.env.INTIVO_DATA || path.join(__dirname, 'data'), 'bestanden');
+if (fs.existsSync(bestanden)) fs.cpSync(bestanden, path.join(path.dirname(doel), 'bestanden'), { recursive: true, force: false });
 console.log('Back-up gemaakt: ' + doel);

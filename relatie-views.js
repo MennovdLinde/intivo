@@ -137,7 +137,7 @@ ${ctx.kvkAan ? kvkZoeker(ctx, ctx.kvkZoek || (r && !r.kvk ? r.naam : '')) : ''}
 </form>`;
 }
 
-function klantDetail(ctx, r, { ok, contacten, deals, projecten, documenten, notes, todos = [] }) {
+function klantDetail(ctx, r, { ok, contacten, deals, projecten, documenten, notes, todos = [], bestanden = '', melding = {} }) {
   const regel = (label, w, href) => (w ? `<p style="margin:0 0 4px"><span class="hulp" style="display:inline-block;min-width:130px;margin:0">${label}</span> ${href ? `<a href="${esc(href)}">${esc(w)}</a>` : esc(w)}</p>` : '');
   const website = r.website ? (/^https?:\/\//.test(r.website) ? r.website : 'https://' + r.website) : '';
   const gegevens = regel('KvK', r.kvk) + regel('Btw', r.btw) + regel('Adres', [r.adres, r.plaats, r.land].filter(Boolean).join(', ')) + regel('E-mail', r.email, r.email ? 'mailto:' + r.email : '')
@@ -165,11 +165,13 @@ function klantDetail(ctx, r, { ok, contacten, deals, projecten, documenten, note
 <div class="kop"><div class="khoofd">${avatar(r.naam, r.id, true)}<div><h1>${esc(r.naam)}</h1><p class="hulp" style="margin:0 0 6px">${sub}</p><span class="label ${soortKleur[r.soort] || ''}">${esc(r.soort)}</span>${bedrijfLabel(r.bedrijf)}</div></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap">${ctx.kvkAan ? `<form method="post" action="/intern/klanten/${r.id}/kvk"><button class="knop klein licht" type="submit" title="${r.kvk ? 'Adres en gegevens opnieuw ophalen bij de KvK (kost € 0,02)' : 'Eerst het bedrijf zoeken bij de KvK'}">${r.kvk ? 'Bijwerken uit KvK' : 'Zoeken bij KvK'}</button></form>` : ''}${mailAan ? `<a class="knop klein licht" href="/intern/mail/nieuw?aan=${encodeURIComponent(mailAan)}">Mail</a>` : ''}<a class="knop klein licht" href="/intern/documenten/nieuw?klant=${encodeURIComponent(r.naam)}">+ Document</a><a class="knop klein licht" href="/intern/klanten/${r.id}/bewerken">Bewerken</a><a class="knop klein" href="/intern/deals/nieuw?relatie=${r.id}">+ Deal</a></div></div>
 ${ok === 'kvk' ? '<div class="paneel" style="padding:12px 18px">De gegevens zijn bijgewerkt uit het Handelsregister.</div>' : ok === 'kvkfout' ? `<div class="paneel waarschuw">Ophalen bij de KvK is niet gelukt${ctx.kvkFout ? ': ' + esc(ctx.kvkFout) : ''}.</div>` : ''}
+${melding.fout ? `<div class="paneel waarschuw">${esc(melding.fout)}</div>` : melding.ok === '1' ? '<div class="paneel" style="padding:12px 18px">Het bestand is opgeslagen.</div>' : melding.ok === 'weg' ? '<div class="paneel" style="padding:12px 18px">Het bestand is verwijderd.</div>' : ''}
 ${kpis}
 <div class="kkaart">
   <div>
     <div class="paneel"><h2>Deals</h2>${open.length || dicht.length ? open.concat(dicht).map(dealItem).join('') : '<p class="leeg">Nog geen deals.</p>'}<p style="margin:8px 0 0"><a href="/intern/deals/nieuw?relatie=${r.id}">+ Nieuwe deal voor ${esc(r.naam)}</a></p></div>
     <div class="paneel"><h2>Documenten</h2>${documenten.length ? documenten.map((d) => `<a class="item" href="/intern/documenten/${d.id}"><b>${esc(d.titel)}</b><span class="label ${d.status === 'ondertekend' || d.status === 'definitief' ? 'groen' : d.status === 'verstuurd' ? 'oranje' : 'grijs'}">${esc(d.status)}</span><small>${esc(d.soortLabel)} · ${moment(d.gewijzigd)}</small></a>`).join('') : '<p class="leeg">Nog geen documenten.</p>'}<p style="margin:8px 0 0"><a href="/intern/documenten/nieuw?klant=${encodeURIComponent(r.naam)}">+ Nieuw document</a></p></div>
+    ${bestanden}
     ${TDV.paneel(ctx, todos, { relatie: r.id, terug: '/intern/klanten/' + r.id, vandaag: ctx.vandaag })}
     ${mailPaneel(r.id)}
   </div>
